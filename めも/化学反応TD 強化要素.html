@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>化学反応TD 強化要素</title>
+<style>
+  :root{
+    --bg:#eef2f4; --panel:#ffffff; --panel2:#e4ecef; --ink:#16232b; --muted:#5b6d78;
+    --line:#c9d6dd; --teal:#0e7c86; --teal-soft:#d7eef0; --amber:#b96a00; --amber-soft:#fbeed3;
+    --water:#2470c9; --fire:#d64f2a; --volt:#c79a00; --decided:#1e7d4f; --decided-soft:#dcf0e4;
+    --base:#8a5a00; --base-soft:#f7ead0; --open:#a03a5c; --open-soft:#f8e2ea;
+    --shadow:0 1px 3px rgba(18,40,52,.10),0 8px 24px rgba(18,40,52,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0c141a; --panel:#14212b; --panel2:#1a2b38; --ink:#e6eef3; --muted:#9db2be;
+      --line:#2a3f4e; --teal:#3fc3cf; --teal-soft:#12333a; --amber:#f0a63c; --amber-soft:#3a2a10;
+      --water:#5ea2e8; --fire:#f07a52; --volt:#e8c53a; --decided:#4cc38a; --decided-soft:#123527;
+      --base:#e8b45a; --base-soft:#382a10; --open:#f08bb0; --open-soft:#3a1a28;
+      --shadow:0 1px 3px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic","Noto Sans JP",sans-serif;
+    line-height:1.65;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  main{max-width:1060px;margin:0 auto;padding:20px 16px 56px}
+  h1{font-size:clamp(1.45rem,4.5vw,2.1rem);line-height:1.3;margin:.2em 0 .35em;letter-spacing:.01em}
+  h2{font-size:1.25rem;margin:0;line-height:1.4}
+  h3{font-size:1rem;margin:0 0 .4em}
+  p{margin:.5em 0}
+  .lead{color:var(--muted);max-width:44em;margin:0}
+  .lead strong{color:var(--ink)}
+  section{margin-top:34px}
+  .sec-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .sec-head .sub{color:var(--muted);font-size:.88rem}
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:.76rem;font-weight:700;
+    padding:2px 10px;border-radius:999px;line-height:1.7;white-space:nowrap}
+  .badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+  .b-decided{background:var(--decided-soft);color:var(--decided)}
+  .b-base{background:var(--base-soft);color:var(--base)}
+  .b-open{background:var(--open-soft);color:var(--open)}
+  .legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .legend span{font-size:.82rem;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:20px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
+  .tile .k{font-size:.78rem;color:var(--muted);font-weight:700;letter-spacing:.04em}
+  .tile .v{font-size:1.28rem;font-weight:800;line-height:1.35;margin-top:2px}
+  .tile .d{font-size:.82rem;color:var(--muted);line-height:1.55}
+
+  .groups{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .group{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .group .ghead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .gicon{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none}
+  .gicon svg{width:22px;height:22px}
+  .gi-tower{background:var(--teal-soft);color:var(--teal)}
+  .gi-shot{background:var(--amber-soft);color:var(--amber)}
+  .gi-attr{background:linear-gradient(135deg,var(--teal-soft),var(--amber-soft));color:var(--teal)}
+  .group h3{font-size:1.05rem;margin:0}
+  .group .count{font-size:.8rem;color:var(--muted)}
+  .items{list-style:none;margin:10px 0 0;padding:0}
+  .items li{padding:9px 0;border-top:1px solid var(--line)}
+  .items .name{font-weight:700}
+  .items .desc{display:block;font-size:.86rem;color:var(--muted);line-height:1.55}
+  .formula{background:var(--panel2);border-radius:12px;padding:12px 14px;margin-top:12px;font-size:.92rem}
+  .formula .big{font-size:1.02rem;font-weight:800}
+  .attr-dots{display:flex;gap:14px;margin-top:10px;font-size:.85rem;color:var(--muted);flex-wrap:wrap}
+  .attr-dots span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:11px;height:11px;border-radius:50%}
+  .dot.w{background:var(--water)} .dot.f{background:var(--fire)} .dot.v{background:var(--volt)}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow)}
+  .formula-hero{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .formula-hero .f{font-size:clamp(1.5rem,5vw,2.2rem);font-weight:800;letter-spacing:.01em}
+  .formula-hero .note{color:var(--muted);font-size:.9rem}
+  .calc{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;margin-top:18px}
+  .ctl label{font-weight:700;font-size:.92rem;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .ctl label output{font-size:1.15rem;font-weight:800;color:var(--teal)}
+  input[type=range]{width:100%;min-height:36px;accent-color:var(--teal);margin:4px 0 0}
+  .scale{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted)}
+  .results{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .result{background:var(--panel2);border-radius:12px;padding:12px 14px}
+  .result .k{font-size:.78rem;color:var(--muted);font-weight:700}
+  .result .v{font-size:1.3rem;font-weight:800;line-height:1.35;word-break:break-all}
+  .result .v small{font-size:.8rem;color:var(--muted);font-weight:600}
+  .result.hl{background:var(--teal-soft)}
+  .result.hl .v{color:var(--teal)}
+
+  .bars{display:flex;align-items:flex-end;gap:3px;height:120px;margin-top:20px;padding-top:8px}
+  .bar{flex:1;background:var(--teal);border-radius:3px 3px 0 0;min-height:3px;opacity:.55;transition:opacity .15s}
+  .bar.on{opacity:1;background:var(--amber)}
+  .bar-labels{display:flex;gap:3px;font-size:.68rem;color:var(--muted)}
+  .bar-labels span{flex:1;text-align:center}
+  .chart-note{font-size:.8rem;color:var(--muted);margin-top:6px}
+
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{padding:9px 10px;text-align:left;border-top:1px solid var(--line);vertical-align:middle}
+  thead th{border-top:none;color:var(--muted);font-size:.8rem;letter-spacing:.03em}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .tbl-wrap{overflow-x:auto}
+  .shape-cell{display:flex;align-items:center;gap:10px;font-weight:700;white-space:nowrap}
+  .shape-cell svg{width:22px;height:22px;flex:none}
+  .role{color:var(--muted);font-size:.86rem}
+  tr.hl-row td{background:var(--amber-soft)}
+
+  .flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:stretch;gap:8px;margin-bottom:16px}
+  .flow .step{background:var(--panel2);border-radius:14px;padding:14px 16px}
+  .flow .step .t{font-weight:800;margin-bottom:2px}
+  .flow .step .d{font-size:.86rem;color:var(--muted);line-height:1.55}
+  .flow .arrow{display:grid;place-items:center;color:var(--teal);font-weight:800;font-size:1.2rem}
+
+  .sim-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  .sim-item{background:var(--panel2);border-radius:12px;padding:10px 12px}
+  .sim-item label{font-size:.84rem;font-weight:700;display:flex;align-items:center;gap:7px}
+  .sim-item label svg{width:17px;height:17px;flex:none}
+  .sim-item .per{font-size:.75rem;color:var(--muted);font-weight:400}
+  .stepper{display:flex;align-items:center;gap:6px;margin-top:7px}
+  .stepper button{width:38px;height:38px;flex:none;border:1px solid var(--line);background:var(--panel);
+    color:var(--ink);border-radius:10px;font-size:1.05rem;font-weight:700;cursor:pointer}
+  .stepper button:active{background:var(--teal-soft)}
+  .stepper input{width:100%;min-width:0;height:38px;border:1px solid var(--line);border-radius:10px;
+    background:var(--panel);color:var(--ink);text-align:center;font-size:1rem;font-weight:700;
+    font-variant-numeric:tabular-nums;padding:0 4px}
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .presets button{min-height:38px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel);color:var(--ink);font-size:.88rem;font-weight:700;cursor:pointer}
+  .presets button:active{background:var(--teal-soft)}
+  .sim-out{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+  .coef-row{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .coef-row label{font-weight:700;font-size:.92rem}
+  .coef-row input{width:110px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+    color:var(--ink);text-align:center;font-size:1rem;font-weight:700;padding:0 6px}
+  .coef-row .hint{font-size:.82rem;color:var(--muted)}
+  .tier-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
+  .tier-row .tier-label{font-weight:700;font-size:.92rem}
+  .tier-row button{min-width:42px;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);
+    background:var(--panel);color:var(--ink);font-size:.95rem;font-weight:700;cursor:pointer}
+  .tier-row button[aria-pressed="true"]{background:var(--teal-soft);color:var(--teal);border-color:var(--teal)}
+  .tier-row .tier-factor{font-size:.88rem;color:var(--muted);font-weight:700}
+
+  .status-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .status{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .status ul{list-style:none;margin:12px 0 0;padding:0}
+  .status li{padding:7px 0 7px 22px;position:relative;font-size:.92rem;border-top:1px solid var(--line)}
+  .status li:first-child{border-top:none}
+  .status li::before{position:absolute;left:2px;top:7px;font-weight:800}
+  .st-decided li::before{content:"✓";color:var(--decided)}
+  .st-base li::before{content:"◆";color:var(--base);font-size:.72rem;top:11px}
+  .st-open li::before{content:"?";color:var(--open)}
+  .status li .d{display:block;font-size:.83rem;color:var(--muted);line-height:1.55}
+  footer{margin-top:36px;color:var(--muted);font-size:.84rem}
+
+  .subhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:22px 0 10px}
+  .subhead h3{font-size:1.05rem;margin:0}
+  .subhead .sub{color:var(--muted);font-size:.86rem}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column}
+  .card .chead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .card h4{margin:0;font-size:1.02rem;line-height:1.4}
+  .cap{flex:none;font-size:.74rem;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--amber-soft);color:var(--amber);white-space:nowrap;line-height:1.7}
+  .cap.none{background:var(--panel2);color:var(--muted)}
+  .card .fx{font-size:1.04rem;font-weight:800;line-height:1.5;margin:10px 0 2px;word-break:break-word}
+  .card .fx small{font-size:.8rem;color:var(--muted);font-weight:600}
+  .card .note{font-size:.85rem;color:var(--muted);line-height:1.6;margin:4px 0 0}
+  .card .now{margin-top:auto;padding-top:12px}
+  .card .now .k{font-size:.74rem;color:var(--muted);font-weight:700}
+  .card .now .v{font-size:1.22rem;font-weight:800;color:var(--teal);line-height:1.35;word-break:break-all}
+  .card .now .v small{font-size:.78rem;color:var(--muted);font-weight:600}
+  .samples{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .samples span{font-size:.76rem;background:var(--panel2);border-radius:8px;padding:2px 8px;color:var(--muted)}
+  .samples b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .chips span{font-size:.78rem;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+  .calc-bar{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow)}
+  .calc-bar .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .calc-bar .hint{font-size:.84rem;color:var(--muted);margin:0 0 12px}
+  .toggle-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .toggle-row button{min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel);color:var(--ink);font-size:.88rem;font-weight:700;cursor:pointer}
+  .toggle-row button[aria-pressed="true"]{background:var(--teal-soft);color:var(--teal);border-color:var(--teal)}
+  .toggle-row .hint2{font-size:.82rem;color:var(--muted)}
+  .warn{color:var(--open);font-weight:700}
+
+  @media (max-width:820px){
+    .tiles{grid-template-columns:1fr 1fr}
+    .groups{grid-template-columns:1fr}
+    .calc{grid-template-columns:1fr}
+    .sim-grid{grid-template-columns:1fr 1fr}
+    .sim-out{grid-template-columns:1fr 1fr}
+    .status-grid{grid-template-columns:1fr}
+    .flow{grid-template-columns:1fr}
+    .flow .arrow{transform:rotate(90deg);padding:2px 0}
+    .cards{grid-template-columns:1fr 1fr}
+    .calc-bar .grid{grid-template-columns:1fr 1fr}
+  }
+  @media (max-width:560px){
+    .cards{grid-template-columns:1fr}
+  }
+  @media (max-width:460px){
+    .sim-grid{grid-template-columns:1fr}
+    .role{display:none}
+    th.role-h{display:none}
+    .panel{padding:16px}
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>強化はラン外の永続強化のみ</h1>
+  <p class="lead">ラン内では強化しない。敵を倒して<strong>報酬倍率を育てながら報酬を回収</strong>し、失敗・撤退で持ち帰った報酬を、ラン外の永続強化に注ぐ。強化はコア8種に、敵ステータス干渉とQoLを加えた構成で、コストは指数で伸びる。<strong>備考のないものはレベル＝性能値</strong>として扱う。</p>
+  <div class="legend">
+    <span><span class="badge b-decided">決定事項</span>確定した仕様</span>
+    <span><span class="badge b-base">土台</span>この形で進める前提・調整余地あり</span>
+    <span><span class="badge b-open">未決定</span>まだ決めていない</span>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="k">強化の場所</div><div class="v">ラン外のみ</div><div class="d">永続強化。ラン内強化はなし</div></div>
+    <div class="tile"><div class="k">強化項目</div><div class="v">コア 8 種＋干渉・QoL</div><div class="d">タワー3・ベースショット4・属性1、敵ステータス干渉5種（反応倍率は9種）、QoL2種</div></div>
+    <div class="tile"><div class="k">強化コスト</div><div class="v mono">100 × 10<sup>レベル/100</sup></div><div class="d">土台。レベル100ごとに10倍</div></div>
+    <div class="tile"><div class="k">報酬倍率</div><div class="v">初期値 0</div><div class="d">撃破で加算（増分にティア補正 ×10<sup>ティア</sup>）、そのまま倍率。ランごとにリセット</div></div>
+  </div>
+
+  <!-- 強化要素 -->
+  <section>
+    <div class="sec-head"><h2>強化要素</h2><span class="badge b-decided">決定事項</span><span class="badge b-base">式と上限は土台</span><span class="badge b-open">ウェーブ時間短縮の式は未決定</span><span class="sub">すべてラン外の永続強化。備考のないものはレベル＝性能値</span></div>
+
+    <div class="calc-bar">
+      <p class="hint">レベルを動かすと各カードの「試算値」が変わる。コア項目は単一レベル、敵ステータス干渉とタイムスケールは複数項（レベルa／b）で決まる。ウェーブ時間短縮は式が未決定のため試算なし。</p>
+      <div class="grid">
+        <div class="ctl">
+          <label for="lvCore">レベル（コア） <output id="lvCoreOut" class="mono">100</output></label>
+          <input type="range" id="lvCore" min="0" max="1000" step="1" value="100">
+          <div class="scale"><span>0</span><span>500</span><span>1000</span></div>
+        </div>
+        <div class="ctl">
+          <label for="lvA">レベルa <output id="lvAOut" class="mono">100</output></label>
+          <input type="range" id="lvA" min="0" max="1000" step="1" value="100">
+          <div class="scale"><span>0</span><span>500</span><span>1000</span></div>
+        </div>
+        <div class="ctl">
+          <label for="lvB">レベルb <output id="lvBOut" class="mono">100</output></label>
+          <input type="range" id="lvB" min="0" max="1000" step="1" value="100">
+          <div class="scale"><span>0</span><span>500</span><span>1000</span></div>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <button type="button" id="pow23" aria-pressed="false">干渉の全レベル項に ^(2/3) を適用</button>
+        <span class="hint2">視野に入れている案の試算。ONにすると敵ステータス干渉のレベルa／bをそれぞれ ^(2/3) してから計算する。</span>
+      </div>
+    </div>
+
+    <div class="subhead"><h3>タワー</h3><span class="sub">3項目</span></div>
+    <div class="cards">
+      <article class="card">
+        <div class="chead"><h4>ヘルス</h4><span class="cap none">上限なし</span></div>
+        <p class="fx mono">1 + レベル + (レベル / 10)<sup>1.3</sup> × 10<sup>レベル/100</sup></p>
+        <p class="note">中央タワーの耐久そのもの。回復力・基本ダメージと共通の式で、基礎値1にレベル項と(レベル/10)<sup>1.3</sup>×10<sup>レベル/100</sup>を加える。レベル0で1が保証され、序盤〜中盤はレベル項が下支えし、レベル74付近で指数項が追い越して以降は伸びを主導する。Lv0で1、Lv1で約2.05、Lv10で約12.3、Lv50で約76.6、Lv100で約301、Lv500で約1.62×10<sup>7</sup>、Lv1000で約3.98×10<sup>12</sup>。</p>
+        <div class="samples"><span>Lv0 <b>1</b></span><span>Lv10 <b>約12.3</b></span><span>Lv50 <b>約76.6</b></span><span>Lv100 <b>約301</b></span><span>Lv500 <b>約1.62×10<sup>7</sup></b></span><span>Lv1000 <b>約3.98×10<sup>12</sup></b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="health">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>射程</h4><span class="cap">最大 2,000</span></div>
+        <p class="fx mono">500 × (1 + レベル × 0.01)</p>
+        <p class="note">底500。補正（0.01部分）を強化するタイプで、レベルc%という扱い。レベル300で上限に届く。</p>
+        <div class="samples"><span>Lv0 <b>500</b></span><span>Lv100 <b>1,000</b></span><span>Lv300 <b>2,000</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="range">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>回復力</h4><span class="cap none">上限なし</span></div>
+        <p class="fx mono">1 + レベル + (レベル / 10)<sup>1.3</sup> × 10<sup>レベル/100</sup></p>
+        <p class="note">時間あたりのヘルス回復。ヘルス・基本ダメージと共通の式で、基礎値1にレベル項と(レベル/10)<sup>1.3</sup>×10<sup>レベル/100</sup>を加える。レベル0で1が保証され、序盤〜中盤はレベル項が下支えし、レベル74付近で指数項が追い越して以降は伸びを主導する。Lv0で1、Lv1で約2.05、Lv10で約12.3、Lv50で約76.6、Lv100で約301、Lv500で約1.62×10<sup>7</sup>、Lv1000で約3.98×10<sup>12</sup>。</p>
+        <div class="samples"><span>Lv0 <b>1</b></span><span>Lv10 <b>約12.3</b></span><span>Lv50 <b>約76.6</b></span><span>Lv100 <b>約301</b></span><span>Lv500 <b>約1.62×10<sup>7</sup></b></span><span>Lv1000 <b>約3.98×10<sup>12</sup></b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="recovery">—</div></div>
+      </article>
+    </div>
+
+    <div class="subhead"><h3>ベースショット</h3><span class="sub">4項目</span></div>
+    <div class="cards">
+      <article class="card">
+        <div class="chead"><h4>弾速</h4><span class="cap">最大 10<sup>8</sup></span></div>
+        <p class="fx mono">120 + 10<sup>1 + レベル × 0.01</sup></p>
+        <p class="note">補正（0.01部分）を強化するタイプ。レベルc桁という扱いかは未確定。レベル約700で上限に届く。</p>
+        <div class="samples"><span>Lv0 <b>130</b></span><span>Lv100 <b>220</b></span><span>Lv300 <b>10,120</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="bullet">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>基本ダメージ</h4><span class="cap none">上限なし</span></div>
+        <p class="fx mono">1 + レベル + (レベル / 10)<sup>1.3</sup> × 10<sup>レベル/100</sup></p>
+        <p class="note">属性を切り替えても共通する基礎火力。ヘルス・回復力と共通の式で、基礎値1にレベル項と(レベル/10)<sup>1.3</sup>×10<sup>レベル/100</sup>を加える。レベル0で1が保証され、序盤〜中盤はレベル項が下支えし、レベル74付近で指数項が追い越して以降は伸びを主導する。Lv0で1、Lv1で約2.05、Lv10で約12.3、Lv50で約76.6、Lv100で約301、Lv500で約1.62×10<sup>7</sup>、Lv1000で約3.98×10<sup>12</sup>。</p>
+        <div class="samples"><span>Lv0 <b>1</b></span><span>Lv10 <b>約12.3</b></span><span>Lv50 <b>約76.6</b></span><span>Lv100 <b>約301</b></span><span>Lv500 <b>約1.62×10<sup>7</sup></b></span><span>Lv1000 <b>約3.98×10<sup>12</sup></b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="damage">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>クリティカル率</h4><span class="cap">最大 100%</span></div>
+        <p class="fx mono">0.02 × レベル %</p>
+        <p class="note">レベル5,000で100%に届く。コストはレベル100ごとに10倍になるため、到達は長期目標になる。</p>
+        <div class="samples"><span>Lv100 <b>2%</b></span><span>Lv1,000 <b>20%</b></span><span>Lv5,000 <b>100%</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="critRate">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>クリティカル威力</h4><span class="cap">最大 1,000倍</span></div>
+        <p class="fx mono">1.2 + 0.02 × レベル<sup>2</sup> 倍</p>
+        <p class="note">%なしの乗算で、ダメージにそのまま掛ける倍率。レベル0で1.2倍、レベル2乗で伸び、レベル224で上限1,000倍に届く。</p>
+        <div class="samples"><span>Lv0 <b>1.2倍</b></span><span>Lv10 <b>3.2倍</b></span><span>Lv50 <b>51.2倍</b></span><span>Lv100 <b>201.2倍</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="critPower">—</div></div>
+      </article>
+    </div>
+
+    <div class="subhead"><h3>属性</h3><span class="sub">1項目</span></div>
+    <div class="cards">
+      <article class="card">
+        <div class="chead"><h4>反応係数</h4><span class="cap">最大 100</span></div>
+        <p class="fx mono">1 + レベル<sup>2</sup> × 0.01</p>
+        <p class="note">属性ダメージ × 反応係数が属性キャパシティに溜まる。レベル約99.5で上限100に届く。</p>
+        <div class="attr-dots">
+          <span><span class="dot w"></span>水</span>
+          <span><span class="dot f"></span>火</span>
+          <span><span class="dot v"></span>雷</span>
+        </div>
+        <div class="samples"><span>Lv0 <b>1</b></span><span>Lv10 <b>2</b></span><span>Lv50 <b>26</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="reactionCoef">—</div></div>
+      </article>
+    </div>
+
+    <div class="subhead"><h3>敵ステータス干渉</h3><span class="badge b-base">複数項</span><span class="sub">5項目。レベルa／bの組み合わせで決まる。全部のレベル項に ^(2/3) を掛ける案も視野</span></div>
+    <div class="cards">
+      <article class="card">
+        <div class="chead"><h4>HP補正</h4><span class="cap">最大 −99.9%</span></div>
+        <p class="fx mono">−0.01 × レベルa<sup>1 + 0.001 × レベルb</sup> %</p>
+        <p class="note">敵HPを割合で削る。aが主項、bは指数側で効きを強める。</p>
+        <div class="samples"><span>a100・b0 <b>−1%</b></span><span>a1,000・b0 <b>−10%</b></span><span>a100・b100 <b>約−1.58%</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="hpCorr">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>属性キャパシティ補正</h4><span class="cap">最大 −99.9%</span></div>
+        <p class="fx mono">−0.01 × レベルa<sup>1 + 0.001 × レベルb</sup> %</p>
+        <p class="note">HP補正と同式。敵の属性キャパシティを割合で削り、化学反応を起こしやすくする。</p>
+        <div class="samples"><span>a100・b0 <b>−1%</b></span><span>a1,000・b0 <b>−10%</b></span><span>a100・b100 <b>約−1.58%</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="capCorr">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>貨物船オーバースポーン率</h4><span class="cap">最大 0.2%</span></div>
+        <p class="fx mono">10<sup>−10 + レベルa / max(1, 100 − レベルb / 50)</sup> %</p>
+        <p class="note">aが分子で桁を押し上げ、bは分母を縮めてaの効きを強める（分母の下限は1で、b≧4,950で到達）。a=0では10<sup>−10</sup>%とほぼ0で、b=0ならa約931で上限0.2%に届く。</p>
+        <div class="samples"><span>a0 <b>10<sup>−10</sup>%</b></span><span>a800・b0 <b>0.01%</b></span><span>a900・b0 <b>0.1%</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="cargoRate">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>属性エンチャントスポーン確率</h4><span class="cap">最大 2%</span></div>
+        <p class="fx mono">0.1 + 10<sup>−5 + レベルa / max(1, 100 − レベルb / 50)</sup> %</p>
+        <p class="note">属性エンチャント付き敵のスポーン確率。貨物船オーバースポーン率と同形で、指数部の基準値を−10から−5に上げ、上限を0.2%から2%にしたものに、基準値0.1%を加算する（指数項は上限に届く前は貨物船の10万倍）。aが分子で桁を押し上げ、bは分母を縮めてaの効きを強める（分母の下限は1で、b≧4,950で到達）。a=0では約0.1%で、b=0ならa400で0.2%、a500で1.1%、a≧528で上限2%に届く。</p>
+        <div class="samples"><span>a0 <b>約0.1%</b></span><span>a400・b0 <b>0.2%</b></span><span>a500・b0 <b>1.1%</b></span><span>a≧528・b0 <b>2%（上限）</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="enchantRate">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>反応時ダメージ倍率</h4><span class="cap">最大 10<sup>8</sup></span></div>
+        <p class="fx mono">1 + 10<sup>1 + 10<sup>レベルa / 1000</sup> × 10<sup>レベルb / 1000</sup></sup></p>
+        <p class="note">属性ごとに分かれて全9種類。a・bとも10<sup>レベル/1000</sup>として対称に効き、その積が指数を押し上げる（各レベル1,000で10倍）。a0・b0で101、片方500・もう片方0で約14,531、a+b≧846で上限10<sup>8</sup>に届く。</p>
+        <div class="chips"><span>水系</span><span>火系</span><span>雷系</span><span>全9種類</span></div>
+        <div class="samples"><span>a0・b0 <b>101</b></span><span>a500・b0 <b>約14,531</b></span><span>a0・b500 <b>約14,531</b></span><span>a800・b0 <b>約2,040万</b></span><span>a+b≧846 <b>上限10<sup>8</sup></b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="reactDmg">—</div></div>
+      </article>
+    </div>
+
+    <div class="subhead"><h3>QoL</h3><span class="sub">2項目</span></div>
+    <div class="cards">
+      <article class="card">
+        <div class="chead"><h4>タイムスケール</h4><span class="cap">最大 10</span></div>
+        <p class="fx mono">1 + レベルa × レベルb × 10<sup>−5</sup></p>
+        <p class="note">ゲーム速度の倍率。基礎倍率1にa・bの積×10<sup>−5</sup>を加え、対称に効く。a・bのどちらかが0なら1（等速）、a100・b100で1.1、a316・b316で約2、a×b≧90万（a=bなら約949）で上限10に届く。</p>
+        <div class="samples"><span>a0・b0 <b>1</b></span><span>a100・b100 <b>1.1</b></span><span>a316・b316 <b>約2</b></span><span>a1,000・b1,000 <b>10（上限）</b></span></div>
+        <div class="now"><div class="k">試算値</div><div class="v mono" data-calc="timescale">—</div></div>
+      </article>
+      <article class="card">
+        <div class="chead"><h4>ウェーブ時間短縮</h4><span class="badge b-open">式は未決定</span></div>
+        <p class="fx">固定ウェーブ時間を短縮する補正 <small>式は未決定</small></p>
+        <p class="note">ウェーブは固定時限制で、時間経過で次ウェーブへ進む。この補正はその固定時間を短くし、進行を速めるためのQoL。タイムスケールがゲーム全体の速度倍率なのに対し、こちらはウェーブの切り替わり間隔そのものに掛かる。短縮の式・上限（下限）・レベル項の形（単一かレベルa／bか）は未決定。</p>
+        <div class="chips"><span>固定時限制</span><span>短縮方向</span><span>進行を速める</span></div>
+        <div class="now"><div class="k">試算値</div><div class="v">式は未決定 <small>決まるまで試算なし</small></div></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 強化コスト -->
+  <section>
+    <div class="sec-head"><h2>強化コスト</h2><span class="badge b-base">土台</span><span class="sub">全項目共通の形として置く</span></div>
+    <div class="panel">
+      <div class="formula-hero">
+        <span class="f mono">強化コスト = 100 × 10<sup>レベル/100</sup></span>
+        <span class="note">レベル0で100、100で1,000、300で10万、500で1,000万、1000で10<sup>12</sup>。レベル100ごとに10倍になる緩やかな指数で、レベル1000級までを射程に入れた伸び。</span>
+      </div>
+      <div class="calc">
+        <div class="ctl">
+          <label for="lv">現在のレベル <output id="lvOut" class="mono">100</output></label>
+          <input type="range" id="lv" min="0" max="1000" step="1" value="100">
+          <div class="scale"><span>0</span><span>250</span><span>500</span><span>750</span><span>1000</span></div>
+          <div class="bars" id="bars" aria-hidden="true"></div>
+          <div class="bar-labels" id="barLabels" aria-hidden="true"></div>
+          <p class="chart-note">レベル0〜1,000のコスト（対数スケール、50レベル刻み）。レベル100ごとに10倍になる。</p>
+        </div>
+        <div class="results">
+          <div class="result hl"><div class="k">次の1レベル</div><div class="v mono" id="rNext">—</div></div>
+          <div class="result"><div class="k">ここまでの累計</div><div class="v mono" id="rCum">—</div></div>
+          <div class="result"><div class="k">次の100レベル分</div><div class="v mono" id="rTen">—</div></div>
+          <div class="result"><div class="k">貨物船換算（倍率1.0）</div><div class="v mono" id="rCargo">—</div></div>
+        </div>
+      </div>
+      <div class="tbl-wrap" style="margin-top:18px">
+        <table>
+          <thead><tr><th>レベル</th><th class="num">次の1レベルのコスト</th><th class="num">そのレベルまでの累計</th></tr></thead>
+          <tbody id="costTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 通貨・報酬 -->
+  <section>
+    <div class="sec-head"><h2>通貨・報酬</h2><span class="badge b-decided">決定事項</span><span class="sub">撃破で倍率が育ち、同時に報酬がドロップする</span></div>
+    <div class="flow">
+      <div class="step"><div class="t">敵を撃破</div><div class="d">報酬倍率に加算され、同時に報酬がドロップする。倍率は初期値0で、加算分（基礎増分 × ティア補正10<sup>ティア</sup>）がそのまま倍率になる。</div></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="t">失敗・撤退</div><div class="d">どちらも前提のゲームループ。集めた報酬はそのまま持ち帰れる。倍率だけがランごとにリセットされる。</div></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="t">超兵器を抽選</div><div class="d">参照ウェーブに応じて超兵器を抽選する。深く潜るほど良いものが狙える。</div></div>
+    </div>
+    <div class="panel">
+      <h3>区分別の倍率加算と報酬</h3>
+      <p style="color:var(--muted);font-size:.9rem;margin-top:0">難易度ティアはT1始まりで、T0は存在しない。実際の加算は、基礎増分にティア補正 ×10<sup>ティア</sup> を掛けたもの。ティア1では補正×10で図形10体で倍率+1.0（100体で+10）になり、ティアが1上がるごとに増分は10倍になって、ティア6では図形1体で+10,000になる。序盤は倍率が小さいぶん報酬もほぼ入らず、ラン後半に価値が寄る。貨物船は基礎増分0なので補正を掛けても倍率は上がらず、大量報酬を育った倍率で回収するのが山場になる。</p>
+      <div class="tier-row" role="group" aria-label="ティア選択">
+        <span class="tier-label">ティア</span>
+        <button type="button" data-tier="1" aria-pressed="true">1</button>
+        <button type="button" data-tier="2" aria-pressed="false">2</button>
+        <button type="button" data-tier="3" aria-pressed="false">3</button>
+        <button type="button" data-tier="4" aria-pressed="false">4</button>
+        <button type="button" data-tier="5" aria-pressed="false">5</button>
+        <button type="button" data-tier="6" aria-pressed="false">6</button>
+        <span class="tier-factor mono" id="tierFactor">補正 ×10（10^1）</span>
+      </div>
+      <p style="color:var(--muted);font-size:.82rem;margin:2px 0 10px">ティア選択は下表の「補正後加算」と、報酬倍率の試算に共通で反映される。</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>区分</th><th class="num">基礎加算</th><th class="num">補正後加算</th><th class="num">報酬</th><th class="role-h">役割</th></tr></thead>
+          <tbody id="catTable"></tbody>
+        </table>
+      </div>
+
+      <h3 style="margin-top:24px">報酬倍率の試算</h3>
+      <p style="color:var(--muted);font-size:.9rem;margin-top:0">撃破数を入れると、その時点の報酬倍率と「いま倒したらいくらか」が出る。ティアは上の選択が反映される（<span id="simTierNote" class="mono">ティア1・補正 ×10</span>）。</p>
+      <div class="sim-grid" id="simGrid"></div>
+      <div class="presets">
+        <button type="button" data-preset="hundred">図形100体</button>
+        <button type="button" data-preset="boss">図形50体＋ボスコア1体</button>
+        <button type="button" data-preset="late">後半ランの例</button>
+        <button type="button" data-preset="zero">リセット</button>
+      </div>
+      <div class="sim-out">
+        <div class="result hl"><div class="k">現在の報酬倍率</div><div class="v mono" id="sMult">—</div></div>
+        <div class="result"><div class="k">報酬1の敵を倒すと</div><div class="v mono" id="sOne">—</div></div>
+        <div class="result"><div class="k">ボスコア（150）を倒すと</div><div class="v mono" id="sBoss">—</div></div>
+        <div class="result"><div class="k">貨物船（200）を倒すと</div><div class="v mono" id="sCargo">—</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 超兵器売却 -->
+  <section>
+    <div class="sec-head"><h2>超兵器の売却</h2><span class="badge b-base">土台</span><span class="badge b-open">係数は未決定</span><span class="sub">報酬とは別経路</span></div>
+    <div class="panel">
+      <div class="formula-hero">
+        <span class="f mono">売却価格 = 係数 × 2<sup>分配P / 10</sup></span>
+        <span class="note">分配ポイント10で売却額が2倍。「10ポイント＝総火力2倍」の換算基準と底2で揃えた形。分配P自体がティアと参照ウェーブで決まるため、売却額も実質その2つで決まる。</span>
+      </div>
+      <div class="calc">
+        <div class="ctl">
+          <label for="pp">分配ポイント P <output id="ppOut" class="mono">56</output></label>
+          <input type="range" id="pp" min="0" max="160" step="1" value="56">
+          <div class="scale"><span>0</span><span>40</span><span>80</span><span>120</span><span>160</span></div>
+          <div class="coef-row">
+            <label for="coef">係数</label>
+            <input type="number" id="coef" value="1" min="0" step="any" inputmode="decimal">
+            <span class="hint">未決定。1は試算用の仮置き</span>
+          </div>
+        </div>
+        <div class="results">
+          <div class="result"><div class="k mono">2^(P/10) の部分</div><div class="v mono" id="pPow">—</div></div>
+          <div class="result hl"><div class="k">売却価格</div><div class="v mono" id="pPrice">—</div></div>
+        </div>
+      </div>
+      <div class="tbl-wrap" style="margin-top:18px">
+        <table>
+          <thead><tr><th>分配P</th><th class="num mono">2^(P/10)</th><th class="role-h">目安</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">0</td><td class="num mono">1</td><td class="role">係数がそのまま価格になる</td></tr>
+            <tr><td class="mono">10</td><td class="num mono">2</td><td class="role">10ポイントで2倍</td></tr>
+            <tr><td class="mono">23</td><td class="num mono">約4.9</td><td class="role">ティア1・ウェーブ50相当</td></tr>
+            <tr><td class="mono">56</td><td class="num mono">約48</td><td class="role"></td></tr>
+            <tr><td class="mono">100</td><td class="num mono">1,024</td><td class="role"></td></tr>
+            <tr><td class="mono">135</td><td class="num mono">約1.16万</td><td class="role">ティア5・ウェーブ500相当</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 状態まとめ -->
+  <section>
+    <div class="sec-head"><h2>決定・土台・未決定</h2></div>
+    <div class="status-grid">
+      <div class="status st-decided">
+        <span class="badge b-decided">決定事項</span>
+        <ul>
+          <li>強化はラン外の永続強化のみ<span class="d">ラン内強化はなし</span></li>
+          <li>強化項目の構成<span class="d">コア8種（タワー3・ベースショット4・属性1）に、敵ステータス干渉5種とQoL2種（タイムスケール・ウェーブ時間短縮）を加える。備考のないものはレベル＝性能値</span></li>
+          <li>敵ステータス干渉は複数項<span class="d">HP補正・属性キャパシティ補正・貨物船オーバースポーン率・属性エンチャントスポーン確率・反応時ダメージ倍率（属性ごとに全9種類）。レベルa／bの組み合わせで決まる</span></li>
+          <li>属性エンチャントスポーン確率の式<span class="d">貨物船オーバースポーン率と同形で、指数部の基準値を−10から−5に上げ、基準値0.1%を加算した 0.1 + 10<sup>−5 + レベルa / max(1, 100 − レベルb / 50)</sup> %、最大2%（貨物船は最大0.2%）。指数項は上限に届く前は貨物船の10万倍。a0で約0.1%、a400・b0で0.2%、a500・b0で1.1%、a≧528・b0で上限2%。分母の下限は1で、b≧4,950で到達する</span></li>
+          <li>反応係数の定義<span class="d">属性ダメージ × 反応係数が属性キャパシティに溜まる</span></li>
+          <li>ウェーブは固定時限制、QoL補正は時間短縮<span class="d">ウェーブは固定時間で次へ進む。QoLのウェーブ時間短縮はその固定時間を短くして進行を速める方向で、タイムスケール（ゲーム全体の速度倍率）とは別に、ウェーブの切り替わり間隔そのものに掛かる</span></li>
+          <li>ヘルス・回復力・基本ダメージの式<span class="d">共通式 1 + レベル + (レベル/10)<sup>1.3</sup> × 10<sup>レベル/100</sup>。基礎値1を足すためLv0で1になり、初期値保証は解消。レベル項が序盤〜中盤を下支えし、レベル74付近で指数項が追い越す。Lv10で約12.3、Lv50で約76.6、Lv100で約301、Lv500で約1.62×10<sup>7</sup>、Lv1000で約3.98×10<sup>12</sup></span></li>
+          <li>報酬倍率は初期値0<span class="d">ティア補正後の加算分がそのまま倍率。撃破で加算とドロップが同時に起き、ランごとにリセット</span></li>
+          <li>区分別の加算と報酬<span class="d">図形+0.01/1、特殊図形+0.015/1、属性付き+0.02/1、ボスコア+0.5/150、飛翔体+0.001/0、貨物船+0/200。加算は基礎増分で、実際はティア補正が掛かる</span></li>
+          <li>報酬倍率のティア補正<span class="d">難易度ティアはT1始まりでT0は存在しない。増分に ×10<sup>ティア</sup> を掛けるため、ティア1でも補正は×10になる。ティアが1上がるごとに増分は10倍になり、ティア6では100万倍（図形1体で+10,000、ボスコアで+500,000）。報酬額そのものではなく、倍率の育ち方に掛かる。貨物船は基礎増分0のため補正後も+0</span></li>
+          <li>失敗・撤退が前提のループ<span class="d">報酬は持ち帰り、参照ウェーブで超兵器を抽選</span></li>
+          <li>超兵器売却は別経路<span class="d">通常の報酬ドロップとは分ける</span></li>
+        </ul>
+      </div>
+      <div class="status st-base">
+        <span class="badge b-base">土台</span>
+        <ul>
+          <li>強化コスト = 100 × 10<sup>レベル/100</sup><span class="d">レベル0で100、100で1,000、500で1,000万、1000で10^12。レベル100ごとに10倍。この形で試算を進める</span></li>
+          <li>売却価格 = 係数 × 2<sup>分配P/10</sup><span class="d">10ポイントで2倍。「10ポイント＝総火力2倍」の換算基準と底2で揃う</span></li>
+          <li>各項目の式と上限<span class="d">射程は500×(1+レベル×0.01)で最大2,000、弾速は120+10^(1+レベル×0.01)で最大10^8、クリティカル威力は%なしの乗算で1.2+0.02×レベル²倍・最大1,000倍、反応係数は1+レベル²×0.01で最大100、反応時ダメージ倍率は1+10^(1+10^(レベルa/1000)×10^(レベルb/1000))で最大10^8（a0・b0で101、a500・b0で約14,531、a+b≧846で上限）、タイムスケールは1+レベルa×レベルb×10<sup>−5</sup>で最大10（基礎倍率1を足すためa・bのどちらかが0でも1＝等速、a100・b100で1.1、a316・b316で約2、a×b≧90万で上限）など。干渉とタイムスケールの複数項の式も含め、カード表示の形で試算を進める（ウェーブ時間短縮は式が未決定のため除く）</span></li>
+        </ul>
+      </div>
+      <div class="status st-open">
+        <span class="badge b-open">未決定</span>
+        <ul>
+          <li>ウェーブ時間短縮の式<span class="d">短縮方向と固定時限制は決定済みだが、短縮の式・上限（下限）・レベル項の形（単一かレベルa／bか）は未決定。タイムスケールと重なったときの効き方も含めて決める</span></li>
+          <li>売却価格の係数<span class="d">上の試算では1を仮置きしている</span></li>
+          <li>射程・弾速の補正強化<span class="d">補正（0.01部分）を強化するタイプの定義。射程の「レベルc%」、弾速の「レベルc桁？」の扱い</span></li>
+          <li>干渉の全レベル項への ^(2/3) 適用<span class="d">視野に入れている案。上の試算トグルで効きを比べられる</span></li>
+          <li>反応時ダメージ倍率9種類の内訳<span class="d">式は1+10^(1+10^(レベルa/1000)×10^(レベルb/1000))、最大10^8に更新。属性ごとにどう分かれるかは未決定。a・bは対称に効き、a+b≧846で上限に届くため、9種類それぞれへのa／bの割り振りと、コストとの釣り合いも要確認</span></li>
+          <li>上限なし項目の扱い<span class="d">ヘルス・回復力・基本ダメージの式は 1 + レベル + (レベル/10)<sup>1.3</sup> × 10<sup>レベル/100</sup> に更新し、Lv0で1になるため初期値保証は解消したが、上限は未設定。Lv100で約301、Lv500で約1.62×10<sup>7</sup>、Lv1000で約3.98×10<sup>12</sup>まで伸びる一方、コストはレベル100ごとに10倍（Lv1,000で10<sup>12</sup>）。敵HPとの釣り合いをどう取るか</span></li>
+          <li>倍率の適用タイミング<span class="d">撃破時の報酬に、加算前と加算後のどちらの倍率を掛けるか</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>化学反応タワーディフェンス構想の一部。数値は構想段階のもので、試算結果は各式からその場で計算している。</footer>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  function fmt(n){
+    if(!isFinite(n)) return "—";
+    if(Math.abs(n) >= 1e12){
+      var cho = n/1e12;
+      return (cho>=100? Math.round(cho).toLocaleString("ja-JP") : cho.toFixed(2).replace(/\.?0+$/,"")) + "兆";
+    }
+    if(Math.abs(n) >= 1e8){
+      var oku = n/1e8;
+      return (oku>=100? Math.round(oku).toLocaleString("ja-JP") : oku.toFixed(2).replace(/\.?0+$/,"")) + "億";
+    }
+    if(Math.abs(n) >= 1e4){
+      var man = n/1e4;
+      return (man>=100? Math.round(man).toLocaleString("ja-JP") : man.toFixed(2).replace(/\.?0+$/,"")) + "万";
+    }
+    if(Number.isInteger(n)) return n.toLocaleString("ja-JP");
+    return n.toLocaleString("ja-JP",{maximumFractionDigits:2});
+  }
+  function fmtFull(n){
+    return Math.round(n).toLocaleString("ja-JP");
+  }
+
+  /* ---- 強化要素カード試算 ---- */
+  var pow23On=false;
+  function pct(n){
+    return n.toLocaleString("ja-JP",{maximumFractionDigits:3})+"%";
+  }
+  function pctTiny(n){
+    if(n>=0.001) return pct(n);
+    var e=Math.floor(Math.log10(n));
+    var m=n/Math.pow(10,e);
+    return m.toLocaleString("ja-JP",{maximumFractionDigits:2})+"×10<sup>"+e+"</sup>%";
+  }
+  function statVal(L){
+    var v=1+L+Math.pow(L/10,1.3)*Math.pow(10,L/100);
+    if(v<10) return v.toLocaleString("ja-JP",{maximumFractionDigits:2});
+    if(v<100) return v.toLocaleString("ja-JP",{maximumFractionDigits:1});
+    if(v<1000) return Math.round(v).toLocaleString("ja-JP");
+    return fmt(v);
+  }
+  function capped(v,cap,suffix){
+    if(v>=cap) return fmt(cap)+(suffix||"")+" <small>上限</small>";
+    return fmt(v)+(suffix||"");
+  }
+  function updateCards(){
+    var L=parseInt(document.getElementById("lvCore").value,10);
+    var a0=parseInt(document.getElementById("lvA").value,10);
+    var b0=parseInt(document.getElementById("lvB").value,10);
+    document.getElementById("lvCoreOut").textContent=L.toLocaleString("ja-JP");
+    document.getElementById("lvAOut").textContent=a0.toLocaleString("ja-JP");
+    document.getElementById("lvBOut").textContent=b0.toLocaleString("ja-JP");
+    /* 干渉のみ ^(2/3) 適用案を反映 */
+    var a=pow23On?Math.pow(a0,2/3):a0;
+    var b=pow23On?Math.pow(b0,2/3):b0;
+
+    var hpCorr=Math.min(99.9,0.01*Math.pow(a,1+0.001*b));
+    var cargo=Math.pow(10,-10+a/Math.max(1,100-b/50));
+    var enchant=0.1+Math.pow(10,-5+a/Math.max(1,100-b/50));
+    var reactExp=1+Math.pow(10,a/1000)*Math.pow(10,b/1000);
+    var reactDmg=(reactExp>=8)?1e8:1+Math.pow(10,reactExp);
+    var critPower=1.2+0.02*L*L;
+
+    var vals={
+      health:statVal(L),
+      range:capped(500*(1+L*0.01),2000),
+      recovery:statVal(L),
+      bullet:capped(120+Math.pow(10,1+L*0.01),1e8),
+      damage:statVal(L),
+      critRate:(0.02*L>=100)?"100% <small>上限</small>":pct(0.02*L),
+      critPower:(critPower>=1000)?"1,000倍 <small>上限</small>":critPower.toLocaleString("ja-JP",{maximumFractionDigits:2})+"倍",
+      reactionCoef:capped(1+L*L*0.01,100),
+      hpCorr:"−"+pct(hpCorr)+(hpCorr>=99.9?" <small>上限</small>":""),
+      capCorr:"−"+pct(hpCorr)+(hpCorr>=99.9?" <small>上限</small>":""),
+      cargoRate:(cargo>=0.2)?"0.2% <small>上限</small>":pctTiny(cargo),
+      enchantRate:(enchant>=2)?"2% <small>上限</small>":pctTiny(enchant),
+      reactDmg:capped(reactDmg,1e8),
+      timescale:(function(){
+        var ts=1+a0*b0*1e-5;
+        if(ts>=10) return "10 <small>上限</small>";
+        return ts.toLocaleString("ja-JP",{maximumFractionDigits:5});
+      })()
+    };
+    Array.prototype.forEach.call(document.querySelectorAll("[data-calc]"),function(el){
+      el.innerHTML=vals[el.dataset.calc]||"—";
+    });
+  }
+  ["lvCore","lvA","lvB"].forEach(function(id){
+    document.getElementById(id).addEventListener("input",updateCards);
+  });
+  document.getElementById("pow23").addEventListener("click",function(){
+    pow23On=!pow23On;
+    this.setAttribute("aria-pressed",pow23On?"true":"false");
+    updateCards();
+  });
+  updateCards();
+
+  /* ---- 強化コスト ---- */
+  function cost(lv){ return 100 * Math.pow(10, lv/100); }
+  function cumTo(lv){ return 100 * (Math.pow(10, lv/100) - 1) / (Math.pow(10, 0.01) - 1); } /* レベル0からlv到達までの累計（等比級数） */
+
+  var bars = document.getElementById("bars");
+  var barLabels = document.getElementById("barLabels");
+  var maxLog = Math.log10(cost(1000));
+  for(var i=0;i<=20;i++){
+    var blv=i*50;
+    var b=document.createElement("div");
+    b.className="bar"; b.dataset.lv=blv;
+    b.style.height = Math.max(3, Math.log10(cost(blv))/maxLog*100) + "%";
+    bars.appendChild(b);
+    var s=document.createElement("span");
+    s.textContent = (blv%250===0)? blv : "";
+    barLabels.appendChild(s);
+  }
+
+  function smallFull(v){
+    return (v>=1e4 && v<1e11)? " <small>"+fmtFull(v)+"</small>" : "";
+  }
+  function cellVal(v){
+    if(v<1e4) return fmt(v);
+    if(v<1e11) return fmtFull(v)+" <span style='color:var(--muted)'>（約"+fmt(v)+"）</span>";
+    return fmt(v);
+  }
+  var costRows=[0,10,50,100,200,300,500,700,1000];
+  var tbody=document.getElementById("costTable");
+  costRows.forEach(function(lv){
+    var tr=document.createElement("tr");
+    tr.dataset.lv=lv;
+    tr.innerHTML="<td class='mono'>"+lv+"</td><td class='num mono'>"+cellVal(cost(lv))+
+      "</td><td class='num mono'>"+cellVal(cumTo(lv))+"</td>";
+    tbody.appendChild(tr);
+  });
+
+  var lvInput=document.getElementById("lv");
+  function updateCost(){
+    var lv=parseInt(lvInput.value,10);
+    document.getElementById("lvOut").textContent=lv;
+    document.getElementById("rNext").innerHTML=fmt(cost(lv))+smallFull(cost(lv));
+    document.getElementById("rCum").innerHTML=fmt(cumTo(lv))+smallFull(cumTo(lv));
+    var hundred=cumTo(lv+100)-cumTo(lv);
+    document.getElementById("rTen").innerHTML=fmt(hundred)+smallFull(hundred);
+    document.getElementById("rCargo").innerHTML=fmt(cost(lv)/200)+" <small>体分</small>";
+    Array.prototype.forEach.call(bars.children,function(bar){
+      var blv=parseInt(bar.dataset.lv,10);
+      bar.classList.toggle("on", lv>=blv && (lv<blv+50 || blv===1000));
+    });
+    Array.prototype.forEach.call(tbody.children,function(tr){
+      tr.classList.toggle("hl-row", parseInt(tr.dataset.lv,10)===lv);
+    });
+  }
+  lvInput.addEventListener("input",updateCost);
+  updateCost();
+
+  /* ---- 区分と報酬倍率 ---- */
+  var SHAPES={
+    shape:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="var(--teal)" stroke-width="2.4"/></svg>',
+    special:'<svg viewBox="0 0 24 24"><path d="M12 4 L21 20 H3 Z" fill="none" stroke="var(--water)" stroke-width="2.4" stroke-linejoin="round"/></svg>',
+    attr:'<svg viewBox="0 0 24 24"><path d="M12 3 L21 12 L12 21 L3 12 Z" fill="none" stroke="var(--fire)" stroke-width="2.4" stroke-linejoin="round"/></svg>',
+    boss:'<svg viewBox="0 0 24 24"><path d="M12 2.5 L20 7.5 V16.5 L12 21.5 L4 16.5 V7.5 Z" fill="none" stroke="var(--open)" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="var(--open)"/></svg>',
+    proj:'<svg viewBox="0 0 24 24"><path d="M20 12 L6 5 L9 12 L6 19 Z" fill="none" stroke="var(--volt)" stroke-width="2.4" stroke-linejoin="round"/></svg>',
+    cargo:'<svg viewBox="0 0 24 24"><rect x="3" y="7" width="15" height="10" rx="1.5" fill="none" stroke="var(--amber)" stroke-width="2.4"/><path d="M18 10.5 L21.5 12 L18 13.5" fill="none" stroke="var(--amber)" stroke-width="2.4" stroke-linejoin="round"/></svg>'
+  };
+  var CATS=[
+    {id:"shape",  name:"図形",     add:0.01,  reward:1,   role:"倍率を育てる基本。ティア1では10体で+1.0"},
+    {id:"special",name:"特殊図形", add:0.015, reward:1,   role:"図形より少し速く倍率が育つ"},
+    {id:"attr",   name:"属性付き", add:0.02,  reward:1,   role:"通常敵でいちばん加算が大きい"},
+    {id:"boss",   name:"ボスコア", add:0.5,   reward:150, role:"倍率も報酬も一気に跳ねる"},
+    {id:"proj",   name:"飛翔体",   add:0.001, reward:0,   role:"報酬なし。倍率だけ微増"},
+    {id:"cargo",  name:"貨物船",   add:0,     reward:200, role:"逃げる敵。倍率は上げず大量報酬"}
+  ];
+  var tier=1;
+  function tierFactor(){ return Math.pow(10,tier); }
+  function fmtAdd(v){
+    return "+"+v.toLocaleString("ja-JP",{maximumFractionDigits:3});
+  }
+  var catBody=document.getElementById("catTable");
+  var catAddCells={};
+  CATS.forEach(function(c){
+    var tr=document.createElement("tr");
+    tr.innerHTML="<td><span class='shape-cell'>"+SHAPES[c.id]+c.name+"</span></td>"+
+      "<td class='num mono'>+"+c.add+"</td><td class='num mono' data-add='"+c.id+"'>"+fmtAdd(c.add)+"</td>"+
+      "<td class='num mono'>"+c.reward+"</td>"+
+      "<td class='role'>"+c.role+"</td>";
+    catBody.appendChild(tr);
+    catAddCells[c.id]=tr.querySelector("[data-add]");
+  });
+
+  var simGrid=document.getElementById("simGrid");
+  var inputs={};
+  var perLabels={};
+  CATS.forEach(function(c){
+    var div=document.createElement("div");
+    div.className="sim-item";
+    div.innerHTML="<label for='sim-"+c.id+"'>"+SHAPES[c.id]+c.name+
+      " <span class='per mono'>+"+c.add+" / 報酬"+c.reward+"</span></label>"+
+      "<div class='stepper'><button type='button' data-step='-1' aria-label='"+c.name+"を減らす'>−</button>"+
+      "<input type='number' id='sim-"+c.id+"' value='0' min='0' step='1' inputmode='numeric'>"+
+      "<button type='button' data-step='1' aria-label='"+c.name+"を増やす'>＋</button></div>";
+    simGrid.appendChild(div);
+    var input=div.querySelector("input");
+    inputs[c.id]=input;
+    perLabels[c.id]=div.querySelector(".per");
+    input.addEventListener("input",updateSim);
+    Array.prototype.forEach.call(div.querySelectorAll("button"),function(btn){
+      btn.addEventListener("click",function(){
+        var v=(parseInt(input.value,10)||0)+parseInt(btn.dataset.step,10)*stepSize(c.id);
+        input.value=Math.max(0,v);
+        updateSim();
+      });
+    });
+  });
+  function stepSize(id){ return (id==="boss"||id==="cargo")?1:10; }
+
+  function fmtMult(mult){
+    if(mult>=10000) return "×"+fmt(mult);
+    return "×"+mult.toLocaleString("ja-JP",{maximumFractionDigits:3});
+  }
+  function fmtReward(v){
+    if(v>0 && v<0.01) return v.toLocaleString("ja-JP",{maximumFractionDigits:3});
+    return fmt(v);
+  }
+  function updateSim(){
+    var mult=0;
+    CATS.forEach(function(c){
+      var n=Math.max(0,parseInt(inputs[c.id].value,10)||0);
+      mult+=n*c.add*tierFactor();
+    });
+    document.getElementById("sMult").textContent=fmtMult(mult);
+    document.getElementById("sOne").textContent=fmtReward(1*mult);
+    document.getElementById("sBoss").textContent=fmtReward(150*mult);
+    document.getElementById("sCargo").textContent=fmtReward(200*mult);
+  }
+  function updateTier(){
+    var f=tierFactor();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-tier]"),function(btn){
+      btn.setAttribute("aria-pressed",parseInt(btn.dataset.tier,10)===tier?"true":"false");
+    });
+    document.getElementById("tierFactor").textContent=
+      "補正 ×"+f.toLocaleString("ja-JP")+"（10^"+tier+"）";
+    document.getElementById("simTierNote").textContent=
+      "ティア"+tier+"・補正 ×"+f.toLocaleString("ja-JP");
+    CATS.forEach(function(c){
+      catAddCells[c.id].textContent=fmtAdd(c.add*f);
+      perLabels[c.id].textContent=fmtAdd(c.add*f)+" / 報酬"+c.reward;
+    });
+    updateSim();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tier]"),function(btn){
+    btn.addEventListener("click",function(){
+      tier=parseInt(btn.dataset.tier,10);
+      updateTier();
+    });
+  });
+  var PRESETS={
+    hundred:{shape:100,special:0,attr:0,boss:0,proj:0,cargo:0},
+    boss:{shape:50,special:0,attr:0,boss:1,proj:0,cargo:0},
+    late:{shape:500,special:100,attr:100,boss:2,proj:200,cargo:1},
+    zero:{shape:0,special:0,attr:0,boss:0,proj:0,cargo:0}
+  };
+  Array.prototype.forEach.call(document.querySelectorAll("[data-preset]"),function(btn){
+    btn.addEventListener("click",function(){
+      var p=PRESETS[btn.dataset.preset];
+      CATS.forEach(function(c){ inputs[c.id].value=p[c.id]; });
+      updateSim();
+    });
+  });
+  inputs.shape.value=100;
+  updateTier();
+
+  /* ---- 超兵器売却 ---- */
+  var ppInput=document.getElementById("pp");
+  var coefInput=document.getElementById("coef");
+  function updateSell(){
+    var p=parseInt(ppInput.value,10);
+    var coef=parseFloat(coefInput.value);
+    if(!(coef>=0)) coef=0;
+    var pow=Math.pow(2,p/10);
+    document.getElementById("ppOut").textContent=p;
+    document.getElementById("pPow").textContent=fmt(pow);
+    document.getElementById("pPrice").innerHTML=fmt(coef*pow)+
+      (coef*pow>=1e4?" <small>"+fmtFull(coef*pow)+"</small>":"");
+  }
+  ppInput.addEventListener("input",updateSell);
+  coefInput.addEventListener("input",updateSell);
+  updateSell();
+})();
+</script>
+</body>
+</html>

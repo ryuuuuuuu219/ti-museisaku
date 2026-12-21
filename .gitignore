@@ -1,41 +1,24 @@
-# Unity generated directories
-[Ll]ibrary/
-[Tt]emp/
-[Oo]bj/
-[Ll]ogs/
-[Uu]ser[Ss]ettings/
-[Mm]emoryCaptures/
-[Rr]ecordings/
-
-# Build outputs
-[Bb]uild/
-[Bb]uilds/
-*.apk
-*.aab
-*.unitypackage
-
-# IDE and editor generated files
-.vs/
-*.csproj
-*.sln
-*.suo
-*.tmp
-*.user
-*.userprefs
-*.pidb
-*.booproj
-*.svd
-*.pdb
-*.mdb
-*.opendb
-*.VC.db
-
-# Operating system files
+# Unity generated files
+/反応TD/[Ll]ibrary/
+/反応TD/[Tt]emp/
+/反応TD/[Oo]bj/
+/反応TD/[Bb]uild/
+/反応TD/[Bb]uilds/
+/反応TD/[Ll]ogs/
+/反応TD/[Uu]ser[Ss]ettings/
+/反応TD/[Mm]emoryCaptures/
+/反応TD/[Rr]ecordings/
+/反応TD/.vs/
+/反応TD/*.csproj
+/反応TD/*.sln
+/反応TD/*.slnx
+/反応TD/*.suo
+/反応TD/*.user
+/反応TD/*.userprefs
+/反応TD/*.pidb
+/反応TD/*.booproj
+/反応TD/*.opendb
+/反応TD/*.VC.db
+/反応TD/sysinfo.txt
 .DS_Store
 Thumbs.db
-Desktop.ini
-
-# Unity crash reports
-sysinfo.txt
-crashlytics-build.properties
-
