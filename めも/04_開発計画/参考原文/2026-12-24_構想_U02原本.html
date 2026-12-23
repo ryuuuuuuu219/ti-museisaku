@@ -1,0 +1,1958 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>反応TD｜化学反応タワーディフェンス構想</title>
+<style>
+  :root{
+    --bg:#eef2f5; --panel:#ffffff; --panel2:#e3ebf0; --ink:#14202a; --sub:#54656f;
+    --line:#c9d6de; --water:#0b7fc4; --fire:#e2481d; --thunder:#b8860b;
+    --water-bg:#dcefff; --fire-bg:#ffe3d8; --thunder-bg:#fff0c2;
+    --ok:#0d7a52; --ok-bg:#d9f2e6; --warn:#9a6206; --warn-bg:#fbeecd;
+    --code-bg:#14202a; --code-ink:#e8f4fa; --shadow:0 10px 30px rgba(20,40,55,.10);
+    --light-attr:#8a6500; --light-bg:#fdf3c4; --sqrt:#6d28a8; --sqrt-bg:#efe3fb;
+    --redact:#1c1c22; --redact-bg:#e4e4ea; --wind:#0b7a6e; --wind-bg:#d7f2ec;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0b1218; --panel:#131e27; --panel2:#1a2936; --ink:#e7f0f5; --sub:#9db2bf;
+      --line:#2b3f4f; --water:#3db3f2; --fire:#ff7a4d; --thunder:#ffd23e;
+      --water-bg:#0d3049; --fire-bg:#47200f; --thunder-bg:#443a08;
+      --ok:#3ecf97; --ok-bg:#0d3325; --warn:#ffc65c; --warn-bg:#3d2f08;
+      --code-bg:#060c11; --code-ink:#d9eef9; --shadow:0 10px 30px rgba(0,0,0,.35);
+      --light-attr:#ffe98a; --light-bg:#3d3408; --sqrt:#cfa6ff; --sqrt-bg:#2e1a47;
+      --redact:#f2f2f7; --redact-bg:#26262e; --wind:#4fe0cb; --wind-bg:#08332d;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic","Noto Sans JP",sans-serif;
+    line-height:1.75; font-size:16px;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px 72px}
+  h1,h2,h3{line-height:1.35;margin:0}
+  p{margin:0}
+  a{color:var(--water)}
+  .mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+
+  /* ---------- hero ---------- */
+  .hero{padding:44px 0 8px}
+  .hero h1{font-size:clamp(1.7rem,5.2vw,2.9rem);font-weight:800;letter-spacing:.01em}
+  .hero h1 .w{color:var(--water)} .hero h1 .f{color:var(--fire)} .hero h1 .t{color:var(--thunder)}
+  .lead{margin-top:14px;font-size:clamp(1.02rem,2.6vw,1.2rem);color:var(--sub);max-width:44em}
+  .lead strong{color:var(--ink)}
+  .names{margin-top:20px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .names .lbl{font-size:.85rem;color:var(--sub);margin-right:2px}
+  .chip{display:inline-flex;align-items:center;min-height:36px;padding:4px 14px;border:1.5px solid var(--line);
+        border-radius:999px;background:var(--panel);font-weight:700;font-size:.95rem}
+  .chip.q{border-style:dashed;color:var(--sub);font-weight:600}
+
+  .legend{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.88rem;color:var(--sub)}
+  .tag{display:inline-block;padding:1px 10px;border-radius:999px;font-size:.78rem;font-weight:700;vertical-align:2px;white-space:nowrap}
+  .tag.ok{background:var(--ok-bg);color:var(--ok)}
+  .tag.prop{background:var(--warn-bg);color:var(--warn)}
+  .tag.water{background:var(--water-bg);color:var(--water)}
+  .tag.fire{background:var(--fire-bg);color:var(--fire)}
+  .tag.thunder{background:var(--thunder-bg);color:var(--thunder)}
+  .tag.plain{background:var(--panel2);color:var(--sub)}
+
+  /* ---------- tab bar ---------- */
+  nav.toc{position:sticky;top:0;z-index:10;background:var(--bg);padding:12px 0 10px;margin-top:26px;
+          border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
+  nav.toc button{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border-radius:10px;
+            background:var(--panel);border:1px solid var(--line);color:var(--ink);
+            font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}
+  nav.toc button:hover{border-color:var(--water);color:var(--water)}
+  nav.toc button[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  nav.toc button:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+  nav.toc .tablist{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto}
+  nav.toc button.show-all{margin-left:auto;border-style:dashed;color:var(--sub);align-self:flex-start}
+  nav.toc button.show-all[aria-pressed="true"]{background:var(--panel2);color:var(--ink);border-color:var(--sub)}
+
+  section{margin-top:52px;scroll-margin-top:76px}
+  body.tabs-on section{margin-top:30px}
+  section[hidden]{display:none}
+  @media print{
+    nav.toc{display:none}
+    section[hidden]{display:block}
+  }
+  .sec-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .sec-head .no{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:var(--water);font-size:1rem}
+  .sec-head h2{font-size:clamp(1.3rem,3.6vw,1.7rem);font-weight:800}
+  .sec-sub{color:var(--sub);margin-bottom:20px;max-width:46em}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow)}
+  .grid{display:grid;gap:16px}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  @media(max-width:820px){ .g3{grid-template-columns:1fr 1fr} }
+  @media(max-width:600px){ .g2,.g3{grid-template-columns:1fr} }
+
+  /* core loop diagram */
+  .diagram{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);
+           padding:14px 10px 6px}
+  .diagram svg{width:100%;height:auto;display:block}
+  .diagram figcaption{color:var(--sub);font-size:.88rem;padding:6px 12px 12px;text-align:center}
+
+  .attr{border-radius:16px;padding:20px;border:1.5px solid}
+  .attr h3{font-size:1.35rem}
+  .attr ul{margin:10px 0 0;padding-left:1.2em}
+  .attr.water{background:var(--water-bg);border-color:var(--water)} .attr.water h3{color:var(--water)}
+  .attr.fire{background:var(--fire-bg);border-color:var(--fire)} .attr.fire h3{color:var(--fire)}
+  .attr.thunder{background:var(--thunder-bg);border-color:var(--thunder)} .attr.thunder h3{color:var(--thunder)}
+
+  /* decided list */
+  .spec{list-style:none;margin:0;padding:0;display:grid;gap:0}
+  .spec li{display:flex;gap:14px;padding:15px 4px;border-bottom:1px solid var(--line);align-items:flex-start}
+  .spec li:last-child{border-bottom:none}
+  .spec .k{flex:0 0 11.5em;font-weight:800}
+  .spec .v{color:var(--sub)} .spec .v strong{color:var(--ink)}
+  @media(max-width:600px){ .spec li{flex-direction:column;gap:2px} .spec .k{flex:none} }
+
+  /* filters */
+  .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+  .filters button{min-height:44px;padding:8px 18px;border-radius:999px;border:1.5px solid var(--line);
+    background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:.92rem;cursor:pointer}
+  .filters button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+  /* enemy cards */
+  .enemy{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .enemy .top{display:flex;align-items:center;gap:14px}
+  .glyph{flex:0 0 56px;width:56px;height:56px;border-radius:14px;background:var(--panel2);
+         display:flex;align-items:center;justify-content:center;font-size:1.7rem;font-weight:800}
+  .enemy h3{font-size:1.12rem}
+  .enemy .role{color:var(--sub);font-size:.88rem}
+  .enemy ul{margin:12px 0 0;padding-left:1.2em;color:var(--sub)}
+  .enemy ul strong{color:var(--ink)}
+  .mult{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700}
+  .hidden{display:none !important}
+
+  /* boss nodes */
+  .node{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .node h3{font-size:1.08rem;margin-bottom:6px}
+  .node p,.node li{color:var(--sub)}
+  .node ul{margin:8px 0 0;padding-left:1.2em}
+  .node.core{border:2px solid var(--fire)}
+
+  /* super weapons */
+  .weapon{display:flex;gap:16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;
+          padding:16px 18px;box-shadow:var(--shadow);align-items:flex-start}
+  .weapon h3{font-size:1.05rem}
+  .weapon p{color:var(--sub)}
+  .weapon .tags{margin-left:auto;display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex-shrink:0}
+  @media(max-width:600px){ .weapon{flex-direction:column} .weapon .tags{margin-left:0;flex-direction:row;flex-wrap:wrap} }
+
+  /* formula + calculator */
+  .formula{background:var(--code-bg);color:var(--code-ink);border-radius:16px;padding:22px 20px;
+           font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:clamp(.92rem,2.8vw,1.18rem);
+           line-height:1.9;overflow-wrap:anywhere}
+  .formula .cm{opacity:.65;font-size:.85em}
+  .calc{margin-top:16px}
+  .calc .controls{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px}
+  @media(max-width:600px){ .calc .controls{grid-template-columns:1fr} }
+  .field label{display:block;font-weight:800;margin-bottom:6px}
+  .field .hint{font-weight:400;color:var(--sub);font-size:.85rem}
+  .field select,.field input[type="number"]{width:100%;min-height:48px;padding:10px 12px;font:inherit;
+    border:1.5px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+  .field input[type="range"]{width:100%;min-height:44px;accent-color:var(--water)}
+  .result{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+  .result .big{font-size:clamp(1.5rem,5vw,2.2rem);font-weight:800;font-family:ui-monospace,Menlo,Consolas,monospace}
+  .result .breakdown{color:var(--sub);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92rem;overflow-wrap:anywhere}
+  .curve{margin-top:14px}
+  .curve svg{width:100%;height:auto;display:block}
+
+  /* loop steps */
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;counter-reset:step}
+  @media(max-width:820px){ .steps{grid-template-columns:1fr 1fr} }
+  @media(max-width:480px){ .steps{grid-template-columns:1fr} }
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .step::before{counter-increment:step;content:counter(step);display:flex;align-items:center;justify-content:center;
+    width:34px;height:34px;border-radius:50%;background:var(--water);color:#fff;font-weight:800;margin-bottom:10px}
+  .step h3{font-size:1rem;margin-bottom:4px}
+  .step p{color:var(--sub);font-size:.94rem}
+
+  /* undecided */
+  .open-q{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--warn);
+          border-radius:12px;padding:16px 18px}
+  .open-q h3{font-size:1.02rem;margin-bottom:4px}
+  .open-q p{color:var(--sub)}
+  .history{color:var(--sub)}
+  .history li{margin-bottom:8px}
+  .history s{opacity:.75}
+
+  /* stat items / translation table */
+  .sub-h{font-size:1.12rem;font-weight:800;margin:28px 0 6px}
+  .sub-p{color:var(--sub);margin-bottom:14px;max-width:46em}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .stat h3{font-size:1.25rem;margin-bottom:4px}
+  .stat p{color:var(--sub)}
+  .stat .conv{margin-top:10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:var(--ink);
+              background:var(--panel2);border-radius:10px;padding:8px 12px;overflow-wrap:anywhere}
+  .tag.main{background:var(--fire-bg);color:var(--fire)}
+  .tag.std{background:var(--panel2);color:var(--sub)}
+  .tag.weak{background:var(--water-bg);color:var(--water)}
+  .trans{display:grid;gap:12px}
+  .trans-row{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow)}
+  .trans-row h3{font-size:1.05rem;margin-bottom:10px}
+  .trans-cells{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  @media(max-width:820px){ .trans-cells{grid-template-columns:1fr 1fr} }
+  @media(max-width:420px){ .trans-cells{grid-template-columns:1fr} }
+  .cell{background:var(--panel2);border-radius:12px;padding:10px 12px}
+  .cell .ck{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;font-size:.88rem;margin-bottom:2px}
+  .cell .cv{color:var(--sub);font-size:.94rem}
+  .conv-out{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:16px}
+  @media(max-width:820px){ .conv-out{grid-template-columns:repeat(3,1fr)} }
+  @media(max-width:520px){ .conv-out{grid-template-columns:1fr 1fr} }
+  .conv-out .cell{text-align:center}
+  .conv-out .num{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;font-size:1.18rem;color:var(--ink)}
+  .conv-out .lbl{color:var(--sub);font-size:.85rem;font-weight:700}
+
+  /* chemical reaction */
+  #reaction,#wave-spawn{scroll-margin-top:76px}
+  @media(max-width:600px){ #wave-spawn{scroll-margin-top:200px} }
+  .capbar{display:flex;border-radius:12px;overflow:hidden;margin-top:18px;border:1px solid var(--line)}
+  .capbar .seg{padding:10px 6px;color:#fff;font-weight:800;font-size:.9rem;text-align:center;white-space:nowrap}
+  .capbar .seg.water{background:var(--water);flex:0 0 50%}
+  .capbar .seg.fire{background:var(--fire);flex:0 0 35%}
+  .capbar .seg.thunder{background:var(--thunder);flex:0 0 15%}
+  .cap-cap{color:var(--sub);font-size:.88rem;margin-top:8px}
+  .reaction{border-radius:16px;padding:18px;border:1.5px solid}
+  .reaction h3{font-size:1.15rem;margin:10px 0 4px}
+  .reaction p{color:var(--sub)} .reaction p strong{color:var(--ink)}
+  .reaction .rx-combo{display:flex;align-items:center;gap:8px;font-weight:800}
+  .reaction .rx-gt{color:var(--sub)}
+  .reaction.main-water{background:var(--water-bg);border-color:var(--water)} .reaction.main-water h3{color:var(--water)}
+  .reaction.main-fire{background:var(--fire-bg);border-color:var(--fire)} .reaction.main-fire h3{color:var(--fire)}
+  .reaction.main-thunder{background:var(--thunder-bg);border-color:var(--thunder)} .reaction.main-thunder h3{color:var(--thunder)}
+  .reaction.single{background:var(--panel);border-color:var(--line)}
+  .reaction .rx-formula{margin-top:10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;color:var(--ink);overflow-wrap:anywhere}
+
+  /* elite roster */
+  .elite{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .elite .top{display:flex;align-items:center;gap:14px}
+  .elite h3{font-size:1.12rem}
+  .elite .spec-lbl{color:var(--fire);font-weight:800;font-size:.88rem}
+  .elite p.body{margin-top:12px;color:var(--sub)}
+  .elite p.body strong{color:var(--ink)}
+  .roster-note{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  .roster-note .rn{flex:1 1 260px;border-radius:16px;padding:16px 18px;border:1.5px solid}
+  .roster-note .rn h3{font-size:1.05rem;margin-bottom:4px}
+  .roster-note .rn p{color:var(--sub)}
+  .roster-note .rn.elite-side{background:var(--fire-bg);border-color:var(--fire)}
+  .roster-note .rn.elite-side h3{color:var(--fire)}
+  .roster-note .rn.boss-side{background:var(--sqrt-bg);border-color:var(--sqrt)}
+  .roster-note .rn.boss-side h3{color:var(--sqrt)}
+  .bigboss{border-radius:16px;padding:20px;border:1.5px solid}
+  .bigboss .top{display:flex;align-items:center;gap:14px}
+  .bigboss .glyph{background:var(--panel);font-size:1.45rem}
+  .bigboss h3{font-size:1.3rem}
+  .bigboss .medium{font-size:.9rem;font-weight:800}
+  .bigboss p.body{margin-top:12px;color:var(--sub)}
+  .bigboss p.body strong{color:var(--ink)}
+  .bigboss .effect{margin-top:12px;background:var(--panel);border-radius:12px;padding:12px 14px;font-weight:800}
+  .bigboss.light{background:var(--light-bg);border-color:var(--light-attr)} .bigboss.light h3,.bigboss.light .medium,.bigboss.light .glyph{color:var(--light-attr)}
+  .bigboss.sqrt{background:var(--sqrt-bg);border-color:var(--sqrt)} .bigboss.sqrt h3,.bigboss.sqrt .medium,.bigboss.sqrt .glyph{color:var(--sqrt)}
+  .bigboss.redact{background:var(--redact-bg);border-color:var(--redact)} .bigboss.redact h3,.bigboss.redact .medium,.bigboss.redact .glyph{color:var(--redact)}
+  .bigboss.wind{background:var(--wind-bg);border-color:var(--wind)} .bigboss.wind h3,.bigboss.wind .medium,.bigboss.wind .glyph{color:var(--wind)}
+  .noise-name{white-space:nowrap;letter-spacing:.02em}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+  /* numeric foundation */
+  .tier-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:820px){ .tier-grid{grid-template-columns:1fr 1fr} }
+  @media(max-width:480px){ .tier-grid{grid-template-columns:1fr} }
+  .tier-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow)}
+  .tier-card h4{margin:0 0 8px;font-size:1rem}
+  .tier-card dl{margin:0;display:grid;gap:4px}
+  .tier-card .row{display:flex;justify-content:space-between;gap:12px}
+  .tier-card dt{color:var(--sub);font-size:.9rem}
+  .tier-card dd{margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;text-align:right}
+  .mult-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:900px){ .mult-grid{grid-template-columns:repeat(3,1fr)} }
+  @media(max-width:600px){ .mult-grid{grid-template-columns:1fr 1fr} }
+  @media(max-width:380px){ .mult-grid{grid-template-columns:1fr} }
+  .mult-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);text-align:center}
+  .mult-card h4{margin:0 0 8px;font-size:1.02rem}
+  .mult-card .mv{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;font-size:1.05rem;line-height:1.6}
+  .mult-card .mv .lbl{color:var(--sub);font-size:.82rem;font-weight:700}
+  .conv-out.num-out{grid-template-columns:repeat(4,1fr)}
+  @media(max-width:820px){ .conv-out.num-out{grid-template-columns:1fr 1fr} }
+  @media(max-width:420px){ .conv-out.num-out{grid-template-columns:1fr} }
+
+
+  /* super weapon drop weights */
+  .drop-wrap{padding:10px 20px 16px}
+  .drop-table{width:100%;border-collapse:collapse}
+  .drop-table th,.drop-table td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+  .drop-table thead th{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.95rem}
+  .drop-table tbody th{text-align:left;font-weight:800}
+  .drop-table tbody tr:last-child th,.drop-table tbody tr:last-child td{border-bottom:none}
+  .drop-table .w{display:block;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800}
+  .drop-table .p{display:block;color:var(--sub);font-size:.85rem;font-family:ui-monospace,Menlo,Consolas,monospace}
+  .drop-table td.zero{opacity:.5}
+  .drop-table th:last-child,.drop-table td:last-child{background:var(--panel2)}
+  .drop-table tfoot th{text-align:left;color:var(--sub)}
+  .drop-table tfoot td{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;color:var(--sub)}
+  .drop-table tfoot th,.drop-table tfoot td{border-top:2px solid var(--line);border-bottom:none}
+  .drop-note{color:var(--sub);font-size:.88rem;margin-top:10px}
+  @media(max-width:720px){
+    .drop-wrap{padding:6px 16px 14px}
+    .drop-table,.drop-table tbody,.drop-table tfoot{display:block}
+    .drop-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    .drop-table tbody tr,.drop-table tfoot tr{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px 0;border-bottom:1px solid var(--line)}
+    .drop-table tbody tr:last-child{border-bottom:none}
+    .drop-table tfoot tr{border-bottom:none;border-top:2px solid var(--line)}
+    .drop-table tbody th,.drop-table tfoot th{grid-column:1/-1;padding:0;border:none;text-align:left}
+    .drop-table td{border:1px solid var(--line);border-radius:10px;padding:8px 4px;background:var(--panel2)}
+    .drop-table td::before{content:attr(data-tier);display:block;color:var(--sub);font-size:.78rem;font-weight:800;font-family:ui-monospace,Menlo,Consolas,monospace}
+    .drop-table tfoot td{border-top:1px solid var(--line)}
+  }
+
+  /* spawn presets */
+  .spawn-wrap{padding:10px 20px 16px}
+  .spawn-table{width:100%;border-collapse:collapse}
+  .spawn-table th,.spawn-table td{padding:12px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  .spawn-table thead th{color:var(--sub);font-size:.85rem;white-space:nowrap}
+  .spawn-table tbody th{font-weight:800;white-space:nowrap}
+  .spawn-table tbody tr:last-child th,.spawn-table tbody tr:last-child td{border-bottom:none}
+  .spawn-table .num{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;white-space:nowrap}
+  .spawn-table .cond{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92rem}
+  .weights{display:flex;flex-wrap:wrap;gap:5px}
+  .weights span{display:inline-flex;gap:4px;align-items:baseline;padding:2px 8px;border-radius:999px;background:var(--panel2);font-size:.85rem;white-space:nowrap}
+  .weights b{font-family:ui-monospace,Menlo,Consolas,monospace}
+  .weights .zero{opacity:.45}
+  .spawn-note{color:var(--sub);font-size:.88rem;margin-top:10px}
+  @media(max-width:760px){
+    .spawn-wrap{padding:6px 16px 14px}
+    .spawn-table,.spawn-table tbody{display:block}
+    .spawn-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    .spawn-table tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 0;border-bottom:1px solid var(--line)}
+    .spawn-table tbody tr:last-child{border-bottom:none}
+    .spawn-table tbody th{grid-column:1/-1;padding:0;border:none;font-size:1.05rem}
+    .spawn-table td{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel2)}
+    .spawn-table td::before{content:attr(data-label);display:block;color:var(--sub);font-size:.78rem;font-weight:800;margin-bottom:2px}
+    .spawn-table td.wcell{grid-column:1/-1}
+    .weights span{background:var(--panel)}
+  }
+
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:var(--sub);font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>弱点を突いて<span class="w">化学</span><span class="f">反応</span>を<span class="t">連鎖</span>させ、<br>軍勢を薙ぎ払うタワーディフェンス</h1>
+    <p class="lead">中央のタワー1基を、図形の敵の軍勢から守る。敵と飛翔体には<strong>水・火・雷</strong>の属性があり、敵の撃破時爆発を弱点倍率で次の敵へ伝えて連鎖させるのが核。さらに敵の<strong>属性キャパシティ</strong>が上限に達すると、上位二種の順番で化学反応が発動する。フィールドは置かない。属性の完全カットはなく、<strong>爆発する敵は自分の爆発属性に弱い</strong>という一つのルールで読める。ベースショットの属性は自由に切り替える<strong>操作寄り</strong>の設計で、説明量の少なさを狙う。</p>
+    <div class="names">
+      <span class="lbl">タイトル（決定）</span>
+      <span class="chip">反応TD</span>
+      <span class="lbl">プロジェクト名で決定</span>
+    </div>
+    <div class="legend">
+      <span><span class="tag ok">決定</span> 本人が選んだ仕様</span>
+      <span><span class="tag prop">提案・未決定</span> 助手の提案または保留中</span>
+      <span>構想段階のシート。数値は調整前提。</span>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="セクションのタブ切り替え">
+    <div class="tablist" role="tablist" aria-label="構想シートのセクション">
+      <button type="button" role="tab" data-panel="core">核と属性</button>
+      <button type="button" role="tab" data-panel="core" data-anchor="reaction">化学反応</button>
+      <button type="button" role="tab" data-panel="system">システム</button>
+      <button type="button" role="tab" data-panel="system" data-anchor="wave-spawn">ウェーブ／スポーン</button>
+      <button type="button" role="tab" data-panel="enemies">敵目録</button>
+      <button type="button" role="tab" data-panel="boss">ボス／エリート</button>
+      <button type="button" role="tab" data-panel="weapons">超兵器</button>
+      <button type="button" role="tab" data-panel="loop">ランと報酬</button>
+      <button type="button" role="tab" data-panel="cost">性能項目・コスト</button>
+      <button type="button" role="tab" data-panel="numbers">数値の土台</button>
+      <button type="button" role="tab" data-panel="upgrade">強化</button>
+      <button type="button" role="tab" data-panel="open">未決定事項</button>
+    </div>
+    <button type="button" class="show-all" id="show-all" aria-pressed="false">すべて表示</button>
+  </nav>
+
+  <!-- ============ 核と属性 ============ -->
+  <section id="core">
+    <div class="sec-head"><span class="no">01</span><h2>核と属性</h2></div>
+    <p class="sec-sub">フィールドはなし。連鎖は<strong style="color:var(--ink)">撃破時爆発と弱点倍率</strong>で回り、それとは別に<strong style="color:var(--ink)">属性キャパシティが満ちると化学反応が発動する</strong>（この節の後半）：熱素は火、水元素は水で爆発し、雷元素は雷の連鎖を起こす。属性の完全カットは廃止し、<strong style="color:var(--ink)">脆弱属性は誘爆（撃破時爆発・連鎖）の属性に揃える</strong>——爆発する敵は、自分の爆発属性に弱い。爆発が周囲の敵を倒せば、その敵の撃破時効果へ伝わっていく。撃破時爆発の威力は<strong style="color:var(--ink)">基本ダメージ×反応時ダメージ倍率</strong>、半径は<strong style="color:var(--ink)">120U固定</strong>。雷元素の連鎖は<strong style="color:var(--ink)">5オブジェクト上限・対象の条件なし・遅延0.2秒</strong>。</p>
+
+    <figure class="diagram" style="margin:0 0 16px">
+      <svg viewBox="0 0 720 340" role="img" aria-label="中央のタワーを図形の敵が取り囲み、熱素と水元素の撃破時爆発が広がる模式図">
+        <!-- range ring -->
+        <circle cx="360" cy="170" r="118" fill="none" stroke="var(--line)" stroke-width="2" stroke-dasharray="6 7"/>
+        <!-- explosion ranges -->
+        <circle cx="170" cy="105" r="46" fill="var(--fire-bg)" fill-opacity=".45" stroke="var(--fire)" stroke-width="2.5" stroke-dasharray="7 6"/>
+        <circle cx="560" cy="240" r="44" fill="var(--water-bg)" fill-opacity=".45" stroke="var(--water)" stroke-width="2.5" stroke-dasharray="7 6"/>
+        <!-- enemies -->
+        <g font-family="inherit" font-weight="800" text-anchor="middle">
+          <rect x="146" y="88" width="48" height="34" rx="8" fill="var(--panel)" stroke="var(--fire)" stroke-width="3"/>
+          <text x="170" y="112" font-size="19" fill="var(--fire)">熱素</text>
+          <rect x="220" y="54" width="36" height="36" fill="var(--panel)" stroke="var(--ink)" stroke-width="3"/>
+          <g stroke="var(--ink)" stroke-width="4" stroke-linecap="round">
+            <path d="M108 238 L136 266 M136 238 L108 266"/>
+          </g>
+          <path d="M560 216 L582 240 L560 264 L538 240 Z" fill="var(--panel)" stroke="var(--water)" stroke-width="3"/>
+          <rect x="586" y="92" width="58" height="20" rx="10" fill="var(--panel)" stroke="var(--fire)" stroke-width="3" transform="rotate(28 615 102)"/>
+        </g>
+        <!-- projectiles -->
+        <g>
+          <circle cx="300" cy="128" r="6" fill="var(--fire)"/>
+          <circle cx="272" cy="114" r="5" fill="var(--fire)" opacity=".65"/>
+          <circle cx="244" cy="100" r="4" fill="var(--fire)" opacity=".4"/>
+          <path d="M408 196 L452 214 L440 210 L478 226" fill="none" stroke="var(--thunder)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <!-- tower -->
+        <g>
+          <path d="M336 210 L348 138 L372 138 L384 210 Z" fill="var(--panel2)" stroke="var(--ink)" stroke-width="3"/>
+          <circle cx="360" cy="122" r="17" fill="var(--panel)" stroke="var(--ink)" stroke-width="3"/>
+          <circle cx="360" cy="122" r="6" fill="var(--thunder)"/>
+          <rect x="326" y="210" width="68" height="12" rx="3" fill="var(--panel2)" stroke="var(--ink)" stroke-width="3"/>
+        </g>
+        <g font-size="15" font-weight="700" text-anchor="middle">
+          <text x="170" y="168" fill="var(--fire)">熱素<tspan x="170" dy="19" font-size="13">撃破時に火属性で爆発</tspan></text>
+          <text x="560" y="300" fill="var(--water)">水元素<tspan x="560" dy="19" font-size="13">撃破時に水属性で爆発</tspan></text>
+          <text x="360" y="252" fill="var(--sub)">タワー</text>
+          <text x="122" y="292" fill="var(--sub)">×</text>
+          <text x="628" y="76" fill="var(--sub)">火元素</text>
+        </g>
+      </svg>
+      <figcaption>模式図：フィールドは置かず、熱素は撃破時に火属性で、水元素は水属性で爆発する（破線は爆発範囲）。脆弱属性は爆発属性に揃っているので、熱素の火爆発は熱素同士（火脆弱×3）にも伝わって連鎖する。爆発威力＝基本ダメージ×反応時ダメージ倍率、半径は120U固定（図の破線は模式）。</figcaption>
+    </figure>
+
+    <div class="grid g3">
+      <div class="attr water">
+        <h3>水</h3>
+        <ul>
+          <li>水元素に脆弱 ×3。水元素の撃破時爆発も水属性で、水元素同士が連鎖しうる</li>
+          <li>完全カットはない。火元素にも通常どおり効く</li>
+        </ul>
+      </div>
+      <div class="attr fire">
+        <h3>火</h3>
+        <ul>
+          <li>熱素と火元素に脆弱 ×3。熱素の撃破時爆発も火属性で、熱素同士も火元素も焼く</li>
+          <li>完全カットはない</li>
+        </ul>
+      </div>
+      <div class="attr thunder">
+        <h3>雷</h3>
+        <ul>
+          <li>雷元素に脆弱 ×3。雷元素撃破時の連鎖も雷属性で、雷元素同士が連鎖しうる</li>
+          <li>完全カットはない</li>
+        </ul>
+      </div>
+    </div>
+    <p style="margin-top:14px;color:var(--sub)">ルールは一つ：<strong style="color:var(--ink)">爆発する敵は、自分の爆発属性に弱い</strong>。熱素は火脆弱×3で撃破時に火爆発、水元素は水脆弱×3で水爆発、雷元素は雷脆弱×3で雷連鎖。だから連鎖はまず同種の中で×3で伝わり、熱素の火爆発は火元素（火脆弱×3）も焼く。撃破時爆発の威力は<strong style="color:var(--ink)">基本ダメージ×反応時ダメージ倍率</strong>で、<strong style="color:var(--ink)">反応時ダメージ倍率は属性系強化項目</strong>に置く。爆発半径は<strong style="color:var(--ink)">120U固定</strong>。雷元素の連鎖は<strong style="color:var(--ink)">5オブジェクト上限</strong>で、対象に距離などの条件はなく、連鎖候補は敵オブジェクト配列からランダムに選ぶ（直前と同一・nullは再抽選）。連鎖の遅延は<strong style="color:var(--ink)">0.2秒</strong>。属性の完全カットは廃止したので、弱点でない属性も通常どおり効き、爆発の素の威力で他種を倒せば連鎖は種を越えて伝わる。助手提案の属性循環（蓄電池の追加など）は採用されなかった。</p>
+
+    <h3 class="sub-h" id="reaction">化学反応：属性キャパシティ <span class="tag ok">決定</span></h3>
+    <p class="sub-p">撃破時爆発とは別に、敵の中で属性同士を反応させる仕組み（2026-12-23〜24具体化）。<strong>全ての敵・ノードが属性キャパシティを持ち</strong>、通常スポーンの置き換え判定で現れる「属性がついた」敵は初期値の分だけ満タンに近い歩く反応素材になる。置き換え確率は属性エンチャントスポーン確率の強化式で決まる。</p>
+    <div class="card">
+      <ul class="spec">
+        <li><span class="k">持つ対象</span><span class="v"><strong>全ての敵・ノードが属性キャパシティを持つ</strong>。通常の敵やボスノードもゼロから溜まる。例外は<strong>敵飛翔体</strong>で、<strong>HPだけ持ちキャパシティは持たない</strong>。</span></li>
+        <li><span class="k">「属性がついた」敵</span><span class="v">属性キャパシティに<strong>初期値がある</strong>敵を指す。出現は通常スポーンの<strong>置き換え判定</strong>で、確率は<strong>属性エンチャントスポーン確率</strong>＝<span class="mono">0.001 + 10^(-5 + レベルa / max(1, 100 - レベルb/50)) %</span>（<strong>最大2%</strong>）。初期値は<strong>上限の25〜75%でランダム</strong>。置き換え判定はAu20の出現にも適用する（02・03節）。</span></li>
+        <li><span class="k">上限と記号</span><span class="v">発生源の最大HPを<strong>H</strong>とし、キャパシティ上限も<strong>H</strong>（HPとは別に持つ）。発動時点の蓄積量を <span class="mono">x水・x火・x雷</span> とすると <span class="mono"><strong>x水＋x火＋x雷＝H</strong></span>。上限を超えた蓄積分は<strong>切り捨て</strong>られ、超過分は消える。</span></li>
+        <li><span class="k">溜まり方</span><span class="v"><strong>実際に減ったHP×反応係数</strong>が、その属性として溜まる。バリア・無敵・コア保護で<strong>防がれた分</strong>と、倒し切った後の<strong>オーバーキル分は溜まらない</strong>。負ダメージ（H2Oの水ダメージ×-0.5による回復など）では<strong>溜まらず減りもしない</strong>。反応係数は<span class="mono"><strong>1＋レベル^1.5×0.001</strong></span>（<strong>最大100</strong>、09節）で、反応係数の強化が「反応の起こしやすさ」になる。</span></li>
+        <li><span class="k">発動・消費</span><span class="v">総量が上限Hに達したら発動し、<strong>全量を消費する</strong>。HPを削り切る前に反応を起こせて、溜め直せば2回目も狙える。同量の属性同士では<strong>順位をランダム</strong>に決める。</span></li>
+        <li><span class="k">反応の決まり方</span><span class="v">溜まった量の<strong>上位二種の順番</strong>で決まる（<span class="mono">3P2＝6種</span>）。<strong>上位が主役、2位が引き金</strong>。初期値の属性を主役にするか、自分の属性で上回って主役を奪うかを選べる。<strong>単属性だけ</strong>で満ちた場合は、その属性の爆発として発動する。</span></li>
+        <li><span class="k">再充填・同時発生</span><span class="v">反応ダメージは<strong>発生源自身も含めて</strong>対象のキャパシティに溜まるため、自己再充填と再発動があり得る。撃破とキャパシティ満了が同時なら、<strong>キャパシティ反応と撃破時固有反応の両方</strong>が起き、同時発生として処理する。同じ反応で新たに満ちた敵は<strong>全員同時発生</strong>として処理する。</span></li>
+        <li><span class="k">反応時ダメージ倍率</span><span class="v">反応時ダメージ倍率を <span class="mono"><strong>m反応</strong></span> とし、<strong>急冷破砕を除く</strong>キャパシティ反応の威力へ掛ける（撃破時爆発の威力＝基本ダメージ×反応時ダメージ倍率とは別に、同じ倍率を使う）。</span></li>
+      </ul>
+      <div class="capbar" role="img" aria-label="属性キャパシティの例：水が50パーセント、火が35パーセント、雷が15パーセントで上限に達した状態">
+        <div class="seg water">水 50%</div>
+        <div class="seg fire">火 35%</div>
+        <div class="seg thunder">雷 15%</div>
+      </div>
+      <p class="cap-cap">例：<span class="mono">x水＋x火＋x雷＝H</span> に達した時点で、上位二種の順番 <strong style="color:var(--ink)">水＞火</strong>（水が主役、火が引き金）で水蒸気爆発が発動し、溜まった分は全量消費される。威力は <span class="mono">x水÷10×m反応</span>。</p>
+    </div>
+
+    <h3 class="sub-h" style="font-size:1.05rem">反応表 <span class="tag ok">決定</span></h3>
+    <p class="sub-p">左（上位）が主役、右（2位）が引き金。同じ組み合わせでも順番が逆なら別の反応になる。<span class="mono">H</span> は発生源の最大HP、<span class="mono">x水・x火・x雷</span> は発動時点の蓄積量（合計＝H）、<span class="mono">m反応</span> は反応時ダメージ倍率。AoE半径は急冷破砕と感電伝導を除き<strong>100U</strong>。</p>
+    <div class="grid g3">
+      <article class="reaction single">
+        <p class="rx-combo"><span class="tag plain">単属性</span></p>
+        <h3>単属性爆発</h3>
+        <p>半径<strong>100U</strong>、その属性のAoE。</p>
+        <p class="rx-formula">H÷5×m反応</p>
+      </article>
+      <article class="reaction main-water">
+        <p class="rx-combo"><span class="tag water">水</span><span class="rx-gt">＞</span><span class="tag fire">火</span></p>
+        <h3>水蒸気爆発</h3>
+        <p>半径<strong>100U</strong>、<strong>水属性AoE</strong>。</p>
+        <p class="rx-formula">x水÷10×m反応</p>
+      </article>
+      <article class="reaction main-fire">
+        <p class="rx-combo"><span class="tag fire">火</span><span class="rx-gt">＞</span><span class="tag water">水</span></p>
+        <h3>急冷破砕</h3>
+        <p><strong>発生源単体・無属性</strong>の割合ダメージ。<strong>5分割とm反応の対象外</strong>。バリア・無敵・コア保護では通常ダメージと同じく防がれる。</p>
+        <p class="rx-formula">現在HPの80%</p>
+      </article>
+      <article class="reaction main-fire">
+        <p class="rx-combo"><span class="tag fire">火</span><span class="rx-gt">＞</span><span class="tag thunder">雷</span></p>
+        <h3>プラズマ化</h3>
+        <p>半径<strong>100U</strong>、<strong>火属性AoEと雷属性AoE</strong>を各1回。</p>
+        <p class="rx-formula">各 x火÷10×m反応</p>
+      </article>
+      <article class="reaction main-thunder">
+        <p class="rx-combo"><span class="tag thunder">雷</span><span class="rx-gt">＞</span><span class="tag fire">火</span></p>
+        <h3>引火</h3>
+        <p>半径<strong>100U</strong>、<strong>火属性AoEと雷属性AoE</strong>を各1回。</p>
+        <p class="rx-formula">各 x雷÷10×m反応</p>
+      </article>
+      <article class="reaction main-thunder">
+        <p class="rx-combo"><span class="tag thunder">雷</span><span class="rx-gt">＞</span><span class="tag water">水</span></p>
+        <h3>感電伝導</h3>
+        <p><strong>距離制限なし</strong>のチェーンライトニング、<strong>5枠</strong>。対象選択はU02流用（下の共通ルール）。</p>
+        <p class="rx-formula">各枠 x雷÷5×m反応</p>
+      </article>
+      <article class="reaction main-water">
+        <p class="rx-combo"><span class="tag water">水</span><span class="rx-gt">＞</span><span class="tag thunder">雷</span></p>
+        <h3>電気分解</h3>
+        <p>半径<strong>100U</strong>、<strong>火・水・雷属性AoE</strong>を各1回。</p>
+        <p class="rx-formula">各 x水÷15×m反応</p>
+      </article>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-bottom:6px">キャパシティ反応の共通ルール <span class="tag ok">決定</span></h3>
+      <ul class="spec">
+        <li><span class="k">感電伝導の対象</span><span class="v"><strong>U02流用</strong>。<strong>1枠目は発生源以外</strong>、<strong>2枠目以降は直前の対象だけを除外</strong>する。同一対象の複数回選択と、発生源自身の選択を許可し、候補からは<strong>一様ランダム</strong>に選ぶ。発生源以外がいなければ終了する。候補は<strong>通常敵・グラフノード・生成物・敵飛翔体</strong>で、<strong>プレイヤーの飛翔体は入らない</strong>。グラフは<strong>ノードごとに候補</strong>とし、HP共有コアは<strong>全体で1候補</strong>。<strong>5枠は開始時点で決定</strong>し、途中で消えた対象の枠は<strong>不発</strong>になる。</span></li>
+        <li><span class="k">グラフ構造</span><span class="v">ノードごとにキャパシティを持ち、<strong>Hはそのノードの最大HP</strong>。HP共有コアは<strong>全体で1キャパシティ</strong>を持ち、<strong>Hは共有プール最大HP</strong>で、発生位置は<strong>満ちるきっかけになったコアノード</strong>の位置。AoEが同じグラフの複数ノードへ当たる場合、<strong>HP共有コアは全体で1回だけ</strong>、他ノードは<strong>各ノードへ適用</strong>する。</span></li>
+        <li><span class="k">固有反応との関係</span><span class="v">雷元素の<strong>撃破時雷連鎖</strong>は感電伝導ではなく、H2O固有の<strong>電気分解</strong>（H2O×1 → H2×1＋O2×1）も水＞雷のキャパシティ反応とは別。明記された固有反応が対応する通常反応を上書きするが、<strong>上書きが及ぶ正確な範囲は個別敵の仕様と合わせて未確定</strong>として残す（10節）。</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ システム ============ -->
+  <section id="system">
+    <div class="sec-head"><span class="no">02</span><h2>システム</h2><span class="tag ok">決定</span></div>
+    <p class="sec-sub">タワーは中心に固定。ビルドインのベースショットと、5スロットの超兵器で戦う。ウェーブは<strong style="color:var(--ink)">固定時限制で1ウェーブ18秒</strong>で進み、敵の出方は<strong style="color:var(--ink)">スポーンプリセット</strong>が決める（この節の後半）。</p>
+    <div class="card">
+      <ul class="spec">
+        <li><span class="k">ベースショット属性</span><span class="v"><strong>自由に切り替える操作寄り</strong>。クールダウンやほぼ固定にはしない。圧力は「複数の方向・複数の属性が同時に来る」ことから作る。</span></li>
+        <li><span class="k">照準</span><span class="v"><strong>自動照準＋クリックで優先ターゲット指定</strong>。普段は自動で回り、ここぞという敵だけ自分で指す。</span></li>
+        <li><span class="k">超兵器スロット</span><span class="v"><strong>5スロット</strong>にセットし、プレイ中はボタンで使う。</span></li>
+        <li><span class="k">超兵器の発動方式</span><span class="v"><strong>ボタン式クールダウン型</strong>と、他の超兵器の発射・着弾・効果発動時に確率発動する<strong>連接型</strong>がある。型未定だった4種は、属性置換・統一 ⇔ 加速＝<strong>クールダウン型</strong>、ブランチ＝<strong>両用</strong>（クールダウン型・連接型の両方）、ヴォルテックス＝<strong>クールダウン型</strong>、ブラックホール＝<strong>クールダウン型</strong>に決定（05節）。</span></li>
+        <li><span class="k">座標指定型</span><span class="v">ボタン押下後にクリックで座標を指定する型が存在する（レールガンなど）。</span></li>
+        <li><span class="k">フィールド</span><span class="v"><strong>なし</strong>。地面や敵に仕掛けて起爆する要素は置かない。例外はT7以降の<strong>CO2</strong>で、半径250Uの火属性ダメージ半減フィールドをまとう（03節）。</span></li>
+        <li><span class="k">属性の完全カット</span><span class="v"><strong>廃止</strong>（T7以降のアルコールだけは雷属性を完全カットする例外、03節）。どの属性も通常どおり効く。脆弱属性は誘爆（撃破時爆発・連鎖）の属性に揃える：<strong>爆発する敵は、自分の爆発属性に弱い</strong>。</span></li>
+        <li><span class="k">敵名</span><span class="v">属性持ちの4体は<strong>熱素</strong>（火）・<strong>火元素</strong>（火）・<strong>水元素</strong>（水）・<strong>雷元素</strong>（雷）。テッセラクト・アダプターなど他の敵名はそのまま。逃げる貨物船は<strong>Au20</strong>（金原子20個の正四面体クラスター）の方向で追加する。名前・モチーフ以外の属性・脆弱・撃破時効果・数値は変更なし（03節）。</span></li>
+        <li><span class="k">T7以降の置き換え</span><span class="v"><strong>T7以降</strong>はスポーン枠を読み替える：<strong>水元素→H2O</strong>、<strong>火元素→O2</strong>、<strong>熱素→脂肪</strong>。重みは各枠の既存重みをそのまま使う（脂肪も通常プリセットに入る）。<strong>雷元素枠の置き換え先は未決定</strong>で、<strong>e（電子）</strong>が候補。あわせて、エリート抽選に<strong>白金</strong>が加わり（硫酸を生成、04節）、ウィルス戦ウェーブだけ流れる<strong>アルコール</strong>と、燃焼・電気分解・酸化で生まれる<strong>生成物（CO2・H2O・H2・O2）</strong>、大ボス<strong>ウィルス</strong>が加わる（03節）。</span></li>
+        <li><span class="k">撃破時爆発</span><span class="v">熱素は<strong>火属性</strong>、水元素は<strong>水属性</strong>で撃破時に爆発し、雷元素は撃破時に<strong>雷属性連鎖</strong>を起こす。爆発威力＝<strong>基本ダメージ×反応時ダメージ倍率</strong>（反応時ダメージ倍率は属性系強化項目）、爆発半径は<strong>120U固定</strong>。</span></li>
+        <li><span class="k">連鎖</span><span class="v">爆発が周囲の敵を倒せば、その敵の撃破時効果へ伝わる。脆弱が爆発属性に揃っているので、連鎖は同種の中で×3で伝わる：熱素の火爆発は熱素同士と火元素に×3、水元素の水爆発は水元素同士に×3、雷元素の雷連鎖は雷元素同士に×3。完全カットがないので、素の威力で他種を倒せば種を越えても伝わる。雷連鎖は<strong>5オブジェクト上限・対象の条件なし</strong>で、候補は敵オブジェクト配列からランダム選出（直前と同一・nullは再抽選）、遅延は<strong>0.2秒</strong>。</span></li>
+        <li><span class="k">属性キャパシティ</span><span class="v"><strong>全ての敵・ノード</strong>がHPとは別に属性キャパシティを持つ（<strong>敵飛翔体だけHPのみでキャパシティなし</strong>）。発生源の最大HPを<strong>H</strong>とし上限も<strong>H</strong>で、発動時は <span class="mono">x水＋x火＋x雷＝H</span>、超過分は切り捨てる。溜まる量は<strong>実際に減ったHP×反応係数</strong>（反応係数＝<span class="mono">1＋レベル^1.5×0.001</span>、最大100）で、防がれた分・オーバーキル分は溜まらず、負ダメージでは変化しない。通常スポーンの<strong>置き換え判定</strong>で初期値（<strong>上限の25〜75%でランダム</strong>）のある「<strong>属性がついた</strong>」敵が出現する。確率は<strong>属性エンチャントスポーン確率</strong>＝<span class="mono">0.001 + 10^(-5 + レベルa / max(1, 100 - レベルb/50)) %</span>（最大2%）に統合し、置き換え判定はAu20の出現にも適用する（01節）。</span></li>
+        <li><span class="k">化学反応</span><span class="v">総量が上限Hに達したら発動して全量消費する（同量属性の順位はランダム）。反応は上位二種の順番で決まる<strong>3P2＝6種</strong>（上位が主役、2位が引き金）に<strong>単属性爆発</strong>を加えた反応表で決定し、威力式は01節のとおり（単属性 <span class="mono">H÷5×m反応</span>、水蒸気爆発 <span class="mono">x水÷10×m反応</span>、急冷破砕は発生源単体・無属性で現在HP80%・m反応対象外、プラズマ化／引火は火・雷AoE各 <span class="mono">x主役÷10×m反応</span>、感電伝導は距離制限なし5枠・各枠 <span class="mono">x雷÷5×m反応</span>、電気分解は火・水・雷AoE各 <span class="mono">x水÷15×m反応</span>。AoE半径は急冷破砕・感電伝導を除き100U）。反応ダメージは発生源自身も含めて溜まり、撃破と満了が同時なら撃破時固有反応と両方同時発生し、同じ反応で新たに満ちた敵は全員同時発生する。グラフ・HP共有コア・感電伝導候補の扱いも01節の共通ルールで決定。</span></li>
+        <li><span class="k">超兵器の属性</span><span class="v"><strong>超兵器ごとに固定</strong>。ただしドロップ時にランダムで決まる（水属性ミサイル、火属性レールガンのような組み合わせが生まれる）。</span></li>
+        <li><span class="k">超兵器ドロップ重み</span><span class="v"><strong>T1〜T5は05節の表の具体値で決定</strong>し、<strong>T6以降は10種すべて均等（各10%）</strong>。重み0の武器はそのティアでは出ない。ティアは<strong>T1始まりでT0は存在しない</strong>。</span></li>
+        <li><span class="k">ボスの配置</span><span class="v"><strong>フラクタル図形がベース</strong>。コアから枝が伸び、その先でまた枝分かれする<strong>枝分かれするフラクタル形状の配置</strong>でノードを並べる（04節）。</span></li>
+        <li><span class="k">コア保護</span><span class="v"><strong>射程外静止＋ペナルティ方式で確定</strong>。ボス・エリートは<strong>強化後の現在射程×1.2</strong>の射程外で静止し、射程を強化しても静止距離が連動して遠ざかるため<strong>常に射程外</strong>になる。静止は<strong>出現ウェーブ+10ウェーブ開始時</strong>にペナルティ（コア回復しつつ突撃。接触ダメージで、AoEはない）へ移る形そのものがコアの保護になる。バリアやノード同士の守り合いといった追加の保護は置かず、後回し・未決定には残さない（04節）。</span></li>
+        <li><span class="k">エリートと大ボス</span><span class="v"><strong>別ロスター</strong>。5ウェーブごとのエリート抽選は、<strong>T7未満はメチルオレンジ／ポリエチレン／ヘム／RNAの4体</strong>で回し、<strong>T7以降は白金が加わって5体</strong>になる（04節）。<strong>アンモニア（旧うぞうぞ、H2O変異体を含む）は廃止</strong>し、その枠を白金リーダー＋硫酸エリートへ置き換えた。大ボスはエリートより面白いことをする存在で、<strong>第4属性のボス</strong>がいる。</span></li>
+        <li><span class="k">白金と硫酸（T7以降）</span><span class="v"><strong>T7以降だけ</strong>出現する。<strong>白金Pt13</strong>は中心Ptが<strong>コア</strong>、表面Pt12個が<strong>アクチュエーター</strong>で、画面内の<strong>O2×3＋H2O×2</strong>を白金からの<strong>距離昇順</strong>に消費して消滅させ（<strong>HPは無視</strong>、硫黄分は無から出す）、<strong>白金の位置に硫酸H2SO4×2</strong>を生成する。生成間隔は<strong>36秒÷表面ノード数</strong>（表面12個で3秒ごと）で、原料が不足したら<strong>揃うまで待つ</strong>。原料5個を消して硫酸2個を作るため敵数の収支は<strong>−3個</strong>で、敵上限150に対する特別な例外は置かない。<strong>硫酸</strong>はSがコア、末端O×2とH×2がタレット、OH側O×2がキャニスターで、タレット・キャニスターとも<strong>無属性</strong>、速度<strong>200 U/s</strong>でタワーへ<strong>通常接近</strong>する。白金・硫酸とも<strong>ボスコア区分</strong>（報酬倍率<span class="mono">+0.5×10^ティア</span>・報酬150）。白金の移動・総HP、硫酸タレットの発射間隔などは未決定（04・10節）。</span></li>
+        <li><span class="k">数値の土台</span><span class="v">敵HP・ダメージのスケーリングは<strong>土台として決定</strong>：基本HP＝<span class="mono">1 + ティア^2.3 × 100^(ティア-1)</span>（基本ダメージも同じ式）、<span class="mono">HP ＝ 基本HP × 10^(ウェーブ/50)</span> に区分ごとの倍率を掛ける。テッセラクトのバリアと距離の基本値も08節に置いた。</span></li>
+        <li><span class="k">第4属性</span><span class="v"><strong>光・√i・██・風</strong>の4属性があり、<strong>それぞれ別の大ボス</strong>がいる。属性ごとの効果と媒体は04節。██の大ボスの名前はノイズ表示（04節）。</span></li>
+        <li><span class="k">ティア</span><span class="v"><strong>T1始まりで、T0は存在しない</strong>。<strong>初めからすべて解放</strong>されている。解放条件で段階的に開くのではなく、最初から好きなティアを選んで潜れる。<strong>MVPはT6まで</strong>を実装範囲とする。</span></li>
+        <li><span class="k">ラン終了</span><span class="v"><strong>失敗・撤退が前提のゲームループ</strong>。どちらで終わっても<strong>報酬は持ち帰り</strong>、<strong>到達ウェーブで超兵器を抽選</strong>する。性能コストのウェーブ項も格倍率も、同じ<strong>到達ウェーブ</strong>から求める（06・07節）。</span></li>
+        <li><span class="k">ウェーブ</span><span class="v"><strong>固定時限制で、ウェーブ時間は18秒</strong>、ウェーブ番号は<strong>1Wスタート</strong>。ウェーブ補正は<strong>ティアとウェーブの両方で線形に増加</strong>する：<strong>最大スポーン数</strong>＝<span class="mono">floor(min(80, 15 + ティア×(4 + ウェーブ/100)))</span>、<strong>敵軍勢補正</strong>＝<span class="mono">min(300%, 100 + ティア×(1 + ウェーブ/100)×10 [%])</span>、<strong>速度補正</strong>は同じ式で<strong>最大500%</strong>で、<strong>敵の移動全般</strong>（ボス・エリート・Au20・飛翔体・ペナルティ突撃を含む）に適用する。例：T1・1Wで最大19・110.1%、T6・100Wで最大45・220%（02節後半の表）。</span></li>
+        <li><span class="k">時間操作</span><span class="v"><strong>一時停止・等速再生・（強化適用）倍速再生</strong>のボタンを置き、押下で切り替える。ウェーブ時間は18秒固定で、短縮する強化は置かない。超兵器の加速とは<strong>併用可能で乗算</strong>する（09節）。</span></li>
+        <li><span class="k">スポーンプリセット</span><span class="v">敵スポーンパターンは<strong>プリセット化</strong>し、<strong>13種</strong>（DPSチェック／ノーマルA〜D／特殊A〜D／連鎖A〜D）を決定した。プリセットが<strong>出現条件・出現確率・スポーン重み・スポーン数・位相・出現タイミング</strong>を決定し、出現は条件を満たすプリセットの<strong>確率合計で正規化</strong>して選ぶ。重みの<strong>空欄は0</strong>。特殊A・特殊Bの位相とタイミング、連鎖Aの出現条件と確率に加え、<strong>ノーマルC・D／特殊C・D／連鎖B・C・Dの7種は助手補完</strong>（下表）。</span></li>
+        <li><span class="k">最終スポーン数</span><span class="v"><span class="mono">最終スポーン数 = floor(min(スポーン数 × 敵軍勢補正/100, 最大スポーン数, 150 - アクティブ数))</span>。スポーン数は<strong>floorで切り捨て</strong>る。敵はウェーブをまたいで<strong>残留</strong>し、残った敵はスポーン数に影響させないが、ゲーム全体で<strong>最大アクティブ数150</strong>の制限を付け、<span class="mono">150 - アクティブ数</span>と最大スポーン数の小さい方を最終スポーン数の上限にする。</span></li>
+        <li><span class="k">エリート・大ボス・Au20の数え方</span><span class="v">いずれも<strong>スポーン数1とカウント</strong>するが、<strong>最大スポーン数とは別</strong>に扱い、出現判定は<strong>スポーン数確定後</strong>に行う。</span></li>
+        <li><span class="k">スポーン座標・位相</span><span class="v">スポーン座標は<strong>タワー中心の円状範囲にランダム</strong>に置く。位相は<strong>角度幅を規定するのみ</strong>で、個々のスポーン座標を固定しない。</span></li>
+        <li><span class="k">スポーン領域</span><span class="v">スポーン領域は<strong>円状</strong>で、半径は<strong>強化後の現在射程</strong>に対する倍率で決まる：<strong>内側＝現在射程×0.9</strong>、<strong>外側＝現在射程×1.8</strong>、<strong>外側（グラフ用）＝現在射程×2.8</strong>。ここでの「タワー射程」は基本500固定ではなく現在射程を指し、射程強化に連動してスポーン半径も比例して遠ざかる。基本射程500では、それぞれ450／900／1,400 U。</span></li>
+        <li><span class="k">敵速度・出現領域</span><span class="v">□は<strong>200 U/s・外側</strong>、▽は<strong>400 U/s・外側</strong>、×・テッセラクト・アダプターは<strong>80 U/s・外側</strong>、熱素〜雷元素（熱素・火元素・水元素・雷元素）は<strong>200 U/s・外側</strong>、Au20は<strong>-120 U/s・内側</strong>（負の速度で逃げる）。いずれも基本速度で、速度補正は敵の移動全般に適用する。</span></li>
+        <li><span class="k">ボス・エリートの出現</span><span class="v"><strong>外側（グラフ用）</strong>から<strong>速度100 U/s</strong>で出現し、<strong>現在射程×1.2</strong>の距離（基本射程500で600 U）で静止する。静止距離も現在射程に連動するため、射程をいくら強化してもボスは<strong>常にベースショットの射程外</strong>にいる。静止は<strong>出現ウェーブ+10ウェーブ開始時</strong>までで、そこからペナルティが開始し、<span class="mono">2%/s^1.3</span> で<strong>コアのみ</strong>が<strong>最大HP基準</strong>で<strong>dtごとに</strong>回復しつつタワーへ<strong>突撃</strong>する。突撃速度は<strong>速度に準拠</strong>して速度補正も適用し、接触ダメージは<strong>ダメージ倍率に準拠</strong>する（<strong>AoEはない</strong>）。<strong>静止中・突撃中もタレット・アクチュエーターは動作する</strong>。</span></li>
+        <li><span class="k">通貨・報酬</span><span class="v">敵の撃破で<strong>報酬倍率が増え、同時に報酬がドロップ</strong>する。報酬倍率の<strong>初期値は0で、加算分がそのまま倍率</strong>になり、<strong>ランごとにリセット</strong>される。増分には<strong>ティア補正 ×10<sup>ティア</sup></strong>を掛ける（ティア1で×10、ティア6で×100万。例：図形は <span class="mono">+0.01×10^ティア</span>）。ティア補正は<strong>増分だけ</strong>に掛かり、報酬の基礎値（図形1・ボスコア150・Au20 200など）自体には掛からない。区分ごとの基礎加算と報酬は08節。その撃破分の報酬には<strong>加算後の報酬倍率</strong>を掛ける。超兵器の売却は<strong>別経路</strong>の収入で、価格は<span class="mono">1 × 2^(分配P/10) × 報酬倍率</span>（係数1、報酬倍率を掛ける。06・07節）。</span></li>
+        <li><span class="k">Au20（貨物船）</span><span class="v">貨物船は<strong>Au20</strong>——金原子20個が正四面体状に集まった金クラスター——の方向で追加する（内包フラーレン案ではなく金クラスター）。<strong>逃げる敵</strong>で、速度は<strong>-120 U/s</strong>で、<strong>内側</strong>（現在射程×0.9）から出現する。倒すと<strong>大量の報酬</strong>（報酬200、報酬倍率+0。ティア補正を掛けても+0のまま）をドロップする。HP倍率×10・ダメージ倍率×0で、構成は<strong>HP共有コア20</strong>のノード構成。逃げる前に優先ターゲットで落とす対象になる（03節）。出現頻度は<strong>0</strong>で、召喚ごとに<strong>貨物船オーバースポーン率</strong>で置き換え判定をする。少なくとも一隻が置き換わる確率 <span class="mono">1 - (1 - 貨物船オーバースポーン率)^最終スポーン数</span> をウェーブごとに計算更新して<strong>UIに表示</strong>する。</span></li>
+        <li><span class="k">強化コスト</span><span class="v"><span class="mono">100×10^(レベル/100)</span> を<strong>土台</strong>とする。レベル0で100、100で1,000、500で1,000万、1000で1兆（09節）。</span></li>
+      </ul>
+    </div>
+
+    <h3 class="sub-h" id="wave-spawn">ウェーブとスポーン <span class="tag ok">決定</span></h3>
+    <p class="sub-p">ウェーブは<strong>固定時限制</strong>で、<strong>ウェーブ時間は18秒</strong>、番号は<strong>1Wスタート</strong>。敵はウェーブをまたいで残留し、最大アクティブ数は150。敵の出方はウェーブ補正と、スポーンプリセットの組み合わせで決まる：ティアとウェーブが進むほど上限と補正が線形に伸び、プリセットが「何が・どれだけ・どの角度幅で」出るかの型を持つ。スポーン領域は<strong>円状</strong>で、半径は<strong>強化後の現在射程</strong>に対する倍率で決まり、敵ごとに<strong>速度と出現領域</strong>が決まっている。ボスの静止距離も現在射程に連動する。ウェーブ補正の3式とスポーンプリセット<strong>13種</strong>を下に置いた。</p>
+    <div class="formula">
+      ウェーブ時間 = 18秒（固定時限制、1Wスタート）<br>
+      最大スポーン数 = floor(min(80, 15 + ティア×(4 + ウェーブ/100)))　<span class="cm">// スポーン数はfloorで切り捨て</span><br>
+      敵軍勢補正 = min(300%, 100 + ティア×(1 + ウェーブ/100)×10 [%])<br>
+      速度補正 = min(500%, 100 + ティア×(1 + ウェーブ/100)×10 [%])　<span class="cm">// 敵軍勢補正と同じ式で上限だけ500%。敵の移動全般に適用</span><br>
+      最終スポーン数 = floor(min(スポーン数 × 敵軍勢補正/100, 最大スポーン数, 150 - アクティブ数))　<span class="cm">// 敵は残留するがスポーン数には影響させず、最大アクティブ数150で制限</span><br>
+      エリート・大ボス・Au20 = 1カウント（最大スポーン数とは別、スポーン数確定後に判定）<br>
+      スポーン領域（円状）：内側 半径=現在射程×0.9 ／ 外側 半径=現在射程×1.8 ／ 外側（グラフ用） 半径=現在射程×2.8<br>
+      ボス・エリート静止距離 = 現在射程×1.2（常に射程外）<br>
+      <span class="cm">// 「タワー射程」は基本500固定ではなく、強化後の現在射程。基本500では 内側450 U ／ 外側900 U ／ 外側（グラフ用）1,400 U ／ 静止距離600 U</span><br>
+      <span class="cm">// 射程強化は届く範囲ではなく、敵が射程内を進む「撃てる時間」を伸ばす（例：□200 U/sは射程500で2.5秒、射程2,000で10秒）</span><br>
+      <span class="cm">// 出現条件・出現確率・スポーン重み・スポーン数・位相・出現タイミングはプリセット13種が決定する（下表）</span><br>
+      <span class="cm">// プリセット選択確率 = 出現確率 ÷ 条件を満たすプリセットの確率合計（正規化）。重みの空欄は0</span><br>
+      <span class="cm">// スポーン座標はタワー中心の円状範囲にランダム。位相は角度幅を規定するのみ</span>
+    </div>
+
+    <div class="grid g3" style="margin-top:16px">
+      <div class="card">
+        <h3 style="margin-bottom:8px">固定時間のウェーブ：18秒</h3>
+        <p style="color:var(--sub)"><strong style="color:var(--ink)">ウェーブ時間は18秒</strong>の固定時限制で、ウェーブ番号は<strong style="color:var(--ink)">1Wスタート</strong>。進行速度は一時停止・等速再生・（強化適用）倍速再生のボタンで切り替え、超兵器の加速とは併用して乗算する（09節）。敵はウェーブをまたいで残留する。</p>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:8px">ウェーブ補正：ティア×ウェーブ</h3>
+        <p style="color:var(--sub)"><strong style="color:var(--ink)">最大スポーン数</strong>（最大80）・<strong style="color:var(--ink)">敵軍勢補正</strong>（最大300%）・<strong style="color:var(--ink)">速度補正</strong>（最大500%）の3つが、ティアとウェーブの両方で線形に増える。HP・ダメージの指数成長（08節）とは別に、物量と速度は線形で伸びる。ティアが高いほど出発点も傾きも大きく、T6は1Wの時点で最大約39・160.6%から始まる。</p>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:8px">プリセットが決めるもの</h3>
+        <p style="color:var(--sub)">敵スポーンパターンは<strong style="color:var(--ink)">プリセット化</strong>し、<strong style="color:var(--ink)">13種</strong>を決定した。プリセットが<strong style="color:var(--ink)">出現条件・出現確率</strong>・敵の<strong style="color:var(--ink)">スポーン重み</strong>（空欄は0）・<strong style="color:var(--ink)">スポーン数</strong>・<strong style="color:var(--ink)">位相</strong>・<strong style="color:var(--ink)">出現タイミング</strong>を決定し、出現は条件を満たすプリセットの確率合計で正規化して選ぶ（下表）。</p>
+      </div>
+    </div>
+
+    <figure class="diagram" style="margin:16px 0 0">
+      <svg viewBox="0 0 720 380" role="img" aria-label="タワーを中心とする同心円のスポーン領域。内側は現在射程の0.9倍、外側は1.8倍、外側グラフ用は2.8倍、ボスとエリートの静止距離は現在射程の1.2倍で常に射程外">
+        <!-- spawn radii: scale 50px = tower range x1.0 -->
+        <circle cx="360" cy="180" r="140" fill="none" stroke="var(--sqrt)" stroke-width="2.5" stroke-dasharray="3 6"/>
+        <circle cx="360" cy="180" r="90" fill="none" stroke="var(--water)" stroke-width="2.5" stroke-dasharray="7 6"/>
+        <circle cx="360" cy="180" r="60" fill="none" stroke="var(--fire)" stroke-width="2.5"/>
+        <circle cx="360" cy="180" r="50" fill="var(--panel2)" fill-opacity=".5" stroke="var(--line)" stroke-width="2"/>
+        <circle cx="360" cy="180" r="45" fill="none" stroke="var(--thunder)" stroke-width="2.5" stroke-dasharray="7 6"/>
+        <!-- phase sector on outer ring -->
+        <path d="M360 180 L424 116 A90 90 0 0 1 450 180 Z" fill="var(--thunder-bg)" fill-opacity=".45"/>
+        <!-- enemies -->
+        <g fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5">
+          <rect x="414" y="108" width="22" height="22"/>
+          <path d="M448 168 L462 182 L448 196 L434 182 Z"/>
+          <rect x="250" y="226" width="22" height="22"/>
+        </g>
+        <g font-weight="800" text-anchor="middle">
+          <text x="500" y="80" font-size="20" fill="var(--sqrt)">⬔</text>
+          <text x="330" y="146" font-size="16" fill="var(--thunder)">⏢</text>
+        </g>
+        <!-- tower -->
+        <g>
+          <path d="M344 202 L352 160 L368 160 L376 202 Z" fill="var(--panel2)" stroke="var(--ink)" stroke-width="3"/>
+          <circle cx="360" cy="150" r="12" fill="var(--panel)" stroke="var(--ink)" stroke-width="3"/>
+          <circle cx="360" cy="150" r="4.5" fill="var(--thunder)"/>
+          <rect x="338" y="202" width="44" height="9" rx="3" fill="var(--panel2)" stroke="var(--ink)" stroke-width="3"/>
+        </g>
+        <g font-size="14" font-weight="700">
+          <text x="360" y="28" text-anchor="middle" fill="var(--sqrt)">外側（グラフ用）×2.8（ボス・エリート）</text>
+          <text x="360" y="76" text-anchor="middle" fill="var(--water)">外側 ×1.8（通常敵）</text>
+          <text x="432" y="132" fill="var(--fire)">静止 ×1.2</text>
+          <text x="360" y="238" text-anchor="middle" fill="var(--sub)">現在射程 ×1.0</text>
+          <text x="360" y="262" text-anchor="middle" fill="var(--thunder)">内側 ×0.9（Au20）</text>
+          <text x="360" y="356" text-anchor="middle" fill="var(--sub)">位相＝角度幅（扇形）。スポーン座標は円状範囲内でランダム</text>
+        </g>
+      </svg>
+      <figcaption>模式図：スポーン領域はタワー中心の円状で、半径は内側＝現在射程×0.9、外側＝×1.8、外側（グラフ用）＝×2.8。ボス・エリートは外側（グラフ用）から速度100 U/sで来て、現在射程×1.2の距離で静止する。射程を強化すると半径も静止距離も連動して遠ざかるため、ボスは常に射程外で、射程強化は通常敵を撃てる時間を伸ばす。Au20だけが内側から速度-120 U/sで逃げる。扇形の向きと敵の位置は例。</figcaption>
+    </figure>
+
+    <div class="card" style="margin-top:16px">
+      <ul class="spec">
+        <li><span class="k">スポーン重み</span><span class="v">プリセットが決定する。どの敵がどれだけ出やすいかという、軍勢の組成の型になる。</span></li>
+        <li><span class="k">スポーン数</span><span class="v">プリセットが決定する基準の数。ウェーブ側の<strong>敵軍勢補正</strong>（%表記なので倍率に直す）を掛けたものが候補になり、最大スポーン数と<span class="mono">150 - アクティブ数</span>の小さい方でリミットして<strong>floorで切り捨て</strong>た値が最終スポーン数になる：<span class="mono">floor(min(スポーン数 × 敵軍勢補正/100, 最大スポーン数, 150 - アクティブ数))</span>。敵はウェーブをまたいで<strong>残留</strong>し、残った敵はスポーン数に影響させない（上限150の制限だけが効く）。エリート・大ボス・Au20は<strong>1カウント</strong>だが最大スポーン数とは別で、判定はスポーン数確定後に行う。</span></li>
+        <li><span class="k">最大スポーン数</span><span class="v"><span class="mono">floor(min(80, 15 + ティア×(4 + ウェーブ/100)))</span>。ティア1つで+4、100ウェーブでティア分だけ増える。T1・1Wで19、T6・100Wで45、T6・500Wで69。上限80に届くのはT6で約684W以降。端数は<strong>floorで切り捨て</strong>る。ウェーブ番号は<strong>1Wスタート</strong>。</span></li>
+        <li><span class="k">敵軍勢補正</span><span class="v"><span class="mono">min(300%, 100 + ティア×(1 + ウェーブ/100)×10 [%])</span>。ティア1つで+10%、100ウェーブごとにティア×10%ずつ増える。T1・1Wで110.1%、T6・100Wで220%、上限300%にはT6で約234W以降に届く。プリセットのスポーン数に倍率として掛かる。</span></li>
+        <li><span class="k">位相</span><span class="v">プリセットが決定するが、規定するのは<strong>角度幅のみ</strong>。スポーン座標そのものや個々の敵の位置を固定するものではない。</span></li>
+        <li><span class="k">スポーン座標</span><span class="v"><strong>タワー中心の円状範囲にランダム</strong>に置く。同じプリセットでも、座標は毎回ばらける。</span></li>
+        <li><span class="k">速度補正</span><span class="v"><span class="mono">min(500%, 100 + ティア×(1 + ウェーブ/100)×10 [%])</span>。敵軍勢補正と同じ式で、上限だけ500%。軍勢補正が300%で止まった後も速度は伸び続け、T6では約567W以降に500%へ届く。後半は数だけでなく速度でも圧力が上がる。適用範囲は<strong>敵の移動全般</strong>で、ボス・エリート・Au20・飛翔体・ペナルティ突撃にも掛かる。</span></li>
+        <li><span class="k">スポーン領域</span><span class="v">円状で、半径は<strong>内側＝現在射程×0.9</strong>（基本射程500で450 U、射程の内側）、<strong>外側＝現在射程×1.8</strong>（900 U）、<strong>外側（グラフ用）＝現在射程×2.8</strong>（1,400 U）。通常敵は外側、Au20は内側、ボス・エリートは外側（グラフ用）から出現する。</span></li>
+        <li><span class="k">現在射程連動</span><span class="v">スポーン半径とボス・エリートの静止距離（現在射程×1.2）の「タワー射程」は、基本500固定ではなく<strong>強化後の現在射程</strong>を指す。射程を伸ばすと出現位置も静止位置も比例して遠ざかるため、ボスは<strong>常に射程外</strong>で、射程強化によってベースショットが届くようにはならない。射程強化の役割は、届く範囲を広げることではなく、通常敵が射程内を進む<strong>撃てる時間を伸ばす</strong>こと（例：□200 U/sは射程500で2.5秒、射程2,000で10秒）。</span></li>
+        <li><span class="k">敵速度</span><span class="v">□ <strong>200 U/s</strong>／▽ <strong>400 U/s</strong>／×・テッセラクト・アダプター <strong>80 U/s</strong>／熱素・火元素・水元素・雷元素 <strong>200 U/s</strong>（いずれも外側）。T7以降は脂肪<strong>150 U/s</strong>、スポーンH2O・スポーンO2は<strong>200 U/s</strong>でタワーへ向かう。Au20は<strong>-120 U/s</strong>で内側から逃げる。ボス・エリートは<strong>100 U/s</strong>。速度補正はこれらを含む敵の移動全般（飛翔体・ペナルティ突撃を含む）に適用する。</span></li>
+        <li><span class="k">ボス・エリートのペナルティ</span><span class="v">外側（グラフ用）から速度100 U/sで出現し、<strong>現在射程×1.2</strong>の射程外で静止する（射程強化に連動して遠ざかるため常に射程外）——この<strong>射程外静止＋ペナルティ</strong>がコア保護の方式として確定している。静止は<strong>出現ウェーブ+10ウェーブ開始時</strong>までで、そこからペナルティが開始し、回復は<span class="mono">2%/s^1.3</span> で<strong>コアのみ・最大HP基準・dtごと</strong>に適用されつつ、タワーへ突撃する。突撃速度は<strong>速度に準拠</strong>（ボス・エリートは100 U/s、速度補正も適用）、接触ダメージは<strong>ダメージ倍率に準拠</strong>（ボスコアは×4、08節）し、<strong>AoEはない</strong>。<strong>静止中・突撃中もタレット・アクチュエーターは動作する</strong>ので、静止は無防備な的ではなく、射程外から撃ち続ける砲台になる。放置は許されず、静止している間に倒し切るのが前提になる。</span></li>
+      </ul>
+    </div>
+
+    <h3 class="sub-h" style="font-size:1.05rem">ウェーブ補正の例 <span class="tag ok">決定</span></h3>
+    <p class="sub-p">最大スポーン数と最終スポーン数は<strong>floorで切り捨て</strong>た値を表示した。ウェーブ番号は1Wスタート。敵軍勢補正と速度補正は同じ式で、上限（300%／500%）だけが違う。</p>
+    <div class="card spawn-wrap">
+      <table class="spawn-table">
+        <thead>
+          <tr><th scope="col">ティア・ウェーブ</th><th scope="col">最大スポーン数</th><th scope="col">敵軍勢補正</th><th scope="col">速度補正</th><th scope="col">読み方</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">T1・1W</th><td data-label="最大スポーン数" class="num">19</td><td data-label="敵軍勢補正" class="num">110.1%</td><td data-label="速度補正" class="num">110.1%</td><td data-label="読み方">開始直後でも基準より1割多い・速い。スポーン数10のプリセットは最終11</td></tr>
+          <tr><th scope="row">T1・100W</th><td data-label="最大スポーン数" class="num">20</td><td data-label="敵軍勢補正" class="num">120%</td><td data-label="速度補正" class="num">120%</td><td data-label="読み方">T1は伸びが緩やかで、上限にははるかに届かない</td></tr>
+          <tr><th scope="row">T3・100W</th><td data-label="最大スポーン数" class="num">30</td><td data-label="敵軍勢補正" class="num">160%</td><td data-label="速度補正" class="num">160%</td><td data-label="読み方">スポーン数10は最終16、連鎖Dの20は最終32で上限30に当たる</td></tr>
+          <tr><th scope="row">T6・1W</th><td data-label="最大スポーン数" class="num">39</td><td data-label="敵軍勢補正" class="num">160.6%</td><td data-label="速度補正" class="num">160.6%</td><td data-label="読み方">高ティアは初手から物量と速度が高い</td></tr>
+          <tr><th scope="row">T6・100W</th><td data-label="最大スポーン数" class="num">45</td><td data-label="敵軍勢補正" class="num">220%</td><td data-label="速度補正" class="num">220%</td><td data-label="読み方">連鎖D（20）は最終44で上限45の直下。□は440 U/s、▽は880 U/s、×は176 U/s</td></tr>
+          <tr><th scope="row">T6・250W</th><td data-label="最大スポーン数" class="num">54</td><td data-label="敵軍勢補正" class="num">300%（上限）</td><td data-label="速度補正" class="num">310%</td><td data-label="読み方">軍勢補正は約234Wで上限に達し、以後は速度だけが伸びる</td></tr>
+          <tr><th scope="row">T6・500W</th><td data-label="最大スポーン数" class="num">69</td><td data-label="敵軍勢補正" class="num">300%（上限）</td><td data-label="速度補正" class="num">460%</td><td data-label="読み方">スポーン数10は最終30で上限69に届かず、上限が効くのは大人数プリセット側</td></tr>
+        </tbody>
+      </table>
+      <p class="spawn-note">上限への到達はT6で、敵軍勢補正300%が約234W、速度補正500%が約567W、最大スポーン数80が約684W。最終スポーン数の例：連鎖D（スポーン数20）はT6・100Wで44（上限45）、T6・200Wでは候補56が上限51で止まる。いずれもfloorで切り捨て、アクティブ数が多いときは<span class="mono">150 - アクティブ数</span>の方が上限になる（敵は残留する）。速度の例：T6・100Wの220%では、射程500の内側を進む時間は□約1.1秒・▽約0.57秒・×約2.8秒（補正なしで2.5秒・1.25秒・6.25秒）まで縮む。射程強化はこの「撃てる時間」を伸ばす側に働く。</p>
+    </div>
+
+    <h3 class="sub-h" style="font-size:1.05rem">スポーンプリセット13種 <span class="tag ok">決定</span></h3>
+    <p class="sub-p">出現は、そのウェーブで出現条件を満たすプリセットの<strong>確率を合計し、その合計で正規化</strong>して選ぶ（選択確率＝各プリセットの出現確率÷条件を満たすプリセットの確率合計）。重みの<strong>空欄は0</strong>として表に明記した。位相は角度幅で、単位はdeg。もとの未記入項目（特殊A・特殊Bの位相と出現タイミング、連鎖Aの出現条件と出現確率）は<strong>助手補完</strong>で埋め、Dまで増やした<strong>ノーマルC・D／特殊C・D／連鎖B・C・Dの7種も助手補完</strong>として、表中でその旨を明記した。</p>
+    <div class="card spawn-wrap">
+      <table class="spawn-table">
+        <thead>
+          <tr><th scope="col">プリセット</th><th scope="col">出現条件</th><th scope="col">出現確率</th><th scope="col">スポーン重み（空欄＝0）</th><th scope="col">スポーン数</th><th scope="col">位相</th><th scope="col">出現タイミング</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">DPSチェック</th>
+            <td data-label="出現条件" class="cond">100n+1 wave</td>
+            <td data-label="出現確率" class="num">50%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>1</b></span><span>▽<b>1</b></span><span>×<b>8</b></span><span class="zero">テッセラクト<b>0</b></span><span class="zero">アダプター<b>0</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span class="zero">水元素<b>0</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">10</td>
+            <td data-label="位相" class="num">15deg</td>
+            <td data-label="出現タイミング">ウェーブ開始時に一括</td>
+          </tr>
+          <tr>
+            <th scope="row">ノーマルA</th>
+            <td data-label="出現条件">指定なし</td>
+            <td data-label="出現確率" class="num">10%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>3</b></span><span>▽<b>3</b></span><span>×<b>1</b></span><span class="zero">テッセラクト<b>0</b></span><span class="zero">アダプター<b>0</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span class="zero">水元素<b>0</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">10</td>
+            <td data-label="位相" class="num">90deg</td>
+            <td data-label="出現タイミング">18秒内に均等</td>
+          </tr>
+          <tr>
+            <th scope="row">ノーマルB</th>
+            <td data-label="出現条件">指定なし</td>
+            <td data-label="出現確率" class="num">10%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>4</b></span><span>▽<b>3</b></span><span>×<b>1</b></span><span>テッセラクト<b>1</b></span><span class="zero">アダプター<b>0</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span class="zero">水元素<b>0</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">10</td>
+            <td data-label="位相" class="num">75deg</td>
+            <td data-label="出現タイミング">18秒内に均等</td>
+          </tr>
+          <tr>
+            <th scope="row">ノーマルC <span class="tag prop">助手補完</span></th>
+            <td data-label="出現条件">指定なし</td>
+            <td data-label="出現確率" class="num">10%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>3</b></span><span>▽<b>2</b></span><span>×<b>1</b></span><span class="zero">テッセラクト<b>0</b></span><span class="zero">アダプター<b>0</b></span><span class="zero">熱素<b>0</b></span><span>火元素<b>1</b></span><span class="zero">水元素<b>0</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">10</td>
+            <td data-label="位相" class="num">90deg</td>
+            <td data-label="出現タイミング">18秒内に均等</td>
+          </tr>
+          <tr>
+            <th scope="row">ノーマルD <span class="tag prop">助手補完</span></th>
+            <td data-label="出現条件">指定なし</td>
+            <td data-label="出現確率" class="num">10%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>2</b></span><span>▽<b>3</b></span><span>×<b>1</b></span><span class="zero">テッセラクト<b>0</b></span><span class="zero">アダプター<b>0</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span>水元素<b>1</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">10</td>
+            <td data-label="位相" class="num">75deg</td>
+            <td data-label="出現タイミング">18秒内に均等</td>
+          </tr>
+          <tr>
+            <th scope="row">特殊A</th>
+            <td data-label="出現条件" class="cond">n%50 &lt; 5 wave</td>
+            <td data-label="出現確率" class="num">15%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>2</b></span><span>▽<b>2</b></span><span>×<b>2</b></span><span>テッセラクト<b>1</b></span><span class="zero">アダプター<b>0</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span class="zero">水元素<b>0</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">8</td>
+            <td data-label="位相"><span class="num">60deg</span> <span class="tag prop">助手補完</span></td>
+            <td data-label="出現タイミング">ウェーブ開始時に一括 <span class="tag prop">助手補完</span></td>
+          </tr>
+          <tr>
+            <th scope="row">特殊B</th>
+            <td data-label="出現条件" class="cond">n%50 &lt; 10 wave</td>
+            <td data-label="出現確率" class="num">15%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>3</b></span><span>▽<b>2</b></span><span>×<b>1</b></span><span>テッセラクト<b>1</b></span><span>アダプター<b>1</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span class="zero">水元素<b>0</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">10</td>
+            <td data-label="位相"><span class="num">90deg</span> <span class="tag prop">助手補完</span></td>
+            <td data-label="出現タイミング">18秒内に均等 <span class="tag prop">助手補完</span></td>
+          </tr>
+          <tr>
+            <th scope="row">特殊C <span class="tag prop">助手補完</span></th>
+            <td data-label="出現条件" class="cond">n%50 &lt; 15 wave</td>
+            <td data-label="出現確率" class="num">15%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>2</b></span><span>▽<b>1</b></span><span>×<b>2</b></span><span class="zero">テッセラクト<b>0</b></span><span>アダプター<b>1</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span class="zero">水元素<b>0</b></span><span>雷元素<b>1</b></span></div></td>
+            <td data-label="スポーン数" class="num">9</td>
+            <td data-label="位相" class="num">60deg</td>
+            <td data-label="出現タイミング">ウェーブ開始時に一括</td>
+          </tr>
+          <tr>
+            <th scope="row">特殊D <span class="tag prop">助手補完</span></th>
+            <td data-label="出現条件" class="cond">n%50 &lt; 20 wave</td>
+            <td data-label="出現確率" class="num">15%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>1</b></span><span>▽<b>2</b></span><span>×<b>2</b></span><span>テッセラクト<b>1</b></span><span>アダプター<b>1</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span class="zero">水元素<b>0</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">8</td>
+            <td data-label="位相" class="num">45deg</td>
+            <td data-label="出現タイミング">ウェーブ開始時に一括</td>
+          </tr>
+          <tr>
+            <th scope="row">連鎖A</th>
+            <td data-label="出現条件">全帯 <span class="tag prop">助手補完</span></td>
+            <td data-label="出現確率"><span class="num">10%</span> <span class="tag prop">助手補完</span></td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span class="zero">□<b>0</b></span><span>▽<b>3</b></span><span>×<b>1</b></span><span class="zero">テッセラクト<b>0</b></span><span class="zero">アダプター<b>0</b></span><span>熱素<b>3</b></span><span class="zero">火元素<b>0</b></span><span class="zero">水元素<b>0</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">18</td>
+            <td data-label="位相" class="num">110deg</td>
+            <td data-label="出現タイミング">ウェーブ開始時に一括</td>
+          </tr>
+          <tr>
+            <th scope="row">連鎖B <span class="tag prop">助手補完</span></th>
+            <td data-label="出現条件">全帯</td>
+            <td data-label="出現確率" class="num">10%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span class="zero">□<b>0</b></span><span>▽<b>2</b></span><span>×<b>1</b></span><span class="zero">テッセラクト<b>0</b></span><span class="zero">アダプター<b>0</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span>水元素<b>3</b></span><span class="zero">雷元素<b>0</b></span></div></td>
+            <td data-label="スポーン数" class="num">18</td>
+            <td data-label="位相" class="num">110deg</td>
+            <td data-label="出現タイミング">ウェーブ開始時に一括</td>
+          </tr>
+          <tr>
+            <th scope="row">連鎖C <span class="tag prop">助手補完</span></th>
+            <td data-label="出現条件">全帯</td>
+            <td data-label="出現確率" class="num">10%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span>□<b>1</b></span><span>▽<b>3</b></span><span class="zero">×<b>0</b></span><span class="zero">テッセラクト<b>0</b></span><span class="zero">アダプター<b>0</b></span><span class="zero">熱素<b>0</b></span><span class="zero">火元素<b>0</b></span><span class="zero">水元素<b>0</b></span><span>雷元素<b>3</b></span></div></td>
+            <td data-label="スポーン数" class="num">18</td>
+            <td data-label="位相" class="num">90deg</td>
+            <td data-label="出現タイミング">18秒内に均等</td>
+          </tr>
+          <tr>
+            <th scope="row">連鎖D <span class="tag prop">助手補完</span></th>
+            <td data-label="出現条件">全帯</td>
+            <td data-label="出現確率" class="num">5%</td>
+            <td data-label="スポーン重み（空欄＝0）" class="wcell"><div class="weights"><span class="zero">□<b>0</b></span><span>▽<b>2</b></span><span class="zero">×<b>0</b></span><span class="zero">テッセラクト<b>0</b></span><span class="zero">アダプター<b>0</b></span><span>熱素<b>2</b></span><span class="zero">火元素<b>0</b></span><span>水元素<b>2</b></span><span>雷元素<b>2</b></span></div></td>
+            <td data-label="スポーン数" class="num">20</td>
+            <td data-label="位相" class="num">130deg</td>
+            <td data-label="出現タイミング">ウェーブ開始時に一括</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="spawn-note">スポーン数はプリセットの基準値で、最終スポーン数は <span class="mono">floor(min(スポーン数 × 敵軍勢補正/100, 最大スポーン数, 150 - アクティブ数))</span>（補正の式と例は上の表）。Au20とボス・エリートはこの表には含めず、<strong>1カウント・最大スポーン数とは別</strong>に、スポーン数確定後に判定する。Au20は出現頻度0で、召喚ごとの貨物船オーバースポーン率による置き換え判定で現れる。特殊Aの位相60deg・開始時一括、特殊Bの位相90deg・18秒内均等、連鎖Aの出現全帯・10%に加え、ノーマルC・D／特殊C・D／連鎖B・C・Dの7種は助手補完で、未決定には残さない。<strong>T7以降はこの表の枠を読み替える</strong>：熱素枠＝<strong>脂肪</strong>、火元素枠＝<strong>O2</strong>、水元素枠＝<strong>H2O</strong>で、重み・スポーン数・位相・タイミングは表のまま。雷元素枠の置き換え先は<strong>未決定</strong>（e（電子）が候補）。アルコールはプリセットの重みには入らずウィルス戦ウェーブだけ流れ、生成物は燃焼・電気分解・酸化などの反応で発生する（03節）。</p>
+    </div>
+  </section>
+
+  <!-- ============ 敵目録 ============ -->
+  <section id="enemies">
+    <div class="sec-head"><span class="no">03</span><h2>敵目録</h2></div>
+    <p class="sec-sub">図形とモチーフで役割が読める基本10種に、<strong style="color:var(--ink)">T7以降の脂肪・アルコールと生成物4種（CO2・H2O・H2・O2）</strong>を加えた目録。T7以降は水元素→H2O、火元素→O2、熱素→脂肪に置き換わり、雷元素枠はe（電子）が候補で未決定。ここでの倍率は被ダメージ補正で、HP・ダメージ自体の区分倍率（08節）とは別に掛かる。各カードに<strong style="color:var(--ink)">速度とスポーン領域</strong>を併記した（速度は速度補正を掛ける前の基本速度で、補正と領域の半径は02節）。Au20（貨物船）だけは区分そのものが役割で、数値は08節の区分倍率・報酬をそのまま引く。</p>
+    <div class="filters" role="group" aria-label="敵の絞り込み">
+      <button type="button" data-filter="all" aria-pressed="true">すべて</button>
+      <button type="button" data-filter="basic" aria-pressed="false">基本・図形</button>
+      <button type="button" data-filter="attr" aria-pressed="false">属性持ち</button>
+      <button type="button" data-filter="gimmick" aria-pressed="false">ギミック</button>
+    </div>
+    <div class="grid g3" id="enemy-grid">
+      <article class="enemy" data-cat="basic">
+        <div class="top"><div class="glyph" aria-hidden="true">□</div>
+          <div><h3>□</h3><p class="role">基本</p></div></div>
+        <ul>
+          <li>速度 <strong>200 U/s</strong>／スポーン領域 <strong>外側</strong></li>
+          <li>AoEダメージカット</li>
+          <li>ベースショットに脆弱 <span class="mult">×10</span></li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="basic">
+        <div class="top"><div class="glyph" aria-hidden="true">▽</div>
+          <div><h3>▽</h3><p class="role">速い</p></div></div>
+        <ul>
+          <li>速度 <strong>400 U/s</strong>／スポーン領域 <strong>外側</strong></li>
+          <li>AoEに脆弱 <span class="mult">×3</span>（撃破時爆発で一掃する対象）</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="basic">
+        <div class="top"><div class="glyph" aria-hidden="true">×</div>
+          <div><h3>×</h3><p class="role">遅い</p></div></div>
+        <ul>
+          <li>速度 <strong>80 U/s</strong>／スポーン領域 <strong>外側</strong></li>
+          <li>補正なし（素のHPチェック）</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="gimmick">
+        <div class="top"><div class="glyph" aria-hidden="true">⬔</div>
+          <div><h3>テッセラクト</h3><p class="role">バリア</p></div></div>
+        <ul>
+          <li>速度 <strong>80 U/s</strong>／スポーン領域 <strong>外側</strong></li>
+          <li>被弾で縮小するバリアを持つ。半径と耐性（<span class="mono">-%/hit</span>）はティアで決まる（08節）</li>
+          <li>多段ヒット（ビット、ブランチ、ミサイル複数発射）の出番</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="gimmick">
+        <div class="top"><div class="glyph" aria-hidden="true">◐</div>
+          <div><h3>アダプター</h3><p class="role">適応</p></div></div>
+        <ul>
+          <li>速度 <strong>80 U/s</strong>／スポーン領域 <strong>外側</strong></li>
+          <li>被弾した属性に適応 <span class="mult">×0.2</span></li>
+          <li>被弾ごとに更新。属性切替を強制する敵</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="attr">
+        <div class="top"><div class="glyph" aria-hidden="true" style="color:var(--fire);font-size:1.15rem">熱素</div>
+          <div><h3>熱素</h3><p class="role">撃破時に火属性で爆発</p></div></div>
+        <ul>
+          <li>速度 <strong>200 U/s</strong>／スポーン領域 <strong>外側</strong></li>
+          <li><span class="tag fire">火</span> 被弾に脆弱 <span class="mult">×3</span>（脆弱＝爆発属性）</li>
+          <li>撃破時に<strong>火属性で爆発</strong>する。爆発威力＝<strong>基本ダメージ×反応時ダメージ倍率</strong>、半径<strong>120U固定</strong>。熱素同士（火脆弱 <span class="mult">×3</span>）も連鎖し、火元素（火脆弱 <span class="mult">×3</span>）も焼く</li>
+          <li><strong>T7以降は熱素枠が脂肪に置き換わる</strong>（脂肪はこの火属性爆発を引き継がない）</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="attr">
+        <div class="top"><div class="glyph" aria-hidden="true" style="color:var(--fire)">◎</div>
+          <div><h3>火元素</h3><p class="role">分裂</p></div></div>
+        <ul>
+          <li>速度 <strong>200 U/s</strong>／スポーン領域 <strong>外側</strong></li>
+          <li><span class="tag fire">火</span> 被弾に脆弱 <span class="mult">×3</span></li>
+          <li>完全カットなし。水も通常どおり効く</li>
+          <li>撃破時分裂。分裂先を熱素の火爆発で巻き込む絵</li>
+          <li><strong>T7以降は火元素枠がO2に置き換わる</strong>（O2は分裂を引き継がない）</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="attr">
+        <div class="top"><div class="glyph" aria-hidden="true" style="color:var(--water)">◆</div>
+          <div><h3>水元素</h3><p class="role">歩く爆弾</p></div></div>
+        <ul>
+          <li>速度 <strong>200 U/s</strong>／スポーン領域 <strong>外側</strong></li>
+          <li><span class="tag water">水</span> 被弾に脆弱 <span class="mult">×3</span>（脆弱＝爆発属性）</li>
+          <li>撃破時に<strong>水属性で爆発</strong>する歩く爆弾。爆発威力＝<strong>基本ダメージ×反応時ダメージ倍率</strong>、半径<strong>120U固定</strong></li>
+          <li>爆発が周囲の水元素（水脆弱 <span class="mult">×3</span>）を倒せば連鎖爆発になる</li>
+          <li><strong>T7以降は水元素枠がH2Oに置き換わる</strong>（スポーンH2Oは水属性爆発だけ引き継ぎ、水脆弱は引き継がない）</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="attr gimmick">
+        <div class="top"><div class="glyph" aria-hidden="true" style="color:var(--thunder)">〜</div>
+          <div><h3>雷元素</h3><p class="role">連鎖の起点</p></div></div>
+        <ul>
+          <li>速度 <strong>200 U/s</strong>／スポーン領域 <strong>外側</strong></li>
+          <li><span class="tag thunder">雷</span> 被弾に脆弱 <span class="mult">×3</span>（脆弱＝連鎖属性）</li>
+          <li>撃破時に雷属性連鎖が発生。<strong>5オブジェクト上限・対象の条件なし</strong>（候補は敵オブジェクト配列からランダム選出、直前と同一・nullは再抽選）、遅延<strong>0.2秒</strong>。雷元素同士（雷脆弱 <span class="mult">×3</span>）も連鎖しうる。これは<strong>キャパシティ反応の感電伝導とは別</strong>の撃破時固有反応（01節）</li>
+          <li>倒す順番で連鎖の起点になる</li>
+          <li><strong>T7以降の雷元素枠の置き換え先は未決定</strong>。<strong>e（電子）</strong>が候補で、決定として扱わない</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="attr gimmick">
+        <div class="top"><div class="glyph" aria-hidden="true" style="color:var(--fire);font-size:1.15rem">脂肪</div>
+          <div><h3>脂肪 <span class="tag fire">T7以降</span></h3><p class="role">熱素枠／アルコールへ凝集</p></div></div>
+        <ul>
+          <li>グラフ構造ではない通常敵。T7以降は<strong>熱素枠</strong>に対応し、<strong>通常プリセットにも入る</strong>（重みは熱素枠の既存重み）</li>
+          <li>HP倍率 <span class="mult">×2</span>／ダメージ倍率 <span class="mult">×1</span>／速度 <strong>150 U/s</strong></li>
+          <li><span class="tag fire">火</span> 被弾に脆弱 <span class="mult">×2</span>。熱素の<strong>火属性爆発は引き継がない</strong></li>
+          <li><strong>300U以内</strong>にある最寄りの<strong>アルコールノード</strong>へ<strong>80 U/sで凝集</strong>する。凝集は通常移動へ<strong>ベクトル加算</strong>され、タワーへの接近は止まらない。アルコール位置で止まらず、<strong>通り過ぎて往復</strong>する</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="gimmick">
+        <div class="top"><div class="glyph" aria-hidden="true" style="flex-basis:96px;width:96px;font-size:.8rem">CH3–CH2–OH</div>
+          <div><h3>アルコール <span class="tag plain">T7以降</span></h3><p class="role">エタノール構造式／ウィルス戦の流れ</p></div></div>
+        <ul>
+          <li>エタノールを<strong>CH3・CH2・OHの3ノード</strong>に簡略化した構造式。3ノードとも<strong>アクチュエーター</strong>で、ノード間隔<strong>95U</strong>（全長190U）、向きは<strong>個体ごとにランダムで固定</strong></li>
+          <li>各ノード<strong>HP固定1</strong>で、<strong>1ノード破壊で全体消滅</strong>。HP倍率 <span class="mult">×0</span>／ダメージ倍率 <span class="mult">×0</span>／<strong>寿命8秒</strong>／<strong>敵上限150には数えない</strong></li>
+          <li><strong>ウィルス戦のウェーブだけ</strong>、画面を横切る流れとして出現する。流れの位置と角度は<strong>完全ランダムでウェーブごとに再抽選</strong>し、アルコールは<strong>中心線上だけを1列</strong>で流れる。流速<strong>200 U/s</strong>、流量<strong>1個/秒</strong>、接触半径<strong>50Uを3ノード全てで判定</strong>する</li>
+          <li><span class="tag water">水</span> 被弾で<strong>ランダム方向へノックバック</strong>（初速<strong>150〜350 U/s</strong>、以後は次のノックバック以外で速度ベクトルが変化しない）＋<strong>0.4秒無敵</strong></li>
+          <li><span class="tag thunder">雷</span> は<strong>完全カット</strong>。<span class="tag fire">火</span> 被弾では爆発せず<strong>燃焼</strong>し、燃焼後に<strong>CO2×2＋H2O×3</strong>が残る</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="attr">
+        <div class="top"><div class="glyph" aria-hidden="true" style="color:var(--water);font-size:1.05rem">H2O</div>
+          <div><h3>H2O <span class="tag water">T7以降</span></h3><p class="role">水元素枠／生成物・液体</p></div></div>
+        <ul>
+          <li>T7以降、<strong>水元素枠がH2Oに置き換わる</strong>。アルコール燃焼や酸化でも生成される。グラフでない1個体</li>
+          <li>速度<strong>200 U/s</strong>でタワーへ向かい、ダメージ倍率 <span class="mult">×1</span>、<strong>寿命なし</strong>（生成物共通は下記）</li>
+          <li><span class="tag water">水</span> 属性ダメージには<strong>×-0.5をかけて回復</strong>する</li>
+          <li><span class="tag thunder">雷</span> 属性による撃破で、<strong>水＞雷のキャパシティ反応【電気分解】とは別</strong>に固有の<strong>電気分解</strong>をされる：<strong>H2O×1 → H2×1＋O2×1</strong>。固有反応が通常反応を上書きする正確な範囲は未確定（01・10節）</li>
+          <li><strong>スポーンH2O</strong>は水元素の<strong>水属性爆発だけ引き継ぎ、水脆弱は引き継がない</strong>。<strong>生成H2Oは撃破時に爆発しない</strong></li>
+          <li>T7以降、白金の硫酸生成の原料になる（画面内のH2O×2を距離昇順・HP無視で消費、04節）</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="attr gimmick">
+        <div class="top"><div class="glyph" aria-hidden="true" style="color:var(--fire);font-size:1.05rem">O2</div>
+          <div><h3>O2 <span class="tag fire">T7以降</span></h3><p class="role">火元素枠／生成物・気体／酸化</p></div></div>
+        <ul>
+          <li>T7以降、<strong>火元素枠がO2に置き換わる</strong>。電気分解でも生成される。グラフでない1個体</li>
+          <li><strong>スポーンO2</strong>は速度<strong>200 U/s</strong>でタワーへ向かい、ダメージ倍率 <span class="mult">×1</span>、<strong>寿命なし</strong>。火元素の<strong>分裂は引き継がない</strong></li>
+          <li>発生経路によらず<span class="tag fire">火</span> 被弾に脆弱 <span class="mult">×3</span>（生成O2も同じ）</li>
+          <li>T7以降、白金の硫酸生成の原料になる（画面内のO2×3を距離昇順・HP無視で消費、04節）</li>
+          <li>固有効果<strong>酸化</strong>：<strong>火属性・急冷破砕・プラズマ化の反応時だけ</strong>発動し、それらの反応は酸化に置き換わる。半径<strong>100U</strong>（オブジェクト座標判定）内の<strong>最寄りの酸化マテリアル1対象だけ</strong>にダメージと変性を与えて、O2は消滅する。<strong>酸化対象がなければ反応自体が不発</strong>になる。固有反応が通常反応を上書きする正確な範囲は個別敵仕様と合わせて未確定（01・10節）</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="gimmick">
+        <div class="top"><div class="glyph" aria-hidden="true" style="font-size:1.05rem">CO2</div>
+          <div><h3>CO2 <span class="tag plain">T7以降</span></h3><p class="role">生成物・気体／火ダメージ半減フィールド</p></div></div>
+        <ul>
+          <li>アルコール燃焼で生成される。グラフでない1個体</li>
+          <li>半径<strong>250U</strong>のフィールドをまとい、その<strong>内部と自身への火属性ダメージを0.5倍</strong>にする</li>
+          <li>フィールドが<strong>重複しても0.5倍まで</strong>で、対象は<strong>敵と生成物だけ</strong>（アルコールやタワーには効かない）</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="gimmick">
+        <div class="top"><div class="glyph" aria-hidden="true" style="font-size:1.05rem">H2</div>
+          <div><h3>H2 <span class="tag plain">T7以降</span></h3><p class="role">生成物・気体／酸化マテリアル</p></div></div>
+        <ul>
+          <li>H2Oの電気分解で生成される「<strong>酸化マテリアル</strong>」。グラフでない1個体</li>
+          <li>O2の酸化を受けると、<strong>HP全快のH2Oへ変性して消える</strong>（H2×1＋O2×1 → H2O×1）</li>
+        </ul>
+      </article>
+      <article class="enemy" data-cat="gimmick">
+        <div class="top"><div class="glyph" aria-hidden="true" style="color:var(--thunder);font-size:1.05rem">Au20</div>
+          <div><h3>Au20</h3><p class="role">貨物船／逃げる・大量報酬</p></div></div>
+        <ul>
+          <li>モチーフは<strong>金原子20個の正四面体クラスター</strong>。内包フラーレンではなく金クラスターの方向で、倒すと金貨のように大量報酬が返る読み。構成は<strong>HP共有コア20</strong>のノード構成</li>
+          <li>速度 <strong>-120 U/s</strong>／スポーン領域 <strong>内側</strong>（現在射程×0.9）</li>
+          <li>タワーへ向かわず<strong>逃げる</strong>敵。攻撃はしない（ダメージ倍率 <span class="mult">×0</span>）が、HP倍率 <span class="mult">×10</span> で硬い</li>
+          <li>倒すと<strong>報酬200</strong>をドロップする。報酬倍率は <span class="mult">+0</span>（増分のティア補正 <span class="mult">×10^ティア</span> を掛けても+0）で、倍率を育てるのではなく<strong>今の倍率で大量に回収する</strong>存在</li>
+          <li>出現頻度は<strong>0</strong>。召喚ごとに<strong>貨物船オーバースポーン率</strong>で置き換え判定をし、少なくとも一隻が置き換わる確率 <span class="mono">1 - (1 - 貨物船オーバースポーン率)^最終スポーン数</span> をウェーブごとに計算更新して<strong>UIに表示</strong>する。スポーン数1カウントで、最大スポーン数とは別にスポーン数確定後に判定する</li>
+          <li>逃げ切られる前に、優先ターゲット指定で落とすのが山場になる</li>
+        </ul>
+      </article>
+    </div>
+
+    <h3 class="sub-h">T7以降の生成物共通とウィルス <span class="tag ok">決定</span></h3>
+    <p class="sub-p">生成物はCO2・H2O・H2・O2の4種で、どれもグラフでない1個体。H2O → 電気分解 → H2＋O2 → 酸化 → H2Oという循環が、アルコール燃焼のCO2×2＋H2O×3とつながる。</p>
+    <div class="grid g2">
+      <article class="node">
+        <h3>生成物共通</h3>
+        <ul>
+          <li>全て<strong>HP倍率×1</strong>で、報酬は<strong>図形区分</strong>（報酬倍率+0.01・報酬1）</li>
+          <li><strong>敵上限150に数える</strong>が、上限到達時も<strong>上限を超えて生成</strong>される</li>
+          <li><strong>H2Oだけ</strong>ダメージ倍率×1・速度200 U/sでタワーへ向かい、<strong>寿命なし</strong></li>
+          <li>生成された<strong>気体（CO2・H2・O2）</strong>はダメージ倍率×0・<strong>寿命15秒</strong>。発生時に初速<strong>150〜350 U/s</strong>でランダム方向へ散らばり、<strong>速度ベクトルは変化せず</strong>、<strong>画面外へ出たら消滅</strong>する</li>
+          <li>スポーン個体は例外で、スポーンO2は寿命なし・ダメージ倍率×1で接近し、スポーンH2Oだけが水属性爆発を持つ（各カード参照）</li>
+        </ul>
+      </article>
+      <article class="node core">
+        <h3>ウィルス <span class="tag prop">大ボス枠・T7以降</span></h3>
+        <p>T7以降、大ボスは<strong>Unknown・DNA・ウィルスの3体循環</strong>になる。移動・停止は既存ボス共通で、中心が現在射程×1.2の距離で静止し、ペナルティ自爆はゲノム接触で発動する。全体は<strong>72秒で1周</strong>回転する。</p>
+        <ul>
+          <li>グラフは4層同心円・<strong>総41ノード</strong>：スパイク10（半径450U・タレット）／エンベロープ脂肪20（半径300U）／カプシド10（半径100U）／ゲノム1（コア）。角度位相は脂肪・カプシドが同角度、スパイクは18°ずらし。辺は層間の放射接続だけ</li>
+          <li>スパイクは残存する全門が<strong>同時発射</strong>（間隔6秒・弾速200 U/s・弾はHP倍率×1／ダメージ倍率×2で迎撃可能）。属性は出現時に水・火・雷から等確率で1つ決まり全門で共有。直接攻撃でも破壊可能で、アルコールはスパイクに効果なし</li>
+          <li>エンベロープ脂肪は通常脂肪と同じくアルコールへ凝集し、<strong>凝集開始で独立敵へ移行</strong>する（スポーン数に数え、敵上限150を超えても独立し、グラフノードHPを引き継ぐ）。対応する左右±18°の脂肪2個が両方独立するとスパイクも消滅する</li>
+          <li>ゲノムへの直接攻撃は被ダメージ倍率＝<strong>独立または撃破した脂肪数÷20</strong>。アルコールがカプシドへ接触すると消費され、コア耐性を無視して<strong>コア最大HPの8%</strong>を削る（消毒だけなら接触13回）</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ ボス／エリート ============ -->
+  <section id="boss">
+    <div class="sec-head"><span class="no">04</span><h2>ボス／エリート（ノード構成）</h2><span class="tag ok">決定</span></div>
+    <p class="sec-sub">エリート個体（5ウェーブごと）と大ボス（50ウェーブごと）は、どちらもノード構造の個体を指す。ボスは<strong style="color:var(--ink)">フラクタル図形をベース</strong>にし、<strong style="color:var(--ink)">枝分かれするフラクタル形状の配置</strong>でノードを並べる。<strong style="color:var(--ink)">エリートと大ボスは別ロスター</strong>で、大ボスはエリートより面白いことをする存在——<strong style="color:var(--ink)">第4属性のボス</strong>がいる。</p>
+
+    <div class="roster-note">
+      <div class="rn elite-side">
+        <h3>エリート（5ウェーブごと）<span class="tag ok">決定</span></h3>
+        <p>メチルオレンジ／ポリエチレン／ヘム／RNAの4体で、<strong>T7以降は白金が加わって5体</strong>。アンモニア（旧うぞうぞ、H2O変異体を含む）は廃止し、白金が原料を消費して硫酸エリートを生成する形へ置き換えた。それぞれ特化が違い、「何をされるか」が個体ごとに変わる。</p>
+      </div>
+      <div class="rn boss-side">
+        <h3>大ボス（50ウェーブごと）<span class="tag ok">決定</span></h3>
+        <p>エリートとは別ロスターで、エリートより面白いことをする。第4属性（光・√i・██・風）それぞれ別の大ボスがいる。</p>
+      </div>
+    </div>
+
+    <h3 class="sub-h">フラクタル形状の配置 <span class="tag ok">決定</span></h3>
+    <p class="sub-p">コアから枝が伸び、その先でまた枝分かれしていく形にノードを並べる。再帰コピー（入れ子）でも、倒すと同型に分裂する形でもなく、<strong>枝分かれ配置</strong>そのものがボスの形になる。</p>
+    <figure class="diagram" style="margin:0 0 16px">
+      <svg viewBox="0 0 720 372" role="img" aria-label="コアから枝が世代ごとに枝分かれし、枝先にタレット、キャニスター、アクチュエーターのノードが並ぶフラクタル配置の模式図">
+        <!-- branches -->
+        <g fill="none" stroke="var(--sub)" stroke-width="3" stroke-linecap="round">
+          <path d="M108 186 L212 96 M108 186 L212 276"/>
+          <path d="M248 96 L362 51 M248 96 L362 141 M248 276 L362 231 M248 276 L362 321"/>
+          <path d="M396 51 L508 28 M396 51 L508 74 M396 141 L508 118 M396 141 L508 164 M396 231 L508 208 M396 231 L508 254 M396 321 L508 298 M396 321 L508 344"/>
+        </g>
+        <!-- canister-turret adjacency -->
+        <path d="M522 74 L522 118" fill="none" stroke="var(--fire)" stroke-width="2.5" stroke-dasharray="4 4"/>
+        <!-- intermediate nodes -->
+        <g fill="var(--panel)" stroke="var(--ink)" stroke-width="3">
+          <circle cx="230" cy="96" r="18"/><circle cx="230" cy="276" r="18"/>
+          <circle cx="380" cy="51" r="14"/><circle cx="380" cy="141" r="14"/>
+          <circle cx="380" cy="231" r="14"/><circle cx="380" cy="321" r="14"/>
+        </g>
+        <!-- tip nodes -->
+        <g stroke-width="3">
+          <circle cx="522" cy="28" r="13" fill="var(--panel)" stroke="var(--ink)"/>
+          <circle cx="522" cy="74" r="13" fill="var(--fire-bg)" stroke="var(--fire)"/>
+          <circle cx="522" cy="118" r="13" fill="var(--panel)" stroke="var(--ink)"/>
+          <circle cx="522" cy="164" r="13" fill="var(--thunder-bg)" stroke="var(--thunder)"/>
+          <circle cx="522" cy="208" r="13" fill="var(--panel)" stroke="var(--ink)"/>
+          <circle cx="522" cy="254" r="13" fill="var(--water-bg)" stroke="var(--water)"/>
+          <circle cx="522" cy="298" r="13" fill="var(--panel)" stroke="var(--ink)"/>
+          <circle cx="522" cy="344" r="13" fill="var(--thunder-bg)" stroke="var(--thunder)"/>
+        </g>
+        <!-- core -->
+        <circle cx="80" cy="186" r="30" fill="var(--fire-bg)" stroke="var(--fire)" stroke-width="3.5"/>
+        <text x="80" y="193" text-anchor="middle" font-size="17" font-weight="800" fill="var(--fire)">コア</text>
+        <!-- labels -->
+        <g font-size="15" font-weight="700">
+          <text x="230" y="62" text-anchor="middle" fill="var(--sub)">枝分かれ</text>
+          <text x="380" y="24" text-anchor="middle" fill="var(--sub)">さらに枝分かれ</text>
+          <text x="546" y="34" fill="var(--ink)">タレット</text>
+          <text x="546" y="80" fill="var(--fire)">キャニスター</text>
+          <text x="546" y="124" fill="var(--ink)">タレット（隣接）</text>
+          <text x="546" y="170" fill="var(--thunder)">アクチュエーター</text>
+          <text x="546" y="214" fill="var(--ink)">タレット</text>
+          <text x="546" y="260" fill="var(--water)">キャニスター</text>
+          <text x="546" y="304" fill="var(--ink)">タレット</text>
+          <text x="546" y="350" fill="var(--thunder)">アクチュエーター</text>
+        </g>
+      </svg>
+      <figcaption>模式図：コアから枝が伸び、世代ごとに枝分かれして、枝先にタレット・キャニスター・アクチュエーターが並ぶ。キャニスターはタレットに必ず隣接する（破線）。枝の本数・世代数・ノードの割り当ては例で、個体ごとに変わる想定。</figcaption>
+    </figure>
+
+    <div class="grid g2">
+      <article class="node core">
+        <h3>ノード：コア</h3>
+        <p>フラクタル配置の根。撃破ですべてのノード・インスタンスとしての自身が崩壊する。ボスノード長は<span class="mono">95</span>（08節）。コアの保護は<strong>射程外静止＋ペナルティ方式で確定</strong>し、追加のバリアやノード同士の守り合いは置かない（下記）。</p>
+      </article>
+      <article class="node">
+        <h3>ノード：キャニスター</h3>
+        <p>タレットに必ず隣接する。属性は<strong>出現時に決定して固定</strong>され、撃破でその属性の爆発を起こす（<strong>連鎖はしない</strong>）。例外として、硫酸のキャニスター（OH側O）は<strong>無属性</strong>で、隣接するHタレットも無属性（下記）。</p>
+      </article>
+      <article class="node">
+        <h3>ノード：タレット</h3>
+        <p>飛翔体を発射する。</p>
+      </article>
+      <article class="node">
+        <h3>ノード：アクチュエーター</h3>
+        <p>ギミックを発動する。</p>
+        <ul>
+          <li>回復</li><li>変形</li><li>第2形態</li><li>バリア</li><li>敵召喚</li>
+        </ul>
+      </article>
+    </div>
+
+    <h3 class="sub-h">出現・静止・ペナルティ（コア保護） <span class="tag ok">決定</span></h3>
+    <p class="sub-p">ボス・エリート共通の出方であり（白金の移動は未決定、硫酸は200 U/sでタワーへ通常接近する例外）、<strong>コア保護はこの射程外静止＋ペナルティ方式で確定</strong>する。通常敵より遠い<strong>外側（グラフ用）</strong>から来て、<strong>現在射程×1.2</strong>で止まる。静止距離は射程強化に連動して遠ざかるため、静止中のボスは<strong>常にベースショットの射程外</strong>で、射程強化では届かせられない。超兵器で届かせるか、ペナルティ開始までの猶予で備えるかが軸になる。射程強化は通常敵を射程内で撃てる時間を伸ばすためのものになる。バリアやノード同士の守り合いによる追加の保護は置かず、後回し・未決定には残さない。放置すると、出現ウェーブ+10ウェーブ開始時からコアが回復しながら突っ込んでくる（接触ダメージ、AoEなし）。</p>
+    <div class="card">
+      <ul class="spec">
+        <li><span class="k">出現領域・速度</span><span class="v"><strong>外側（グラフ用）</strong>（半径＝現在射程×2.8、基本射程500で1,400 U）から、<strong>速度100 U/s</strong>で出現する。</span></li>
+        <li><span class="k">静止（射程外）</span><span class="v"><strong>現在射程×1.2</strong>の距離（基本射程500で600 U）で静止し、静止時間は<strong>出現ウェーブ+10ウェーブ開始時</strong>までとする。射程を強化すると静止距離も比例して遠ざかるため、静止中は<strong>常にベースショットが届かず</strong>、これがコア保護の本体になる。出現から静止位置までは現在射程×1.6（基本射程500で800 U、速度100 U/sなら約8秒）。</span></li>
+        <li><span class="k">射程強化との関係</span><span class="v">スポーン半径も静止距離も<strong>現在射程に連動</strong>するので、射程強化はボスに届く範囲を買う強化ではない。役割は、通常敵が射程内を進む<strong>撃てる時間を伸ばす</strong>こと（例：□200 U/sは射程500で2.5秒、射程2,000で10秒）。</span></li>
+        <li><span class="k">静止中・突撃中の動作</span><span class="v"><strong>タレット・アクチュエーターは静止中も突撃中も動作する</strong>。本体が止まっていても飛翔体の発射やギミックは止まらず、突撃に入っても撃ち続ける。</span></li>
+        <li><span class="k">ペナルティ開始</span><span class="v"><strong>出現ウェーブ+10ウェーブ開始時</strong>にペナルティが開始する（静止時間もここまで）。</span></li>
+        <li><span class="k">ペナルティ回復</span><span class="v">回復率は <span class="mono">2%/s^1.3</span> で、対象は<strong>コアのみ</strong>（他のノードは回復しない）。基準は<strong>コアの最大HP</strong>で、<strong>dtごとに</strong>適用する。</span></li>
+        <li><span class="k">突撃</span><span class="v">ペナルティ中はコアが回復しつつタワーへ突撃する。突撃速度は専用の値を持たず、<strong>その個体の速度に準拠</strong>し（ボス・エリートは100 U/s）、速度補正も適用する。</span></li>
+        <li><span class="k">自爆</span><span class="v">自爆は<strong>突撃接触ダメージ</strong>で、<strong>AoEはない</strong>。ダメージは専用の値を持たず、<strong>ダメージ倍率に準拠</strong>する（ボスコアはダメージ×4、08節）。静止している間に倒し切れないと、回復するコアがタワーへ突っ込んで接触ダメージを与える形になる。</span></li>
+      </ul>
+    </div>
+
+    <h3 class="sub-h">エリート：T7未満4体／T7以降5体 <span class="tag ok">決定</span></h3>
+    <p class="sub-p">5ウェーブごとに現れるエリートの抽選ロスター。<strong>T7未満はメチルオレンジ／ポリエチレン／ヘム／RNAの4体</strong>で回し、<strong>T7以降は白金が加わって5体</strong>になる。硫酸は抽選で直接出るのではなく、白金が生成するエリート。特化の方向が全て違い、対処も個体ごとに変わる。周期・量などの具体値は未定で、ここで決めたのは特化と中身まで。出現・静止・ペナルティは原則ボスと共通だが、<strong>白金の移動は未決定</strong>で、<strong>硫酸は射程外で静止せずタワーへ通常接近する</strong>例外になる。</p>
+    <div class="grid g3">
+      <article class="elite">
+        <div class="top"><div class="glyph" aria-hidden="true" style="font-size:.95rem">指示薬</div>
+          <div><h3>メチルオレンジ</h3><p class="spec-lbl">属性特化</p></div></div>
+        <p class="body">属性を<strong>周期的に切り替える</strong>。ベースショットの自由切替で追いかける読み合いになる。</p>
+      </article>
+      <article class="elite">
+        <div class="top"><div class="glyph mono" aria-hidden="true" style="font-size:.9rem">CH2鎖</div>
+          <div><h3>ポリエチレン</h3><p class="spec-lbl">召喚・射撃特化</p></div></div>
+        <p class="body">鎖状の構造で圧力をかける。物量と射撃への対処が軸になる。</p>
+      </article>
+      <article class="elite">
+        <div class="top"><div class="glyph" aria-hidden="true">Fe</div>
+          <div><h3>ヘム</h3><p class="spec-lbl">座標干渉</p></div></div>
+        <p class="body"><strong>敵の座標をずらす</strong>干渉を持つ。位置関係の読みが崩れる。</p>
+      </article>
+      <article class="elite">
+        <div class="top"><div class="glyph mono" aria-hidden="true" style="font-size:1rem">AUGC</div>
+          <div><h3>RNA</h3><p class="spec-lbl">スポーン特化</p></div></div>
+        <p class="body">塩基配列に沿って図形をスポーンさせる。本体ではなく生み出される図形の並びが圧力になる。</p>
+      </article>
+      <article class="elite">
+        <div class="top"><div class="glyph mono" aria-hidden="true" style="font-size:1.05rem">Pt13</div>
+          <div><h3>白金 <span class="tag plain">T7以降</span></h3><p class="spec-lbl">触媒・硫酸生成リーダー</p></div></div>
+        <p class="body"><strong>Pt13クラスター</strong>で、中心Ptが<strong>コア</strong>、表面Pt12個が<strong>アクチュエーター</strong>。生成間隔<strong>36秒÷表面ノード数</strong>（表面12個で3秒ごと）で、画面内の<strong>O2×3＋H2O×2</strong>を白金からの<strong>距離昇順</strong>に消費して消滅させ（<strong>HPは無視</strong>、硫黄分は無から出す）、<strong>白金の位置に硫酸×2</strong>を生成する。原料が不足したら<strong>揃うまで待つ</strong>。表面ノードを削るほど生成が遅くなる。原料5個→硫酸2個で敵数の収支は<strong>−3個</strong>のため、敵上限150への特別な例外は置かない。報酬は<strong>ボスコア区分</strong>。移動・総HPなどの詳細は未決定。</p>
+      </article>
+      <article class="elite">
+        <div class="top"><div class="glyph mono" aria-hidden="true" style="font-size:.95rem">H2SO4</div>
+          <div><h3>硫酸 <span class="tag plain">T7以降・白金が生成</span></h3><p class="spec-lbl">生成エリート・通常接近</p></div></div>
+        <p class="body">7ノード構成で、<strong>S＝コア</strong>、<strong>末端O×2＝タレット</strong>、<strong>OH側O×2＝キャニスター</strong>、<strong>H×2＝タレット</strong>。キャニスターOは隣接するHタレットと組になり、タレット4個・キャニスター2個とも<strong>無属性</strong>。白金の位置に出現し、速度<strong>200 U/s</strong>でタワーへ<strong>通常接近</strong>する（エリート共通の射程外静止はしない）。報酬は白金と同じく<strong>ボスコア区分</strong>。タレットの発射間隔などの詳細は未決定。</p>
+      </article>
+    </div>
+    <p style="margin-top:14px;color:var(--sub)"><strong style="color:var(--ink)">アンモニアは廃止。</strong>旧うぞうぞに当たる増殖系エリートと、召喚時にH2Oとして出る変異体はどちらも取り下げ、T7以降の白金リーダー＋硫酸エリートへ置き換えた。原料のO2・H2OがT7以降の置き換えでしか揃わないため、白金・硫酸も<strong>T7以降だけ</strong>出現し、T7未満はエリート4体で回す。</p>
+
+    <h3 class="sub-h">大ボス：第4属性 <span class="tag ok">決定</span></h3>
+    <p class="sub-p">水・火・雷の外側にある第4属性は1つではなく、<strong>光・√i・██・風の4属性</strong>があり、<strong>それぞれ別の大ボス</strong>がいる。どれも属性キャパシティと化学反応の読みを書き換える。媒体は、その属性がどう届くかを示す。</p>
+    <div class="grid g2">
+      <article class="bigboss light">
+        <div class="top"><div class="glyph" aria-hidden="true">光</div>
+          <div><h3>光の大ボス</h3><p class="medium">媒体：タレットからの発光・レーザー</p></div></div>
+        <p class="effect">キャパシティ充填で移動速度が無限大になる</p>
+        <p class="body">タレットの発光・レーザーが媒体。光でキャパシティが満ちた敵は、<strong>移動速度が無限大</strong>になる。</p>
+      </article>
+      <article class="bigboss sqrt">
+        <div class="top"><div class="glyph mono" aria-hidden="true">√i</div>
+          <div><h3>√iの大ボス</h3><p class="medium">媒体：スリップ属性値領域の投影</p></div></div>
+        <p class="effect">キャパシティ上位を独占する。利にはならない</p>
+        <p class="body">スリップ属性値領域の投影が媒体。√iが<strong>キャパシティの上位を独占</strong>し、反応の主役の座を奪うが、<strong>プレイヤーの利にはならない</strong>。</p>
+      </article>
+      <article class="bigboss redact">
+        <div class="top"><div class="glyph mono" aria-hidden="true">██</div>
+          <div><h3><span class="sr-only">██属性の大ボス（名前はノイズ表示）</span><span aria-hidden="true"><span class="noise-name" id="redact-name">▚▞▖▟▗▘</span>の大ボス</span></h3><p class="medium">媒体：拡大リング</p></div></div>
+        <p class="effect">キャパシティに入った時点で反応シャッフル</p>
+        <p class="body">拡大リングが媒体。██が<strong>キャパシティに入った時点で反応がシャッフル</strong>され、溜めていた反応の読みが崩れる。名前は<span class="mono">U+2596〜U+259F</span>の文字6文字が無作為に入れ替わるノイズ表示。</p>
+      </article>
+      <article class="bigboss wind">
+        <div class="top"><div class="glyph" aria-hidden="true">風</div>
+          <div><h3>風の大ボス</h3><p class="medium">媒体：爆撃</p></div></div>
+        <p class="effect">AoE範囲2倍・威力0.2倍</p>
+        <p class="body">爆撃が媒体。風属性では<strong>AoE範囲が2倍</strong>になる代わり、<strong>威力は0.2倍</strong>になる。広く、薄く広がる。</p>
+      </article>
+    </div>
+
+  </section>
+
+  <!-- ============ 超兵器 ============ -->
+  <section id="weapons">
+    <div class="sec-head"><span class="no">05</span><h2>超兵器</h2></div>
+    <p class="sec-sub">武器種の候補一覧。発動方式は全10種で決定済み（属性置換・統一 ⇔ 加速／ヴォルテックス／ブラックホールはクールダウン型、ブランチは両用）。実際の性能・属性はドロップ時にランダムで決まるため、同じ武器種でも別物になる。連接型の連接対象はスロット番号で指定され、それもランダム性能の一部。<strong>循環参照は許可せず、連接発動の連鎖自体は許可</strong>（グラフはDAGになり、連鎖は必ず有限で止まる）。</p>
+    <div class="grid" style="gap:12px">
+      <article class="weapon"><div><h3>属性置換・統一 ⇔ 加速</h3><p>一定時間タイムスケール増加。ただし飛翔体の属性を上書きする。属性をそろえて弱点を一斉に突く切り札。加速は時間操作の倍速再生と併用でき、乗算する。</p></div><div class="tags"><span class="tag plain">クールダウン型</span></div></article>
+      <article class="weapon"><div><h3>レールガン</h3><p>貫通。座標指定。</p></div><div class="tags"><span class="tag plain">座標指定</span></div></article>
+      <article class="weapon"><div><h3>ミサイル</h3><p>複数発射、AoE。<strong>ベジェ曲線による誘導時間0.8秒固定の必中誘導</strong>で、ターゲットは<strong>発射前照準</strong>。揺らぎ（装飾）は制御点の数と範囲倍率——自身と目標を直径とする円に対する倍率——を指す。</p></div><div class="tags"><span class="tag plain">ボタン型</span></div></article>
+      <article class="weapon"><div><h3>ミサイル（連接型）</h3><p>複数発射、AoE。連接で発動する版。誘導はボタン型と同じくベジェ曲線・0.8秒固定の必中、ターゲットは発射前照準。</p></div><div class="tags"><span class="tag plain">連接型</span></div></article>
+      <article class="weapon"><div><h3>ブランチ</h3><p>フラクタル状のダメージ範囲を発生。クールダウン型と連接型の両用。</p></div><div class="tags"><span class="tag plain">両用</span></div></article>
+      <article class="weapon"><div><h3>ヴォルテックス</h3><p>タワー周囲にダメージ判定を発生。</p></div><div class="tags"><span class="tag plain">クールダウン型</span></div></article>
+      <article class="weapon"><div><h3>ブラックホール</h3><p>ダメージなし、牽引のみ。敵を集めて撃破時爆発・AoEに繋げる。</p></div><div class="tags"><span class="tag plain">クールダウン型</span></div></article>
+      <article class="weapon"><div><h3>デュプリケーター</h3><p>衛星軌道で周回。連接先の超兵器の追加攻撃を行う。</p></div><div class="tags"><span class="tag plain">連接型</span></div></article>
+      <article class="weapon"><div><h3>イージスビット</h3><p>衛星軌道。ベースショットのプラットフォーム。</p></div><div class="tags"><span class="tag plain">常時</span></div></article>
+      <article class="weapon"><div><h3>斬波</h3><p>連接先の超兵器の着弾時、斬撃様のダメージ判定を発生。</p></div><div class="tags"><span class="tag plain">連接型</span></div></article>
+    </div>
+    <p style="margin-top:14px;color:var(--sub)">配置がパズルになる：スロット3の斬波が「スロット1に連接」なら、スロット1には発動頻度の高いボタン型を置きたい。参照先が空きスロットや自分自身を指すドロップは、配置換えで活かす形になる。</p>
+    <h3 class="sub-h">ドロップ重み <span class="tag ok">決定</span></h3>
+    <p class="sub-p">ラン終了時の抽選で、武器種が出る重みをティアごとに決めた。各セルの上段が<strong>重み</strong>、下段が<strong>確率</strong>（確率＝その武器の重み÷そのティアの重み合計）。重み0の武器はそのティアでは出ない。<strong>T6以降は10種すべて均等で、各10%</strong>。ティアは<strong>T1始まりでT0は存在せず</strong>、表のT1が最下位ティアになる。MVPはT6まで。</p>
+    <div class="card drop-wrap">
+      <table class="drop-table">
+        <thead><tr><th scope="col">超兵器</th><th scope="col">T1</th><th scope="col">T2</th><th scope="col">T3</th><th scope="col">T4</th><th scope="col">T5</th><th scope="col">T6以降</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">属性置換・統一 ⇔ 加速</th><td class="zero" data-tier="T1"><span class="w">0</span><span class="p">0%</span></td><td class="zero" data-tier="T2"><span class="w">0</span><span class="p">0%</span></td><td class="zero" data-tier="T3"><span class="w">0</span><span class="p">0%</span></td><td data-tier="T4"><span class="w">0.2</span><span class="p">6.45%</span></td><td data-tier="T5"><span class="w">0.4</span><span class="p">10.26%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+          <tr><th scope="row">レールガン</th><td data-tier="T1"><span class="w">1</span><span class="p">40%</span></td><td data-tier="T2"><span class="w">0.6</span><span class="p">40%</span></td><td data-tier="T3"><span class="w">0.6</span><span class="p">21.43%</span></td><td data-tier="T4"><span class="w">0.6</span><span class="p">19.35%</span></td><td data-tier="T5"><span class="w">0.6</span><span class="p">15.38%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+          <tr><th scope="row">ミサイル</th><td data-tier="T1"><span class="w">1</span><span class="p">40%</span></td><td data-tier="T2"><span class="w">0.6</span><span class="p">40%</span></td><td data-tier="T3"><span class="w">0.6</span><span class="p">21.43%</span></td><td data-tier="T4"><span class="w">0.6</span><span class="p">19.35%</span></td><td data-tier="T5"><span class="w">0.6</span><span class="p">15.38%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+          <tr><th scope="row">ミサイル（連接型）</th><td class="zero" data-tier="T1"><span class="w">0</span><span class="p">0%</span></td><td data-tier="T2"><span class="w">0.05</span><span class="p">3.33%</span></td><td data-tier="T3"><span class="w">0.05</span><span class="p">1.79%</span></td><td data-tier="T4"><span class="w">0.1</span><span class="p">3.23%</span></td><td data-tier="T5"><span class="w">0.3</span><span class="p">7.69%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+          <tr><th scope="row">ブランチ</th><td class="zero" data-tier="T1"><span class="w">0</span><span class="p">0%</span></td><td class="zero" data-tier="T2"><span class="w">0</span><span class="p">0%</span></td><td data-tier="T3"><span class="w">0.3</span><span class="p">10.71%</span></td><td data-tier="T4"><span class="w">0.3</span><span class="p">9.68%</span></td><td data-tier="T5"><span class="w">0.3</span><span class="p">7.69%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+          <tr><th scope="row">ヴォルテックス</th><td class="zero" data-tier="T1"><span class="w">0</span><span class="p">0%</span></td><td class="zero" data-tier="T2"><span class="w">0</span><span class="p">0%</span></td><td data-tier="T3"><span class="w">0.3</span><span class="p">10.71%</span></td><td data-tier="T4"><span class="w">0.3</span><span class="p">9.68%</span></td><td data-tier="T5"><span class="w">0.3</span><span class="p">7.69%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+          <tr><th scope="row">ブラックホール</th><td class="zero" data-tier="T1"><span class="w">0</span><span class="p">0%</span></td><td class="zero" data-tier="T2"><span class="w">0</span><span class="p">0%</span></td><td data-tier="T3"><span class="w">0.3</span><span class="p">10.71%</span></td><td data-tier="T4"><span class="w">0.3</span><span class="p">9.68%</span></td><td data-tier="T5"><span class="w">0.3</span><span class="p">7.69%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+          <tr><th scope="row">デュプリケーター</th><td class="zero" data-tier="T1"><span class="w">0</span><span class="p">0%</span></td><td data-tier="T2"><span class="w">0.05</span><span class="p">3.33%</span></td><td data-tier="T3"><span class="w">0.05</span><span class="p">1.79%</span></td><td data-tier="T4"><span class="w">0.1</span><span class="p">3.23%</span></td><td data-tier="T5"><span class="w">0.3</span><span class="p">7.69%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+          <tr><th scope="row">イージスビット</th><td class="zero" data-tier="T1"><span class="w">0</span><span class="p">0%</span></td><td class="zero" data-tier="T2"><span class="w">0</span><span class="p">0%</span></td><td data-tier="T3"><span class="w">0.1</span><span class="p">3.57%</span></td><td data-tier="T4"><span class="w">0.1</span><span class="p">3.23%</span></td><td data-tier="T5"><span class="w">0.3</span><span class="p">7.69%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+          <tr><th scope="row">斬波</th><td data-tier="T1"><span class="w">0.5</span><span class="p">20%</span></td><td data-tier="T2"><span class="w">0.2</span><span class="p">13.33%</span></td><td data-tier="T3"><span class="w">0.5</span><span class="p">17.86%</span></td><td data-tier="T4"><span class="w">0.5</span><span class="p">16.13%</span></td><td data-tier="T5"><span class="w">0.5</span><span class="p">12.82%</span></td><td data-tier="T6以降"><span class="w">均等</span><span class="p">10%</span></td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">重み合計</th><td data-tier="T1">2.5</td><td data-tier="T2">1.5</td><td data-tier="T3">2.8</td><td data-tier="T4">3.1</td><td data-tier="T5">3.9</td><td data-tier="T6以降">均等</td></tr></tfoot>
+      </table>
+      <p class="drop-note">確率表示は小数第2位まで。丸めのため、ティア内の確率合計が100%からわずかにずれる場合がある。T1はレールガン／ミサイル各40%と斬波20%のみ、T2でミサイル（連接型）とデュプリケーターが各3.33%で加わり、T3でブランチ／ヴォルテックス／ブラックホール／イージスビット、T4で属性置換・統一 ⇔ 加速が加わって10種すべてが出るようになる。</p>
+    </div>
+  </section>
+
+  <!-- ============ ランと報酬 ============ -->
+  <section id="loop">
+    <div class="sec-head"><span class="no">06</span><h2>ランと報酬</h2><span class="tag ok">決定</span></div>
+    <p class="sec-sub">ウェーブ数は固定ではなく、ボス撃破クリアでもない。各ウェーブ自体は<strong style="color:var(--ink)">固定時限制で18秒</strong>で進み（02節）、ティアは<strong style="color:var(--ink)">T1始まりで初めからすべて解放</strong>（MVPはT6まで）で、エンドレスに潜って<strong style="color:var(--ink)">失敗・撤退で終わるのが前提</strong>のループ。終わり方によらず報酬は持ち帰り、到達ウェーブで超兵器を抽選する。</p>
+    <div class="steps">
+      <div class="step"><h3>ティアを選んで潜る</h3><p>ティアは<strong>T1始まり</strong>で<strong>初めからすべて解放</strong>され、最初から好きなティアを選べる（<strong>MVPはT6まで</strong>）。エンドレスに潜り、5ウェーブごとにエリート（T7未満は4体、T7以降は白金が加わって5体。硫酸は白金が生成）、50ウェーブごとに大ボス（別ロスター。第4属性の光・√i・██・風それぞれの大ボス）。どちらも枝分かれするフラクタル配置のノード構造個体。敵種は到達ウェーブで順に解放され、進行そのものが説明になる。各ウェーブは<strong>固定時限制で18秒</strong>、最大スポーン数＝<span class="mono">floor(min(80, 15+ティア×(4+ウェーブ/100)))</span>・敵軍勢補正と速度補正＝<span class="mono">100+ティア×(1+ウェーブ/100)×10%</span>（最大300%／500%、速度補正は敵の移動全般に適用）がティアとウェーブで線形に増え、敵の出方はスポーンプリセット13種（出現条件・出現確率・スポーン重み・スポーン数・位相・出現タイミング。出現は確率合計で正規化）が決める。ウェーブは1Wスタート、敵は残留し、最大アクティブ数は150（02節）。</p></div>
+      <div class="step"><h3>失敗・撤退で終わる</h3><p>クリアで終わるのではなく、<strong>失敗・撤退が前提のゲームループ</strong>。どちらで終わっても、そのランで得た<strong>報酬は持ち帰る</strong>。どこまで潜って、どこで切り上げるかが判断になる。</p></div>
+      <div class="step"><h3>到達ウェーブで抽選</h3><p>ラン終了時に、<strong>到達ウェーブで超兵器を1つ抽選</strong>する。性能コストのウェーブ項も格も到達ウェーブから求める：50の倍数なら大ボス、それ以外はエリート。武器種は05節の<strong>ティアごとのドロップ重み</strong>（T1〜T5は具体値、T6以降は10種均等で各10%）で抽選し、選択式ではなく完全ランダム。</p></div>
+      <div class="step"><h3>売る・永続強化する</h3><p>不要な超兵器は分解や合成ではなく売って通貨にする。売却価格は分配ポイントへの比例ではなく<span class="mono">1 × 2^(分配P/10) × 報酬倍率</span>（係数1、報酬倍率を掛ける）で、敵撃破の報酬とは<strong>別経路</strong>の収入になる。強化はラン中ではなくラン外の永続強化だけで、コストは<span class="mono">100×10^(レベル/100)</span>を土台とする。</p></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-bottom:6px">通貨と報酬倍率 <span class="tag ok">決定</span></h3>
+      <ul class="spec">
+        <li><span class="k">入口</span><span class="v">敵の撃破。撃破で<strong>報酬倍率が増え、同時に報酬がドロップ</strong>する。ドロップ量は<strong>報酬 × 加算後の報酬倍率</strong>で、その撃破分にも加算後の倍率を掛ける。区分ごとの基礎加算と報酬は08節の表に置いた。</span></li>
+        <li><span class="k">報酬倍率</span><span class="v"><strong>初期値は0で、加算分がそのまま倍率</strong>になる。<strong>ランごとにリセット</strong>されるので、長く潜って撃破を重ねるほど倍率が育つ。図形100体でティア1なら+10.0、序盤は倍率が小さく報酬もほぼ入らないため、価値はラン後半に寄る。</span></li>
+        <li><span class="k">ティア補正</span><span class="v">報酬倍率の<strong>増分に ×10<sup>ティア</sup> を掛ける</strong>。ティア1で×10、ティア6で×100万。図形1体は <span class="mono">+0.01×10^ティア</span>（ティア1で+0.1、ティア6で+10,000）で、図形100体ならティア6で+100万になる。補正は<strong>増分だけ</strong>で、報酬の基礎値自体には掛からない。ティアが上がるほど敵は硬くなる代わりに、倍率の育ちが桁で速くなり、通貨稼ぎの主戦場が高ティアへ移る。</span></li>
+        <li><span class="k">役割分担</span><span class="v">倍率を育てるのは通常敵とボスコア（ボスコアは <span class="mono">+0.5×10^ティア</span>・報酬150）。飛翔体は報酬0でも <span class="mono">+0.001×10^ティア</span> だけ倍率に寄与する。Au20は倍率+0（ティア補正を掛けても+0）・報酬200で、今の倍率で大量に回収する存在。</span></li>
+        <li><span class="k">超兵器売却</span><span class="v">撃破報酬とは<strong>別経路</strong>の収入。不要な超兵器を売って通貨にする。売却価格は<strong>分配ポイント合計への比例ではなく</strong>、<span class="mono">1 × 2^(分配P/10) × 報酬倍率</span> とする（<strong>係数は1</strong>、<strong>報酬倍率を掛ける</strong>）。分配Pが10増えるごとに値は2倍になり、「10ポイント＝総火力2倍」の換算と揃う。例：分配P23で約4.9×報酬倍率、P約56.6で約50.6×報酬倍率。</span></li>
+      </ul>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-bottom:6px">大ボス格倍率 ×1.3 の読み <span class="tag ok">決定</span></h3>
+      <p style="color:var(--sub)">格は到達ウェーブから求める：<strong style="color:var(--ink)">到達ウェーブが50の倍数なら大ボス ×1.3、それ以外はエリート ×1</strong>（エリート ×1 は助手提案）。性能コストのウェーブ項も同じ到達ウェーブを使うので、決まるのは「最後に何を倒したか」ではなく「どこまで到達してランを終えたか」。そのため50W到達で終えると格倍率が効くが、55Wまで進んで終えると格倍率の低下が勝ち、性能コストは下がる。新式（07節）では格倍率が合計全体に掛かるため、この落ち込みは旧式より長く残るが、全個体一律の<strong style="color:var(--ink)">基礎+10ポイント</strong>が分配ポイント合計の落ち込みを和らげる。例：ティア1で50W大ボスは性能コスト <span class="mono">10 × (1 + 1) × 1.3 = 26.0</span>（分配合計36.0）、55Wエリートは約20.7（分配合計約30.7、約85%）、60Wでも約21.3（分配合計約31.3、約87%）で、エリートで上回るのは105Wあたり（分配合計約36.4）。×1.3 自体は決定済み（当初の助手提案 ×3.2 から変更）だが、新式での効き方は旧式前提の読みとは変わる。</p>
+    </div>
+  </section>
+
+  <!-- ============ 性能コスト ============ -->
+  <section id="cost">
+    <div class="sec-head"><span class="no">07</span><h2>性能項目と性能コスト</h2><span class="tag ok">決定</span></div>
+    <p class="sec-sub">超兵器の性能は<strong>共通4項目</strong>に寄せ、一つの数値（性能コスト）を分配して変換する。総量が決まっているので、強い項目がある分だけ他が弱くなるトレードオフが自動で生まれ、売却価格も分配ポイント合計から <span class="mono">1 × 2^(分配P/10) × 報酬倍率</span> で決められる（係数1）。武器ごとの個性は基礎値側と、項目の読み替え（翻訳表）で持つ。<strong>レアリティは廃止</strong>し、性能コストに基礎+10ポイントを足したものが分配ポイントの合計になる。難易度ティアとウェーブ項は足し算で、格倍率だけが外側から掛かる。ウェーブ項も格倍率も、ラン終了時の到達ウェーブから求める。分配ポイントの合計は、性能コストに<strong>全個体一律で基礎+10ポイント</strong>を足したものになる。</p>
+    <div class="formula">
+      性能コスト = 10 × (難易度ティア + (到達ウェーブ/50)<sup>2/3</sup>) × 格倍率<br>
+      分配ポイント合計 = 性能コスト + 10　<span class="cm">// 全個体に基礎+10ポイント</span><br>
+      売却価格 = 1 × 2<sup>(分配ポイント合計/10)</sup> × 報酬倍率　<span class="cm">// 係数は1。比例ではなく指数で決め、報酬倍率を掛ける</span><br>
+      <span class="cm">// ウェーブ項も格倍率も到達ウェーブから求める：50の倍数なら大ボス ×1.3、それ以外はエリート ×1</span><br>
+      <span class="cm">// 例：ティア1・5W（エリート）性能コスト≈12.2 → 分配合計≈22.2 ／ ティア1・50W（大ボス）26.0 → 36.0 ／ ティア2・100W（大ボス）≈46.6 → ≈56.6</span><br>
+      <span class="cm">// この分配ポイント総量を、武器ごとの重みで1ポイントずつ共通4項目へ振る（下記）</span>
+    </div>
+
+    <div class="card calc">
+      <h3 style="margin-bottom:14px">試算</h3>
+      <div class="controls">
+        <div class="field">
+          <label for="tier">難易度ティア <span class="hint">T1始まり、初めから全解放、MVPはT6まで。1上がるごとに+10ポイント</span></label>
+          <input type="number" id="tier" min="1" max="30" step="1" value="1">
+        </div>
+        <div class="field">
+          <label for="wave">到達ウェーブ <span class="hint" id="wave-val">50W</span> <span class="hint">ラン終了時の到達ウェーブ</span></label>
+          <input type="range" id="wave" min="5" max="1500" step="5" value="50">
+        </div>
+        <div class="field">
+          <label>格 <span class="hint">到達ウェーブから自動で決まる</span></label>
+          <p id="grade-out" style="min-height:48px;display:flex;align-items:center;padding:10px 12px;border:1.5px dashed var(--line);border-radius:10px;background:var(--panel2);font-weight:800">—</p>
+        </div>
+      </div>
+      <div class="result" aria-live="polite">
+        <p class="big" id="cost-out">—</p>
+        <p class="breakdown" id="cost-break">—</p>
+        <p class="breakdown" id="sell-out">—</p>
+      </div>
+      <div class="curve">
+        <svg viewBox="0 0 720 220" role="img" aria-label="ウェーブに対するウェーブ項の伸びのグラフ">
+          <g id="curve-grid"></g>
+          <path id="curve-path" fill="none" stroke="var(--water)" stroke-width="3" stroke-linecap="round"/>
+          <circle id="curve-dot" r="6" fill="var(--fire)"/>
+          <g font-size="13" fill="var(--sub)" font-weight="700">
+            <text x="52" y="212">0W</text>
+            <text x="640" y="212">1500W</text>
+            <text x="12" y="30">ウェーブ項</text>
+          </g>
+        </svg>
+        <p style="color:var(--sub);font-size:.88rem">ウェーブ項 (ウェーブ/50)<sup>2/3</sup> の伸び。50Wで+1（+10ポイント）、400Wで+4（+40ポイント）、1350Wで+9（+90ポイント）。後半ほど緩やかになり、長期の成長はティアと永続強化が担う。</p>
+      </div>
+    </div>
+
+    <h3 class="sub-h">共通4項目 <span class="tag ok">決定</span></h3>
+    <p class="sub-p">分配先は全武器共通の4項目だけ。武器ごとの個性は基礎値側で持ち、項目の意味は武器ごとに読み替える（翻訳表は下記）。ドロップ個体の比較が「威力に寄ったミサイル」「回転に寄ったミサイル」と一目で読める。</p>
+    <div class="grid g2">
+      <div class="stat"><h3>威力</h3><p>ダメージ倍率。属性統一では加速倍率、ブラックホールでは吸引力など、武器ごとに読み替える。</p><p class="conv">倍率 = 2^(x/10)</p></div>
+      <div class="stat"><h3>回転</h3><p>ボタン型はCD短縮または連接確率、連接型は連接確率。イージスビットでは発射間隔短縮。</p><p class="conv">CD倍率 = 2^(-x/10)<br>連接確率 = 1 / (1 + 2^(-(x-8)/5))</p></div>
+      <div class="stat"><h3>規模</h3><p>AoE半径・範囲・持続時間など、武器ごとに読み替える。半径と持続の両方がある武器は<strong>半分ずつ</strong>効く。</p><p class="conv">両方：半径・持続とも 2^(x/20)<br>片方だけ：面積／持続が 2^(x/10)</p></div>
+      <div class="stat"><h3>弾数</h3><p>同時発射数・発生回数・ビット数など。値付けは高くし、10ポイントで1つ増える。</p><p class="conv">個数 = 1 + Floor(x/10)</p></div>
+    </div>
+
+    <h3 class="sub-h">変換は「10ポイント＝総火力2倍」にそろえる <span class="tag ok">決定</span></h3>
+    <p class="sub-p">x はその項目への分配ポイント。威力は x=10 で2倍・x=20 で4倍、ボタン型のクールダウンは x=10 で半分、連接確率は x=8 で50%・x=18 で約80%（100%には届かない）、規模は半径と持続の両方に半分ずつ効いて x=10 で各約1.41倍（面積×時間の総量は2倍）、弾数は x=10 で2つ・x=20 で3つ。分配先によらず総火力がほぼ <span class="mono">2^(ポイント/10)</span> 倍にそろうので、抽選の当たり外れは「強さ」ではなく「形」で出る。ティア+1（+10ポイント）はちょうど火力2倍分にあたる。</p>
+    <div class="card">
+      <div class="field">
+        <label for="conv-x">分配ポイント x <span class="hint" id="conv-x-val">10</span></label>
+        <input type="range" id="conv-x" min="0" max="40" step="1" value="10">
+      </div>
+      <div class="conv-out" aria-live="polite">
+        <div class="cell"><p class="lbl">威力倍率</p><p class="num" id="conv-power">—</p></div>
+        <div class="cell"><p class="lbl">CD倍率（ボタン型）</p><p class="num" id="conv-cd">—</p></div>
+        <div class="cell"><p class="lbl">連接確率（連接型）</p><p class="num" id="conv-chain">—</p></div>
+        <div class="cell"><p class="lbl">半径・持続（各）</p><p class="num" id="conv-scale">—</p></div>
+        <div class="cell"><p class="lbl">弾数</p><p class="num" id="conv-count">—</p></div>
+      </div>
+      <p style="color:var(--sub);font-size:.88rem;margin-top:12px">規模は半径と持続の両方がある武器の値。片方だけの武器（ミサイルの爆発半径、属性統一の持続など）は、その1つに面積／持続で2倍分が効く。</p>
+    </div>
+
+    <h3 class="sub-h">分配の振り方 <span class="tag ok">決定</span></h3>
+    <div class="card">
+      <ul class="spec">
+        <li><span class="k">振り方</span><span class="v">分配ポイント合計（性能コスト+10）を、<strong>武器ごとの重みで1ポイントずつ</strong>4項目へ振る。ミサイルは弾数・規模に寄りやすく、レールガンは威力に寄りやすい、という武器の性格が抽選にも出る。</span></li>
+        <li><span class="k">重みの粒度</span><span class="v"><strong>主力・標準・弱の3段階</strong>（主力 <span class="mono">2</span>・標準 <span class="mono">1</span>・弱 <span class="mono">0.5</span>）。武器ごとに4項目へラベルを付けるだけ。「弱」があると、レールガンの貫通数のように伸びてほしくない項目を抑えられる。</span></li>
+        <li><span class="k">装飾</span><span class="v">周回軌道半径・揺らぎなどは<strong>分配外のランダムな見た目</strong>。性能コストを消費しないので「見た目が派手な分だけ弱い」個体は生まれず、性能コスト＝強さの目安が保たれる。ミサイルの揺らぎは、ベジェ曲線の制御点の数と範囲倍率（自身と目標を直径とする円に対する倍率）。</span></li>
+        <li><span class="k">ドロップ</span><span class="v">武器種の出やすさは<strong>ティアごとのドロップ重み</strong>で決まり、具体値は05節の表で決定した（T1〜T5は個別の重み、<strong>T6以降は10種すべて均等で各10%</strong>、重み0はそのティアでは出ない）。序盤はボタン型中心で起点のない連接型ばかり引く事故を避け、後半は連接の編成パズルが主役になる。ティアは<strong>T1始まりでT0は存在しない</strong>。</span></li>
+      </ul>
+    </div>
+
+    <h3 class="sub-h">翻訳表と重み付け <span class="tag prop">土台</span></h3>
+    <p class="sub-p">共通4項目を武器ごとにどう読み替えるかと、分配の重み（<span class="tag main">主力 2</span> <span class="tag std">標準 1</span> <span class="tag weak">弱 0.5</span>）の割り当て。この表を土台として調整していく。回転は、ボタン型ならCD短縮または連接確率、連接型なら連接確率が基本（イージスビットは発射間隔短縮）。</p>
+    <div class="trans" id="trans-table"></div>
+    <p style="margin-top:14px;color:var(--sub)">引っかかるのは属性統一の弾数（上書き上限）とブラックホールの弾数（同時発生数）で、ここは無理に当てはめず基礎値固定にして、その分を他項目へ寄せる手もある。ブランチの弾数＝分岐世代は、1世代で末端が2倍になるため「世代+1＝10ポイント」が適正価格になる。</p>
+
+    <h3 class="sub-h">基礎値の帯 <span class="tag prop">土台</span></h3>
+    <p class="sub-p">分配は倍率しか決めないので、武器ごとの基礎ダメージ・基礎CD・基礎半径・基礎弾数が要る。敵側のHP・ダメージと距離の土台は08節に置いたが、武器側の基礎値の絶対値はまだ詰めていないため、<strong>基礎値は帯だけ決めて、数値は実装時に詰める</strong>。CDの帯は短（3〜5秒）・中（8〜12秒）・長（20〜30秒）、持続の中帯は5〜8秒。下の帯の割り当てを土台とする（連接型・常時型にCD帯はない）。</p>
+    <div class="card">
+      <ul class="spec">
+        <li><span class="k">属性置換・統一 ⇔ 加速</span><span class="v">CD<strong>長</strong>、持続は<strong>中</strong>（5〜8秒）。</span></li>
+        <li><span class="k">レールガン</span><span class="v">CD<strong>中</strong>、基礎弾数<strong>1</strong>・貫通の基礎<strong>2</strong>、威力帯は<strong>高</strong>。</span></li>
+        <li><span class="k">ミサイル（ボタン型）</span><span class="v">CD<strong>中</strong>、基礎弾数<strong>3</strong>、威力帯は<strong>中</strong>。弾数の絵は基礎側で持つ。</span></li>
+        <li><span class="k">ミサイル（連接型）</span><span class="v">基礎弾数<strong>2</strong>、威力帯は<strong>中</strong>。</span></li>
+        <li><span class="k">ブランチ</span><span class="v">両用。クールダウン型ではCD<strong>中〜長</strong>、分岐世代の基礎<strong>2</strong>。</span></li>
+        <li><span class="k">ヴォルテックス</span><span class="v">CD<strong>中</strong>、持続は<strong>中</strong>。</span></li>
+        <li><span class="k">ブラックホール</span><span class="v">CD<strong>長</strong>、持続は<strong>中</strong>、同時発生の基礎<strong>1</strong>。</span></li>
+        <li><span class="k">デュプリケーター</span><span class="v">ビットの基礎<strong>1</strong>。</span></li>
+        <li><span class="k">イージスビット</span><span class="v">ビットの基礎<strong>1</strong>、発射間隔は<strong>ベースショット並み</strong>。</span></li>
+        <li><span class="k">斬波</span><span class="v">斬撃本数の基礎<strong>1</strong>、威力帯は<strong>高</strong>。</span></li>
+      </ul>
+    </div>
+    <p style="margin-top:14px;color:var(--sub)">序盤の小さい性能コストは、<strong style="color:var(--ink)">全個体に基礎+10ポイント</strong>を足すことで扱う。最下位のティア1・5Wでも分配合計は約22.2ポイント（総火力換算で約4.7倍分）になり、4項目へ振れて最初のドロップがちゃんと「武器」になる。深さの差も消えないが、後半も一律+10される分、相対差は縮む。</p>
+  </section>
+
+
+  <!-- ============ 数値の土台 ============ -->
+  <section id="numbers">
+    <div class="sec-head"><span class="no">08</span><h2>数値の土台</h2><span class="tag prop">土台</span></div>
+    <p class="sec-sub">未決定だった敵HPスケーリングは、ここを<strong style="color:var(--ink)">土台として決定</strong>する。ウェーブ側は一定%の指数成長で、<strong style="color:var(--ink)">1ウェーブあたり約4.7%、50ウェーブでちょうど10倍</strong>（大ボスの区切りと揃う）。火力2倍で進めるのは約15ウェーブ分。ティア側の基本値はティア+1で約250倍ずつ跳ねる。ティアはT1始まりで初めからすべて解放され（MVPはT6まで）、難しさの主役は「どのティアに潜るか」の選択になる。係数は調整前提の土台。報酬倍率の基礎加算と報酬も区分ごとに同じ表へ置き、増分には<strong style="color:var(--ink)">ティア補正 ×10<sup>ティア</sup></strong>を掛ける。</p>
+    <div class="formula">
+      基本HP = 1 + ティア<sup>2.3</sup> × 100<sup>(ティア-1)</sup>　<span class="cm">// 基本ダメージも同じ式</span><br>
+      HP = 基本HP × 10<sup>(ウェーブ/50)</sup> × HP倍率<br>
+      ダメージ = 基本ダメージ × 10<sup>(ウェーブ/50)</sup> × ダメージ倍率　<span class="cm">// ウェーブ項もHPと同じ</span><br>
+      最大スポーン数 = floor(min(80, 15 + ティア×(4 + ウェーブ/100)))　<span class="cm">// ウェーブ補正。物量と速度は線形、スポーン数はfloor（02節）</span><br>
+      敵軍勢補正 = min(300%, 100 + ティア×(1 + ウェーブ/100)×10 [%])<br>
+      速度補正 = min(500%, 100 + ティア×(1 + ウェーブ/100)×10 [%])　<span class="cm">// 軍勢補正と同じ式で上限だけ500%。敵の移動全般に適用</span><br>
+      報酬倍率 = Σ（区分ごとの基礎加算 × 10<sup>ティア</sup>）　<span class="cm">// 初期値0、加算分がそのまま倍率、ランごとにリセット。ティア補正は増分だけに掛かる</span><br>
+      ドロップ報酬 = 報酬 × 加算後の報酬倍率　<span class="cm">// その撃破分にも加算後の倍率を掛ける。報酬の基礎値自体にティア補正は掛からない</span><br>
+      撃破時爆発威力 = 基本ダメージ × 反応時ダメージ倍率　<span class="cm">// 半径120U固定。反応時ダメージ倍率は属性系強化項目</span><br>
+      キャパシティ反応 = H／x水・x火・x雷（合計＝H）から01節の反応表で決定　<span class="cm">// m反応は急冷破砕を除くキャパシティ反応へ掛ける。溜まる量＝実HP減少×反応係数</span><br>
+      売却価格 = 1 × 2<sup>(分配P/10)</sup> × 報酬倍率　<span class="cm">// 係数1</span><br>
+      <span class="cm">// 図形の増分：ティア1 +0.1 ／ ティア6 +10,000（×100万）</span><br>
+      テッセラクトバリア半径 = 300 + 1.02<sup>ティア</sup> × 10<sup>(1+(ティア-1)/10)</sup> U<br>
+      テッセラクトバリア耐性 = 15/2 / 10<sup>(1+(ティア-1)/10)</sup> %/hit　<span class="cm">// 1ヒットごとにこの%だけ縮む</span><br>
+      <span class="cm">// ウェーブ倍率：0W ×1 ／ 25W ×3.16 ／ 50W ×10 ／ 100W ×100 ／ 150W ×1000</span>
+    </div>
+
+    <h3 class="sub-h">区分ごとの倍率 <span class="tag prop">土台</span></h3>
+    <p class="sub-p">基本値×ウェーブ倍率に、区分ごとの倍率を掛ける。属性付きはHPだけ高くダメージは基準どおりで、反応の燃料として場に残る形。飛翔体はHPが基準どおりでダメージだけ2倍、報酬は0でも倍率に <span class="mono">+0.001×10^ティア</span> だけ寄与する。Au20は逃げる敵で、HP×10・ダメージ×0、HP共有コア20のノード構成。出現頻度0で召喚ごとの置き換え判定で現れ、倍率は上げず（+0にティア補正を掛けても+0）報酬200を今の倍率で回収させる。ボスコアのダメージ×4は、ペナルティ突撃の接触ダメージの準拠先にもなる（04節）。下のカードの報酬倍率は基礎加算で、実際の増分はこれにティア補正 ×10<sup>ティア</sup> を掛けた値になる。</p>
+    <div class="mult-grid">
+      <div class="mult-card"><h4>図形</h4><p class="mv"><span class="lbl">HP</span> ×1<br><span class="lbl">ダメージ</span> ×1<br><span class="lbl">報酬倍率</span> +0.01×10^ティア<br><span class="lbl">報酬</span> 1</p></div>
+      <div class="mult-card"><h4>特殊図形</h4><p class="mv"><span class="lbl">HP</span> ×2<br><span class="lbl">ダメージ</span> ×2<br><span class="lbl">報酬倍率</span> +0.015×10^ティア<br><span class="lbl">報酬</span> 1</p></div>
+      <div class="mult-card"><h4>属性付き</h4><p class="mv"><span class="lbl">HP</span> ×4<br><span class="lbl">ダメージ</span> ×1<br><span class="lbl">報酬倍率</span> +0.02×10^ティア<br><span class="lbl">報酬</span> 1</p></div>
+      <div class="mult-card"><h4>ボスコア</h4><p class="mv"><span class="lbl">HP</span> ×20<br><span class="lbl">ダメージ</span> ×4<br><span class="lbl">報酬倍率</span> +0.5×10^ティア<br><span class="lbl">報酬</span> 150</p></div>
+      <div class="mult-card"><h4>飛翔体</h4><p class="mv"><span class="lbl">HP</span> ×1<br><span class="lbl">ダメージ</span> ×2<br><span class="lbl">報酬倍率</span> +0.001×10^ティア<br><span class="lbl">報酬</span> 0</p></div>
+      <div class="mult-card"><h4>Au20（逃げる）</h4><p class="mv"><span class="lbl">HP</span> ×10<br><span class="lbl">ダメージ</span> ×0<br><span class="lbl">報酬倍率</span> +0（補正後も+0）<br><span class="lbl">報酬</span> 200</p></div>
+    </div>
+
+    <h3 class="sub-h">ティアごとの基本値 <span class="tag prop">土台</span></h3>
+    <p class="sub-p">基本HPと基本ダメージは共通。バリア半径はティアが上がってもほぼ一定（約310〜336 U）で、耐性はティアが上がるほど1ヒットで縮みにくくなる。</p>
+    <div class="tier-grid">
+      <div class="tier-card"><h4>ティア1</h4><dl>
+        <div class="row"><dt>基本HP／ダメージ</dt><dd>2</dd></div>
+        <div class="row"><dt>バリア半径</dt><dd>約310 U</dd></div>
+        <div class="row"><dt>バリア耐性</dt><dd>0.75 %/hit</dd></div></dl></div>
+      <div class="tier-card"><h4>ティア2</h4><dl>
+        <div class="row"><dt>基本HP／ダメージ</dt><dd>約493</dd></div>
+        <div class="row"><dt>バリア半径</dt><dd>約313 U</dd></div>
+        <div class="row"><dt>バリア耐性</dt><dd>約0.60 %/hit</dd></div></dl></div>
+      <div class="tier-card"><h4>ティア3</h4><dl>
+        <div class="row"><dt>基本HP／ダメージ</dt><dd>約12.5万</dd></div>
+        <div class="row"><dt>バリア半径</dt><dd>約317 U</dd></div>
+        <div class="row"><dt>バリア耐性</dt><dd>約0.47 %/hit</dd></div></dl></div>
+      <div class="tier-card"><h4>ティア4</h4><dl>
+        <div class="row"><dt>基本HP／ダメージ</dt><dd>約2425万</dd></div>
+        <div class="row"><dt>バリア半径</dt><dd>約322 U</dd></div>
+        <div class="row"><dt>バリア耐性</dt><dd>約0.38 %/hit</dd></div></dl></div>
+      <div class="tier-card"><h4>ティア5</h4><dl>
+        <div class="row"><dt>基本HP／ダメージ</dt><dd>約40.5億</dd></div>
+        <div class="row"><dt>バリア半径</dt><dd>約328 U</dd></div>
+        <div class="row"><dt>バリア耐性</dt><dd>約0.30 %/hit</dd></div></dl></div>
+      <div class="tier-card"><h4>ティア6（MVP上限）</h4><dl>
+        <div class="row"><dt>基本HP／ダメージ</dt><dd>約6162億</dd></div>
+        <div class="row"><dt>バリア半径</dt><dd>約336 U</dd></div>
+        <div class="row"><dt>バリア耐性</dt><dd>約0.24 %/hit</dd></div></dl></div>
+    </div>
+
+    <h3 class="sub-h">距離の基本値 <span class="tag prop">土台</span></h3>
+    <p class="sub-p">テッセラクトのバリア半径（約310〜336 U）はタワー射程500の約6割を占める大きさで、撃破時爆発半径120U固定・AoE基本100・ボスノード長95と並ぶスケール感になる。スポーン領域の半径とボス・エリートの静止距離は<strong>強化後の現在射程</strong>への倍率で決まるため、射程を伸ばすと出現位置も静止位置も比例して遠ざかり、ボスは常に射程外にいる。射程強化は届く範囲ではなく、通常敵を射程内で撃てる時間を伸ばす。</p>
+    <div class="grid g3">
+      <div class="stat"><h3>タワー射程</h3><p>基本500。スポーン半径とボス静止距離は、基本値固定ではなく強化後の<strong>現在射程</strong>に連動する。</p><p class="conv">基本 500（現在射程が基準）</p></div>
+      <div class="stat"><h3>ボスノード長</h3><p>フラクタル配置のノード間隔の基準。</p><p class="conv">95</p></div>
+      <div class="stat"><h3>AoE</h3><p>範囲の基本値は100で、キャパシティ反応のAoE半径も<strong>100U</strong>（急冷破砕は発生源単体、感電伝導は距離制限なし5枠）。ただし熱素・水元素の撃破時爆発の半径は<strong>120U固定</strong>で、威力は基本ダメージ×反応時ダメージ倍率。雷元素の撃破時連鎖は5オブジェクト上限・条件なし・遅延0.2秒で、感電伝導とは別。</p><p class="conv">基本・キャパシティ反応 100U／撃破時爆発半径 120U固定</p></div>
+      <div class="stat"><h3>スポーン領域：内側</h3><p>Au20（速度-120 U/s）の出現領域。射程の内側から逃げる。</p><p class="conv">半径 = 現在射程×0.9（基本450 U）</p></div>
+      <div class="stat"><h3>スポーン領域：外側</h3><p>通常敵の出現領域。□・熱素〜雷元素200 U/s、▽400 U/s、×・テッセラクト・アダプター80 U/s。</p><p class="conv">半径 = 現在射程×1.8（基本900 U）</p></div>
+      <div class="stat"><h3>スポーン領域：外側（グラフ用）</h3><p>ボス・エリート（速度100 U/s）の出現領域。現在射程×1.2（基本600 U）の射程外で静止し、射程強化に連動して遠ざかるため常に射程外で、出現ウェーブ+10ウェーブ開始時からペナルティ開始（コアのみ・最大HP基準・dtごとに回復しつつ、速度に準拠して突撃し、ダメージ倍率に準拠する接触ダメージ。AoEなし）。静止中・突撃中もタレット・アクチュエーターは動作する。</p><p class="conv">半径 = 現在射程×2.8（基本1,400 U）</p></div>
+    </div>
+
+    <div class="card calc">
+      <h3 style="margin-bottom:14px">試算</h3>
+      <div class="controls">
+        <div class="field">
+          <label for="num-tier">ティア <span class="hint">T1始まり、初めから全解放、MVPはT6まで</span></label>
+          <input type="number" id="num-tier" min="1" max="10" step="1" value="1">
+        </div>
+        <div class="field">
+          <label for="num-wave">ウェーブ <span class="hint" id="num-wave-val">50W</span></label>
+          <input type="range" id="num-wave" min="0" max="300" step="5" value="50">
+        </div>
+        <div class="field">
+          <label for="num-cat">区分</label>
+          <select id="num-cat">
+            <option value="1,1,0.01,1" selected>図形（HP×1／ダメージ×1／報酬倍率+0.01×10^ティア／報酬1）</option>
+            <option value="2,2,0.015,1">特殊図形（HP×2／ダメージ×2／報酬倍率+0.015×10^ティア／報酬1）</option>
+            <option value="4,1,0.02,1">属性付き（HP×4／ダメージ×1／報酬倍率+0.02×10^ティア／報酬1）</option>
+            <option value="20,4,0.5,150">ボスコア（HP×20／ダメージ×4／報酬倍率+0.5×10^ティア／報酬150）</option>
+            <option value="1,2,0.001,0">飛翔体（HP×1／ダメージ×2／報酬倍率+0.001×10^ティア／報酬0）</option>
+            <option value="10,0,0,200">Au20（HP×10／ダメージ×0／報酬倍率+0（補正後も+0）／報酬200）</option>
+          </select>
+        </div>
+      </div>
+      <div class="conv-out num-out" aria-live="polite">
+        <div class="cell"><p class="lbl">HP</p><p class="num" id="num-hp">—</p></div>
+        <div class="cell"><p class="lbl">ダメージ</p><p class="num" id="num-dmg">—</p></div>
+        <div class="cell"><p class="lbl">バリア半径（テッセラクト）</p><p class="num" id="num-radius">—</p></div>
+        <div class="cell"><p class="lbl">バリア耐性（テッセラクト）</p><p class="num" id="num-resist">—</p></div>
+      </div>
+      <p class="breakdown" id="num-break" style="margin-top:14px;color:var(--sub);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92rem;overflow-wrap:anywhere">—</p>
+    </div>
+  </section>
+
+  <!-- ============ 強化 ============ -->
+  <section id="upgrade">
+    <div class="sec-head"><span class="no">09</span><h2>強化要素</h2></div>
+    <p class="sec-sub">ラン外の永続強化のみ。通貨は敵撃破の報酬（報酬倍率つき、06・08節）が主経路で、不要な超兵器の売却は別経路で、価格は<span class="mono">1 × 2^(分配P/10) × 報酬倍率</span>（係数1）。超兵器は上振れ、基本強化は下支えという分担。</p>
+    <div class="grid g3">
+      <div class="card">
+        <h3 style="margin-bottom:8px">タワー</h3>
+        <ul style="margin:0;padding-left:1.2em;color:var(--sub)">
+          <li>ヘルス</li><li>射程（基本500、08節。スポーン半径とボス静止距離も現在射程に連動するため、ボスに届くようにはならず、通常敵を射程内で撃てる時間を伸ばす強化）</li><li>回復力</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:8px">ベースショット</h3>
+        <ul style="margin:0;padding-left:1.2em;color:var(--sub)">
+          <li>弾速</li><li>基本ダメージ</li><li>クリティカル率</li><li>クリティカル威力</li><li>アドショット確率（下記の確定式）</li><li>アドショット散布角（下記の確定式）</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:8px">属性</h3>
+        <ul style="margin:0;padding-left:1.2em;color:var(--sub)">
+          <li>反応係数（<span class="mono">1＋レベル^1.5×0.001</span>、<strong>最大100</strong>。属性キャパシティに溜まる量＝<strong>実際に減ったHP×反応係数</strong>。防がれた分・オーバーキル分は溜まらず、負ダメージでは変化しない。上げるほど化学反応を起こしやすい。下記の確定式）</li>
+          <li>反応時ダメージ倍率 <span class="mono">m反応</span>（撃破時爆発威力＝基本ダメージ×反応時ダメージ倍率に加え、<strong>急冷破砕を除くキャパシティ反応</strong>の威力へ掛ける。属性系強化項目に置く。9種類の内訳は未決定、10節）</li>
+          <li>属性エンチャントスポーン確率（<span class="mono">0.001 + 10^(-5 + レベルa / max(1, 100 - レベルb/50)) %</span>、最大2%。通常スポーンの置き換え判定で、Au20の置き換え判定にも適用）</li>
+        </ul>
+        <p style="color:var(--sub);margin-top:8px">反応確率は改訂版で外れ、決定論的になった。化学反応の発動も確率ではなく、キャパシティ総量が上限に達した時点で確定する。</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-bottom:6px">反応係数 <span class="tag ok">決定</span></h3>
+      <p style="color:var(--sub)">属性キャパシティに溜まる量は<strong style="color:var(--ink)">実際に減ったHP×反応係数</strong>で、反応係数の強化式は下記の形で<strong style="color:var(--ink)">確定</strong>する。増加分はさらに緩やかで、上限100には<strong style="color:var(--ink)">レベル2141</strong>で到達する。</p>
+      <div class="formula" style="margin-top:14px">
+        反応係数 = 1 + レベル<sup>1.5</sup> × 0.001　<span class="cm">// 最大100</span>
+      </div>
+      <div class="conv-out num-out" aria-label="反応係数の例" style="margin-top:14px">
+        <div class="cell"><p class="lbl">レベル0</p><p class="num">1</p></div>
+        <div class="cell"><p class="lbl">レベル10</p><p class="num">約1.032</p></div>
+        <div class="cell"><p class="lbl">レベル20</p><p class="num">約1.089</p></div>
+        <div class="cell"><p class="lbl">レベル50</p><p class="num">約1.354</p></div>
+        <div class="cell"><p class="lbl">レベル100</p><p class="num">2</p></div>
+        <div class="cell"><p class="lbl">レベル200</p><p class="num">約3.828</p></div>
+        <div class="cell"><p class="lbl">レベル462</p><p class="num">約10.930</p></div>
+        <div class="cell"><p class="lbl">レベル1000</p><p class="num">約32.623</p></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-bottom:6px">アドショット：確率・散布角 <span class="tag ok">決定</span></h3>
+      <p style="color:var(--sub)">アドショット確率と散布角の強化式は、下記の形で<strong style="color:var(--ink)">確定</strong>する。レベルa・レベルbはいずれも<strong style="color:var(--ink)">最大500</strong>。</p>
+      <div class="formula" style="margin-top:14px">
+        アドショット確率 = 1 + (1 + レベルa/50)<sup>(1 + (レベルb×0.0009)×0.3)</sup>　<span class="cm">// %。a最大500・b最大500</span><br>
+        アドショット散布角 = 90 - (1 + レベルa/50)<sup>(1 + (レベルb×0.0027)×0.5)</sup>　<span class="cm">// 度。a最大500・b最大500</span>
+      </div>
+      <p style="color:var(--sub);margin-top:14px">値域は<strong style="color:var(--ink)">確率2〜約16.2%</strong>、<strong style="color:var(--ink)">散布角89°〜約34.5°</strong>。底が <span class="mono">1 + レベルa/50</span> で常に1以上なので、レベルbを上げて逆効果になる範囲も、序盤の死に区間もない（レベルa0では底が1のため、レベルbは効かない）。効き方は非対称で、最大aでbを0から500まで上げると確率は+約4.2ポイントにとどまる一方、散布角は約44.5°まで絞れる——確率側はa主導、散布角側は終盤にbが強く効く。</p>
+      <div class="conv-out num-out" aria-label="アドショット確率と散布角の例">
+        <div class="cell"><p class="lbl">a0（b不問）</p><p class="num">2% ／ 89°</p></div>
+        <div class="cell"><p class="lbl">a250・b250</p><p class="num">約7.77% ／ 約79.0°</p></div>
+        <div class="cell"><p class="lbl">a500・b0</p><p class="num">12% ／ 79°</p></div>
+        <div class="cell"><p class="lbl">a500・b500</p><p class="num">約16.2% ／ 約34.5°</p></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-bottom:6px">時間操作：倍速・一時停止 <span class="tag ok">決定</span></h3>
+      <p style="color:var(--sub)">ウェーブは固定時限制で<strong style="color:var(--ink)">ウェーブ時間は18秒</strong>（02節）。<strong style="color:var(--ink)">一時停止・等速再生・（強化適用）倍速再生</strong>のボタンを置き、押下で切り替える。タイムスケール強化は<span class="mono">1 + レベルa × レベルb × 10^(-5)</span>（最大10）を土台とし、超兵器の加速とは<strong style="color:var(--ink)">併用可能で乗算</strong>する。</p>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-bottom:6px">強化コスト <span class="tag prop">土台として採用</span></h3>
+      <p style="color:var(--sub)"><strong style="color:var(--ink)">強化コスト = <span class="mono">100×10^(レベル/100)</span></strong> を土台とする。1レベルあたり約2.33%増え、<strong style="color:var(--ink)">100レベルごとに10倍</strong>になる緩やかな指数で、レベル1000級の上限まで同じ式で表せる。序盤は100から始まり、後半は報酬倍率を育てた長いランやAu20の回収が効いてくる。</p>
+      <div class="conv-out num-out" aria-label="強化コストの例">
+        <div class="cell"><p class="lbl">レベル0</p><p class="num">100</p></div>
+        <div class="cell"><p class="lbl">レベル100</p><p class="num">1,000</p></div>
+        <div class="cell"><p class="lbl">レベル500</p><p class="num">1,000万</p></div>
+        <div class="cell"><p class="lbl">レベル1000</p><p class="num">1兆</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 未決定 ============ -->
+  <section id="open">
+    <div class="sec-head"><span class="no">10</span><h2>未決定事項・提案</h2><span class="tag prop">保留</span></div>
+    <p class="sec-sub">決まったことと混ぜないための棚卸し。上の各節に「提案・未決定」と付けたものも含む。</p>
+    <div class="grid g2">
+      <div class="open-q"><h3>反応時ダメージ倍率の9種類の内訳</h3><p>撃破時爆発の威力＝<strong>基本ダメージ×反応時ダメージ倍率</strong>、半径<strong>120U固定</strong>、雷元素の撃破時雷連鎖は<strong>5オブジェクト上限・条件なし・遅延0.2秒</strong>に決定し、反応時ダメージ倍率 <span class="mono">m反応</span> は<strong>急冷破砕を除くキャパシティ反応</strong>へも掛ける形で確定した（反応表と共通ルールは01節）。「属性がついた」敵の出現も、属性エンチャントスポーン確率<span class="mono">0.001 + 10^(-5 + レベルa / max(1, 100 - レベルb/50)) %</span>（最大2%）の置き換え判定に統合済み。残るのは、反応時ダメージ倍率の<strong>9種類の内訳</strong>（単属性3種＋順序付き6反応との対応）と各種類へのレベルa／bの割り当て。</p></div>
+      <div class="open-q"><h3>固有反応が通常反応を上書きする範囲</h3><p>雷元素の撃破時雷連鎖とH2O固有電気分解はキャパシティ反応とは別で、明記された固有反応が対応する通常反応を上書きすることまでは決定。残るのは、<strong>上書きが及ぶ正確な範囲</strong>で、個別敵の仕様と合わせて詰める。</p></div>
+      <div class="open-q"><h3>エリート各体の具体値</h3><p>エリート抽選はT7未満がメチルオレンジ／ポリエチレン／ヘム／RNAの4体、T7以降は白金が加わって5体で、硫酸は白金が生成する。アンモニア（旧うぞうぞ、H2O変異体を含む）は廃止済み。各特化の中身は決定済みで、白金Pt13（中心コア＋表面アクチュエーター12個、O2×3＋H2O×2を距離昇順・HP無視で消費して白金の位置に硫酸×2、間隔36秒÷表面ノード数、原料不足なら待つ）と硫酸H2SO4（Sコア／末端O・Hタレット／OH側Oキャニスター、無属性、200 U/sで通常接近）の骨格も決定済み。白金・硫酸ともボスコア区分。出現とコア保護は原則決定済み：外側（グラフ用）から速度100 U/s、現在射程×1.2の射程外で静止し（白金の移動は未決定、硫酸は200 U/sで通常接近する例外）（射程強化に連動するため常に射程外）、静止は<strong>出現ウェーブ+10ウェーブ開始時</strong>まで。そこからペナルティ開始で、回復は<span class="mono">2%/s^1.3</span> でコアのみ・最大HP基準・dtごと、突撃速度は速度に準拠して速度補正も適用、自爆は<strong>突撃接触ダメージでAoEなし</strong>・ダメージ倍率に準拠し、静止中・突撃中もタレット・アクチュエーターは動作する。キャニスターの属性は<strong>出現時に決定して固定</strong>し（硫酸のキャニスターは無属性の例外）、爆発はその属性で連鎖しない。残るのは周期・量などの具体値に加え、<strong>白金の移動・総HP</strong>や<strong>硫酸タレットの発射間隔</strong>などの未決定の詳細。</p></div>
+      <div class="open-q"><h3>イージスビットの属性と □×10</h3><p>ビットの弾はベースショット扱いか（□の処理速度が大きく変わる）。属性は現在のベース属性に従うか、装備時固定か。</p></div>
+      <div class="open-q"><h3>属性置換・統一の統一先</h3><p>発動時に選ぶのか、現在のベースショット属性に統一するのか。</p></div>
+      <div class="open-q"><h3>操作まわりの細部</h3><p>提案：属性切替は即時で次弾から反映し発射間隔をリセットしない。敵に「次に当てる属性」アイコン表示。自動照準はタワーに一番近い敵。優先ターゲットは倒れるまで維持、空白クリックで解除。座標指定モードの明示とキャンセル。</p></div>
+      <div class="open-q"><h3>ドロップ抽選の完全ランダムの範囲</h3><p>ティアは<strong>T1始まりでT0は存在せず</strong>、<strong>初めからすべて解放</strong>され、<strong>MVPはT6まで</strong>に決定。超兵器ドロップ重みは<strong>T1〜T5の具体値</strong>と<strong>T6以降の均等（10種すべて各10%）</strong>まで決定済みで、確率表示とあわせて05節の表に置いた。残るのは、完全ランダムの範囲をどこまで閉じるか。</p></div>
+      <div class="open-q"><h3>格倍率の効き</h3><p>レアリティは廃止し、新式に決定。共通4項目・変換式（10ポイント＝2倍、弾数は <span class="mono">1+Floor(x/10)</span>）・分配（武器ごとの重みで1ポイントずつ、主力2／標準1／弱0.5）・装飾は分配外、も決定。序盤の小さい性能コストは<strong>全個体に基礎+10ポイント</strong>を足す形に決定（ティア1・5Wで分配合計約22.2）。残るのは、50の倍数の到達ウェーブで終えた場合と、その先まで進んで終えた場合の落ち込み（+10で和らいだとはいえ）を許容するか。格もウェーブ項も<strong>到達ウェーブ</strong>から求める形に決定（50の倍数＝大ボス×1.3、それ以外＝エリート×1。エリート×1の値自体は提案）。</p></div>
+      <div class="open-q"><h3>翻訳表・重み付け・基礎値の帯の細部</h3><p>翻訳表・重み付け・基礎値の帯は土台として採用し、基礎値の数値は実装時に詰める。残るのは、属性統一の弾数（上書き上限）とブラックホールの弾数（同時発生数）を基礎値固定にするか、弾数の基礎値との合成（基礎弾数に変換結果を足すのか、変換結果がそのまま個数なのか）。ドロップ重みはT1〜T5の具体値とT6以降の均等まで決定済み（ティアはT1始まり）。</p></div>
+      <div class="open-q"><h3>貨物船オーバースポーン率の値</h3><p>報酬まわりは決定済み：その撃破分の報酬には<strong>加算後の報酬倍率</strong>を掛け、売却価格は<span class="mono">1 × 2^(分配P/10) × 報酬倍率</span>（係数1）。Au20は出現頻度<strong>0</strong>で召喚ごとの置き換え判定、少なくとも一隻が置き換わる確率<span class="mono">1 - (1 - 貨物船オーバースポーン率)^最終スポーン数</span>をウェーブごとに計算更新してUI表示し、構成は<strong>HP共有コア20</strong>。残るのは、貨物船オーバースポーン率自体の初期値・強化式（強化要素側）。</p></div>
+      <div class="open-q"><h3>T7以降の未決定（e・報酬区分など）</h3><p>T7以降の置き換え（水元素→H2O／火元素→O2／熱素→脂肪）と脂肪・アルコール・生成物・ウィルスの仕様は03節に、白金・硫酸の骨格とボスコア区分は04節に決定として置いた。残るのは、<strong>雷元素枠の置き換え先</strong>（<strong>e（電子）</strong>が候補で、本人が考えておく段階。決定ではない）、<strong>脂肪・アルコール・ウィルスの報酬区分</strong>、アルコールの流れの発生源・画面外への抜け方・完全ランダム位置の抽選範囲、超兵器の水・火・雷がアルコールへ通常攻撃と同じ作用をするか、ノードの見た目・サイズ・接触判定の細部。属性キャパシティ自体は<strong>全ての敵・ノードが持ち</strong>（敵飛翔体だけ例外）、溜まり方・グラフ／HP共有コアの扱いは01節で決定済み。</p></div>
+      <div class="open-q"><h3>ウェーブ・スポーンの細部</h3><p>仕組みと式は決定済み：ウェーブは<strong>固定時限制で18秒・1Wスタート</strong>、最大スポーン数＝<span class="mono">floor(min(80, 15 + ティア×(4 + ウェーブ/100)))</span>、敵軍勢補正＝<span class="mono">min(300%, 100 + ティア×(1 + ウェーブ/100)×10 [%])</span>、速度補正は同じ式で最大500%かつ<strong>敵の移動全般</strong>（ボス・エリート・Au20・飛翔体・ペナルティ突撃を含む）に適用。スポーンプリセット13種が出現条件・出現確率・スポーン重み（空欄は0）・スポーン数・位相・出現タイミングを決定し、出現は確率合計で正規化する（助手補完部分は02節の表に明記）。最終スポーン数＝<span class="mono">floor(min(スポーン数 × 敵軍勢補正/100, 最大スポーン数, 150 - アクティブ数))</span>で、敵はウェーブをまたいで<strong>残留</strong>するがスポーン数には影響させず、<strong>最大アクティブ数150</strong>で制限する。エリート・大ボス・Au20は<strong>1カウント・最大スポーン数とは別</strong>に、スポーン数確定後に判定する。スポーン座標はタワー中心の円状範囲にランダムで、位相は角度幅を規定するのみ。残るのは、<strong>位相の角度幅の中心方向の決め方</strong>のみ。</p></div>
+    </div>
+
+    <div class="card" style="margin-top:20px">
+      <h3 style="margin-bottom:10px">差し替え履歴</h3>
+      <ul class="history" style="margin:0;padding-left:1.2em">
+        <li><s>□は仕掛け不可だが爆発AoEに弱い</s> → 改訂版で「AoEダメージカット、ベースショット脆弱×10」に差し替え。AoEの燃料役は▽（AoE脆弱×3）が引き継いだ。</li>
+        <li><s>属性強化：反応確率＋反応係数</s> → 反応係数のみに。撃破時爆発は確定で、読み合いが安定する。</li>
+        <li><s>格倍率：大ボス約×3.2</s> → ×1.3 に変更（旧式前提の読み。新式での効きは06節参照）。格自体も到達ウェーブから求める形になった（50の倍数＝大ボス、それ以外＝エリート）。</li>
+        <li><s>性能コスト = 10<sup>ティア+(ウェーブ/50)<sup>2/3</sup></sup> × レアリティ倍率 × 格倍率</s> → <span class="mono">10 × (ティア + (ウェーブ/50)<sup>2/3</sup>) × 格倍率</span> に差し替え、レアリティは廃止。性能コストが分配ポイントの土台になった（後に基礎+10ポイントを足す形に決定）。</li>
+        <li>助手提案の属性循環（蓄電池追加など）は不採用。連鎖は敵ごとの撃破時効果の形になった。</li>
+        <li><s>水元素に対水属性誘爆フィールドが追随</s> → 撃破時に水属性で爆発する形に差し替え。</li>
+        <li><s>水分子</s> → C4に名前変更。火完全カット、雷脆弱×3はそのまま（後に熱素へ再修正、下記）。</li>
+        <li><s>誘爆フィールド</s> → 廃止。熱素は撃破時に対火フィールドを発生させる形から、<strong>撃破時に火属性で爆発</strong>する形に差し替え。連鎖は撃破時爆発（熱素：火／水元素：水／雷元素：雷連鎖）と弱点倍率だけで回る。</li>
+        <li><s>属性の完全カット</s> → 廃止し、<strong>脆弱属性は誘爆の属性に揃える</strong>形に固定（爆発する敵は自分の爆発属性に弱い）。熱素は<s>火完全カット・雷脆弱×3</s> → 火脆弱×3で熱素同士も連鎖、雷元素に雷脆弱×3を追加して雷元素同士も連鎖、火元素は<s>水完全カット</s>を廃止（火脆弱×3と撃破時分裂はそのまま）、水元素は水脆弱×3・水爆発のまま。</li>
+        <li>性能項目を決定：分配先は<strong>共通4項目</strong>（威力＝ダメージ倍率／回転＝ボタン型はCD短縮・連接型は連接確率／規模＝AoE半径・範囲・持続時間などを武器ごとに読み替え／弾数＝同時発射数・発生回数・ビット数）。装飾（周回軌道半径・揺らぎ）は<strong>分配外のランダムな見た目</strong>、ドロップはティアごとの重み。ミサイルはベジェ曲線・誘導時間0.8秒固定の必中誘導、ターゲットは発射前照準、揺らぎは制御点の数と範囲倍率（自身と目標を直径とする円）。</li>
+        <li>変換を「<strong>10ポイント＝総火力2倍</strong>」に統一：威力 <span class="mono">2^(x/10)</span>、CD倍率 <span class="mono">2^(-x/10)</span>、連接確率 <span class="mono">1/(1+2^(-(x-8)/5))</span>、規模は半径と持続の両方に半分ずつ（各 <span class="mono">2^(x/20)</span>）。弾数は<s><span class="mono">Floor(x/3)</span> 程度</s> → 高く値付けして <span class="mono">1+Floor(x/10)</span> に差し替え。</li>
+        <li>分配は<strong>武器ごとの重みで1ポイントずつ</strong>、重みは<strong>主力2・標準1・弱0.5</strong>の3段階。共通4項目の武器別翻訳表と各武器への重み割り当てを土台として採用（07節）。</li>
+        <li>基礎値は<strong>帯だけ決めて数値は実装時に詰める</strong>形に決定し、帯の割り当て（CD短3〜5秒／中8〜12秒／長20〜30秒、持続中5〜8秒、基礎弾数・ビット数・威力帯など）を土台として採用（07節）。</li>
+        <li>ドロップのティアごとの重みは、<strong>ティアが上がるほど連接型・複雑な武器の重みを上げる</strong>方向に決定（具体値は後に決定、下記）。</li>
+        <li>序盤の小さい性能コストの扱いは、<s>下限10ポイント／小さいまま</s> ではなく<strong>全個体に基礎+10ポイント</strong>を足す形に決定。分配ポイント合計＝性能コスト+10。</li>
+        <li>化学反応要素を決定：<s>5%の帯の確率</s>（後に属性エンチャントスポーン確率の置き換え判定に統合）で属性キャパシティに初期値のある「<strong>属性がついた</strong>」敵が出現し、初期値は<strong>上限の25〜75%でランダム</strong>。キャパシティ上限は最大HPの1倍、総和で管理し、総量が上限に達したら発動して消費する。反応は組み合わせ（2C3）ではなく<strong>上位二種の順番（3P2＝6種、上位が主役・2位が引き金）</strong>で決まる形になった（溜まり方と反応表の具体値は2026-12-23〜24に具体化、下記）。</li>
+        <li>ボス／エリートを決定：ボスは<strong>フラクタル図形をベース</strong>に、<strong>枝分かれするフラクタル形状の配置</strong>でノードを並べる。<strong>エリートと大ボスは別ロスター</strong>で、エリートは6体——アトリビュート・X（属性特化、属性を周期的に切り替える）／アレフ2（召喚特化、通常敵を大量に召喚）／ブラックマター（座標干渉、敵やタワーの座標をずらす）／ナハトルクス（視界妨害ギミック、敵の属性表示を隠す）／うぞうぞ（分裂特化、時間経過で増殖）／クリティカルパス（高速飛翔体のディスペンサーを召喚して高速弾を撃たせる）。大ボスのロスターは未決定のまま残す。</li>
+        <li>大ボスを決定：エリートより面白いことをする存在で、<strong>第4属性のボス</strong>と<strong>ブロック崩しが始まるボス</strong>の両方がいる。第4属性は<strong>光・√i・██・風の4属性それぞれ別の大ボス</strong>——光はキャパシティ充填で移動速度が無限大になり媒体はタレットからの発光・レーザー、√iはキャパシティ上位を独占して利にならず媒体はスリップ属性値領域の投影、██はキャパシティに入った時点で反応シャッフルし媒体は拡大リング、風はAoE範囲2倍・威力0.2倍で媒体は爆撃。ブロック崩しの操作は未決定のまま残す。</li>
+        <li>数値の土台を決定：区分倍率は図形 HP×1／ダメージ×1、特殊図形 ×2／×2、属性付き ×4／×1、ボスコア ×20／×4、飛翔体 ×1／×2。基本HP＝<span class="mono">1 + ティア^2.3 × 100^(ティア-1)</span>（基本ダメージも同じ式）。<s>敵HPスケーリング未決定</s> → <span class="mono">HP ＝ 基本HP × 10^(ウェーブ/50)</span>（1ウェーブあたり約4.7%の指数成長、50ウェーブで10倍）を土台に更新し、ダメージも同じウェーブ項。テッセラクトバリア半径＝<span class="mono">300 + 1.02^ティア × 10^(1+(ティア-1)/10)</span> U、耐性＝<span class="mono">15/2 / 10^(1+(ティア-1)/10)</span> %/hit。距離の基本値はタワー射程500・ボスノード長95・AoE基本100（08節）。</li>
+        <li>通貨・報酬を決定：敵の撃破で<strong>報酬倍率が増え、同時に報酬がドロップ</strong>する。報酬倍率は<strong>ランごとにリセット</strong>され、<strong>初期値は0で加算分がそのまま倍率</strong>になる。区分別は図形 +0.01／報酬1、特殊図形 +0.015／1、属性付き +0.02／1、ボスコア +0.5／150、飛翔体 +0.001／0。逃げる敵<strong>貨物船</strong>を追加（HP倍率×10／ダメージ倍率×0／報酬倍率+0／報酬200、倒すと大量報酬）。超兵器の売却は<strong>別経路</strong>、強化コストは<strong>レベルごとに指数的に上がる</strong>形に決定。</li>
+        <li><s>ブロック崩しが始まる大ボス</s> → <strong>廃止</strong>。大ボスのロスターから外し、未決定だったブロック崩しの操作も取り下げた。あわせて、██の大ボスの名前表示は<span class="mono">U+2596〜U+259F</span>の文字6文字を無作為にシャッフルするノイズ風に決定。</li>
+        <li>ティアとラン終了を決定：ティアは<strong>T1始まりでT0は存在せず</strong>、<strong>初めからすべて解放</strong>し、<strong>MVPはT6まで</strong>。<strong>失敗・撤退が前提のゲームループ</strong>で、どちらでも<strong>報酬は持ち帰り</strong>、<strong>到達ウェーブで超兵器を抽選</strong>する。性能コストのウェーブ項と格倍率は、<s>最後に倒したノード個体のウェーブ</s> ではなく<strong>到達ウェーブ</strong>から求める形に修正した。</li>
+        <li>超兵器の売却価格を決定：<s>分配ポイント合計に比例</s> ではなく、<span class="mono">2^(分配P/10)</span> を軸にする（分配Pが10増えるごとに2倍、「10ポイント＝総火力2倍」と同じ換算）。係数は後に1で決定し、報酬倍率も掛ける。</li>
+        <li>強化コストを更新：<s>強化コスト = 1+2^レベル を土台とする（レベル0で2、5で33、10で1,025、20で約104.9万）</s> → <span class="mono">強化コスト = 100×10^(レベル/100)</span> を土台とする。レベル0で100、100で1,000、500で1,000万、1000で1兆。100レベルごとに10倍になる緩やかな指数になった。</li>
+        <li>報酬倍率にティア補正を決定：<s>増分はティアによらず区分ごとの加算そのまま</s> → <strong>増分に ×10<sup>ティア</sup> を掛ける</strong>（ティア1で×10、ティア6で×100万。図形は <span class="mono">+0.01×10^ティア</span>）。補正は増分だけで報酬の基礎値自体には掛からず、貨物船の+0は補正後も+0のまま。</li>
+        <li>ウェーブ・スポーン仕様を決定：ウェーブは<strong>固定時限制</strong>で、ウェーブごとに<strong>最大スポーン数・敵軍勢補正・速度補正</strong>が<strong>線形に増加</strong>する。敵スポーンパターンは<strong>プリセット化</strong>し、プリセットが敵の<strong>スポーン重み・スポーン数・位相</strong>を決定する。<span class="mono">最終スポーン数 = min(スポーン数 × 敵軍勢補正, 最大スポーン数)</span> で最大スポーン数によりリミットし、スポーン座標は<strong>タワー中心の円状範囲にランダム</strong>に置き、位相は<strong>角度幅を規定するのみ</strong>。</li>
+        <li>スポーン領域と敵速度を決定：スポーン領域は円状で、<strong>内側＝現在射程×0.9／外側＝×1.8／外側（グラフ用）＝×2.8</strong>。□200 U/s・外側、▽400 U/s・外側、×80 U/s・外側、テッセラクト80 U/s・外側、アダプター80 U/s・外側、熱素〜雷元素200 U/s・外側、貨物船-120 U/s・内側。ボス・エリートは外側（グラフ用）から速度100 U/sで出現し、現在射程×1.2の距離で静止し、出現ウェーブ+10ウェーブ開始時からペナルティ開始、<span class="mono">2%/s^1.3</span> で回復しつつタワーへ突撃する（接触ダメージ、AoEなし）。</li>
+        <li>QoL強化のウェーブ時間補正：<s>ウェーブ時間を短縮する方向</s> → <strong>廃止</strong>（下記の未決定事項まとめへの回答で確定）。</li>
+        <li>コア保護を決定：<s>ボスのコアを直接狙えるか、バリアやノード同士の守り合いを後回し</s> → <strong>射程外静止＋ペナルティ方式で確定</strong>し、後回し・未決定から外した。ボス・エリートは現在射程×1.2の射程外で静止し、出現ウェーブ+10ウェーブ開始時からペナルティ開始。回復は<span class="mono">2%/s^1.3</span> で<strong>コアのみ・最大HP基準・dtごと</strong>、突撃速度は<strong>速度に準拠</strong>、自爆ダメージは<strong>ダメージ倍率に準拠</strong>する。<strong>静止中・突撃中もタレット・アクチュエーターは動作する</strong>。キャニスターの属性は後に出現時決定・固定に決定した（下記）。</li>
+        <li>現在射程連動を決定：スポーン半径（内側×0.9／外側×1.8／外側（グラフ用）×2.8）とボス・エリートの静止距離（×1.2）の「タワー射程」は、基本500固定ではなく<strong>強化後の現在射程</strong>を指す。射程を伸ばすと出現位置も静止位置も比例して遠ざかるため、ボスは<strong>常に射程外</strong>で、射程強化は届く範囲ではなく通常敵を射程内で<strong>撃てる時間を伸ばす</strong>強化になる。</li>
+        <li>超兵器ドロップ重みを決定：並びは属性置換・統一⇔加速／レールガン／ミサイル／ミサイル（連接型）／ブランチ／ヴォルテックス／ブラックホール／デュプリケーター／イージスビット／斬波の10種で、T1 <span class="mono">0/1/1/0/0/0/0/0/0/0.5</span>、T2 <span class="mono">0/0.6/0.6/0.05/0/0/0/0.05/0/0.2</span>、T3 <span class="mono">0/0.6/0.6/0.05/0.3/0.3/0.3/0.05/0.1/0.5</span>、T4 <span class="mono">0.2/0.6/0.6/0.1/0.3/0.3/0.3/0.1/0.1/0.5</span>、T5 <span class="mono">0.4/0.6/0.6/0.3/0.3/0.3/0.3/0.3/0.3/0.5</span>、<strong>T6以降はすべて均等（各10%）</strong>。確率は重み÷ティア内合計で、05節の表に重みと併記した。ティアは<strong>T1始まりでT0は存在せず</strong>、MVPはT6までとし、ティア0の例・計算機の下限・ドロップ重みの扱いをT1始まりに揃えた。</li>
+        <li>ウェーブ時間を決定：固定時限制のウェーブ時間は<strong>18秒</strong>。</li>
+        <li>スポーンプリセット6種を決定：出現は条件を満たすプリセットの<strong>確率合計で正規化</strong>し、重みの<strong>空欄は0</strong>。DPSチェック（<span class="mono">100n+1 wave</span>・50%・□1/▽1/×8・数10・位相15deg・開始時一括）、ノーマルA（10%・□3/▽3/×1・数10・90deg・18秒内均等）、ノーマルB（10%・□4/▽3/×1/テッセラクト1・数10・75deg・18秒内均等）、特殊A（<span class="mono">n%50&lt;5 wave</span>・15%・□2/▽2/×2/テッセラクト1・数8）、特殊B（<span class="mono">n%50&lt;10 wave</span>・15%・□3/▽2/×1/テッセラクト1/アダプター1・数10）、連鎖A（▽3/×1/熱素 3・数18・110deg・開始時一括）。未記入だった特殊Aの位相60deg・開始時一括、特殊Bの位相90deg・18秒内均等、連鎖Aの出現全帯・10%は<strong>助手補完</strong>として表に明記し、未決定から外した（02節の表）。</li>
+        <li>スポーンプリセットをDまで助手補完で増やし、計<strong>13種</strong>にした：ノーマルC（10%・□3/▽2/×1/火元素1・数10・90deg・18秒内均等）、ノーマルD（10%・□2/▽3/×1/水元素1・数10・75deg・18秒内均等）、特殊C（<span class="mono">n%50&lt;15 wave</span>・15%・□2/▽1/×2/アダプター1/雷元素1・数9・60deg・開始時一括）、特殊D（<span class="mono">n%50&lt;20 wave</span>・15%・□1/▽2/×2/テッセラクト1/アダプター1・数8・45deg・開始時一括）、連鎖B（全帯・10%・▽2/×1/水元素3・数18・110deg・開始時一括）、連鎖C（全帯・10%・□1/▽3/雷元素3・数18・90deg・18秒内均等）、連鎖D（全帯・5%・▽2/熱素 2/水元素2/雷元素2・数20・130deg・開始時一括）。7種とも<strong>助手補完</strong>として表に明記した（02節の表）。</li>
+        <li>ウェーブ補正の式を決定：<s>最大スポーン数・敵軍勢補正・速度補正は線形増加で、初期値・傾きは未決定</s> → <strong>最大スポーン数＝<span class="mono">min(80, 15 + ティア×(4 + ウェーブ/100))</span></strong>、<strong>敵軍勢補正＝<span class="mono">min(300%, 100 + ティア×(1 + ウェーブ/100)×10 [%])</span></strong>、<strong>速度補正は同じ式で最大500%</strong>。ティアとウェーブの両方で線形に増え、T1・1Wで最大約19・110.1%、T6・100Wで最大45・220%。最終スポーン数は補正を倍率に直して <span class="mono">min(スポーン数 × 敵軍勢補正/100, 最大スポーン数)</span> と明記した（後にfloor・最大アクティブ数150・速度補正の敵移動全般への適用まで決定）。</li>
+        <li>敵名を修正：<s>C4</s> → <strong>熱素</strong>、<s>丸太</s> → <strong>火元素</strong>、<s>結晶</s> → <strong>水元素</strong>、<s>うなぎ</s> → <strong>雷元素</strong>。修正はこの4つだけで、テッセラクト・アダプターなど他の敵名はそのまま。名前以外の仕様は変更なし——熱素は火脆弱×3・撃破時に火爆発、火元素は火脆弱×3・撃破時分裂、水元素は水脆弱×3・撃破時に水爆発、雷元素は雷脆弱×3・撃破時に雷連鎖で、速度・スポーン領域・スポーン重みも従来どおり。敵目録（03節）・決定事項（02節）・未決定事項（10節）の表記を新名に揃えた。</li>
+        <li>貨物船をAu20の方向で追加：<s>貨物船（名称のみ）／内包フラーレン案</s> → <strong>Au20</strong>（金原子20個の正四面体クラスター）をモチーフとする逃げる貨物船として決定。数値は従来どおり——速度-120 U/s・内側スポーン（現在射程×0.9）、HP倍率×10／ダメージ倍率×0／報酬倍率+0（ティア補正を掛けても+0）／報酬200。敵目録（03節）・決定事項（02節）・未決定事項（10節）の表記をAu20に揃え、出現頻度・出現条件と正四面体の見た目の具体化は、後に出現頻度0の置き換え判定・HP共有コア20のノード構成に決定した（下記）。</li>
+        <li>未決定事項まとめへの回答を反映：タイトルは候補から<strong>反応TD</strong>（プロジェクト名）で決定。撃破時爆発は<strong>威力＝基本ダメージ×反応時ダメージ倍率</strong>（属性系強化項目へ移動）・<strong>半径120U固定</strong>、雷連鎖は<strong>5オブジェクト上限・対象の条件なし</strong>（敵オブジェクト配列からランダム選出、直前と同一・nullは再抽選）・<strong>遅延0.2秒</strong>。ウェーブは<strong>1Wスタート</strong>、スポーン数は<strong>floor</strong>で切り捨て、速度補正は<strong>敵の移動全般</strong>（ボス・エリート・Au20・飛翔体・ペナルティ突撃を含む）に適用、敵はウェーブをまたいで<strong>残留</strong>してスポーン数に影響させず<strong>最大アクティブ数150</strong>で制限し、エリート・大ボス・Au20は<strong>1カウント・最大スポーン数とは別</strong>にスポーン数確定後に判定する。</li>
+        <li>超兵器の型を決定：属性置換・統一 ⇔ 加速＝<strong>クールダウン型</strong>、ブランチ＝<strong>両用</strong>、ヴォルテックス＝<strong>クールダウン型</strong>、ブラックホール＝<strong>クールダウン型</strong>。報酬はその撃破分にも<strong>加算後の報酬倍率</strong>を掛け、売却価格は<span class="mono">1 × 2^(分配P/10) × 報酬倍率</span>（<strong>係数1</strong>）。Au20は<strong>出現頻度0</strong>で召喚ごとに貨物船オーバースポーン率の置き換え判定をし、少なくとも一隻が置き換わる確率<span class="mono">1 - (1 - 率)^最終スポーン数</span>をウェーブごとに計算更新して<strong>UI表示</strong>、構成は<strong>HP共有コア20</strong>。「属性がついた」敵の出現は属性エンチャントスポーン確率<span class="mono">0.001 + 10^(-5 + レベルa / max(1, 100 - レベルb/50)) %</span>（最大2%）の<strong>置き換え判定に統合</strong>し、Au20にも適用する。</li>
+        <li>時間操作を決定し、ウェーブ時間短縮は<strong>廃止</strong>：<strong>一時停止・等速再生・（強化適用）倍速再生</strong>のボタンを押下で切り替え、超兵器の加速とは併用して乗算する。ボス共通も確定：キャニスターの属性は<strong>出現時に決定して固定</strong>し爆発はその属性で連鎖せず、ペナルティ開始と静止の終わりは<strong>出現ウェーブ+10ウェーブ開始時</strong>、自爆は<strong>突撃接触ダメージでAoEなし</strong>。</li>
+        <li>T7以降の敵・生成物を決定（2026-12-23）：スポーン枠は<strong>水元素→H2O／火元素→O2／熱素→脂肪</strong>に読み替え、雷元素枠は<strong>e（電子）が候補で未決定</strong>。脂肪はHP倍率×2・ダメージ倍率×1・速度150 U/s・火脆弱×2で熱素の火爆発を引き継がず、300U以内の最寄りアルコールノードへ80 U/sで凝集する。アルコールはCH3–CH2–OHの3アクチュエーターノード（間隔95U・ランダム向き固定・各ノードHP固定1で1ノード破壊で全体消滅・寿命8秒・敵上限に数えない）で、ウィルス戦ウェーブだけ中心線1列を流速200 U/s・流量1個/秒で流れ、接触半径50Uを3ノード全てで判定し、水でノックバック＋0.4秒無敵、雷完全カット、火で燃焼してCO2×2＋H2O×3を残す。生成物は全てHP倍率×1・図形区分報酬・敵上限150に数えるが上限超過生成可で、CO2は半径250Uで火ダメージ0.5倍（重複しても0.5倍まで・敵と生成物のみ）、H2Oは水ダメージ×-0.5で回復し雷撃破で電気分解（H2×1＋O2×1）、H2は酸化でHP全快H2Oへ変性、O2は火・急冷破砕・プラズマ化の反応時だけ半径100U内の最寄り酸化マテリアル1対象を酸化する。大ボスはT7以降<strong>Unknown・DNA・ウィルスの3体循環</strong>になる（03節）。</li>
+        <li>アンモニアを廃止し、白金・硫酸へ置き換え（2026-12-23）：<s>アンモニア（旧うぞうぞ、H2O変異体を含む）</s> → <strong>白金Pt13エリートリーダー＋硫酸H2SO4エリート</strong>。エリート抽選は<strong>T7未満4体</strong>（メチルオレンジ／ポリエチレン／ヘム／RNA）、<strong>T7以降は白金が加わって5体</strong>。白金は中心コア＋表面アクチュエーター12個で、画面内のO2×3＋H2O×2を距離昇順・HP無視で消費し（硫黄分は無から出す）、白金の位置に硫酸×2を生成する。生成間隔は36秒÷表面ノード数、原料不足なら揃うまで待つ。硫酸はSコア／末端O×2・H×2タレット／OH側O×2キャニスター、無属性、200 U/sで通常接近。白金・硫酸ともボスコア区分。白金の移動・総HP、硫酸タレットの発射間隔などは未決定のまま残す。</li>
+        <li>化学反応を具体化（2026-12-23〜24）：<s>属性ダメージ×反応係数が溜まり、威力は消費した総量に比例する</s> → <strong>全ての敵・ノードがキャパシティを持ち</strong>（敵飛翔体はHPのみ）、発生源の最大HP <span class="mono">H</span> が上限で <span class="mono">x水＋x火＋x雷＝H</span>、超過分は切り捨て。溜まる量は<strong>実HP減少×反応係数</strong>で、防がれた分・オーバーキル分は溜まらず、負ダメージでは変化しない。同量属性の順位はランダム、反応ダメージは発生源自身も含めて溜まり、撃破と満了が同時なら撃破時固有反応と両方同時発生し、同じ反応で新たに満ちた敵は全員同時発生する。<span class="mono">m反応</span> は<strong>急冷破砕を除く</strong>キャパシティ反応へ掛ける。反応表は単属性（半径100U・その属性AoE・<span class="mono">H÷5×m反応</span>）、水＞火【水蒸気爆発】（100U・水AoE・<span class="mono">x水÷10×m反応</span>）、火＞水【急冷破砕】（発生源単体・無属性・現在HP80%、5分割とm反応の対象外、通常通り防がれる）、火＞雷【プラズマ化】／雷＞火【引火】（100U・火AoEと雷AoEが各<span class="mono">x主役÷10×m反応</span>）、雷＞水【感電伝導】（距離制限なし・5枠・各枠<span class="mono">x雷÷5×m反応</span>、U02流用で候補は通常敵・グラフノード・生成物・敵飛翔体、5枠は開始時点で決定し消えた対象の枠は不発）、水＞雷【電気分解】（100U・火・水・雷AoEが各<span class="mono">x水÷15×m反応</span>）で確定。グラフはノードごとに持ちHはノード最大HP、HP共有コアは全体で1キャパシティ・Hは共有プール最大HP・発生位置は満ちるきっかけになったコアノードで、AoE複数ノード命中時は共有コア全体で1回・他ノードは各ノードへ適用する。雷元素の撃破時雷連鎖とH2O固有電気分解はキャパシティ反応とは別で、固有反応が通常反応を上書きする正確な範囲だけ未確定として残した（01節）。</li>
+        <li>反応係数の伸びを緩やかに修正（2026-12-24）：<s>反応係数＝1＋レベル^2×0.01、最大100</s> → <s>反応係数＝1＋レベル^1.5×0.01、最大100</s> → 増加分だけさらに×0.1して <span class="mono"><strong>反応係数＝1＋レベル^1.5×0.001、最大100</strong></span>。代表値はレベル0で1、10で約1.032、20で約1.089、50で約1.354、100で2、200で約3.828、462で約10.930、1000で約32.623で、上限100にはレベル2141で到達する（01・09節）。</li>
+        <li>アドショットの強化式を確定：確率＝<span class="mono">1 + (1 + レベルa/50)^(1 + (レベルb×0.0009)×0.3)</span> %、散布角＝<span class="mono">90 - (1 + レベルa/50)^(1 + (レベルb×0.0027)×0.5)</span> 度（いずれもa最大500・b最大500）。値域は確率2〜約16.2%、散布角89°〜約34.5°で、底が常に1以上のためbの逆効果も序盤の死に区間もない（09節）。</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <p>構想シート（2026-12-24 時点）。タイトルは<strong>反応TD</strong>で決定。決定事項と提案・未決定を分けて記録する。核は撃破時爆発（威力＝基本ダメージ×反応時ダメージ倍率、半径120U固定）と雷連鎖（5オブジェクト上限・条件なし・遅延0.2秒）、属性キャパシティと単属性＋3P2＝6種の化学反応（全ての敵・ノードがキャパシティを持ち敵飛翔体だけ例外、上限Hでx水＋x火＋x雷＝H、実HP減少×反応係数（反応係数＝1＋レベル^1.5×0.001、最大100）で溜まり、m反応は急冷破砕を除くキャパシティ反応へ掛ける。「属性がついた」敵は属性エンチャントスポーン確率の置き換え判定、初期値は上限の25〜75%）。ウェーブは固定時限制18秒・1Wスタートで、スポーン数はfloor、敵は残留して最大アクティブ数150、速度補正は敵の移動全般に適用し、エリート・大ボス・Au20は1カウント・最大スポーン数とは別にスポーン数確定後に判定する。超兵器は5スロットで、属性置換・統一 ⇔ 加速／ヴォルテックス／ブラックホールはクールダウン型、ブランチは両用。報酬は加算後の報酬倍率を掛け、売却価格は<span class="mono">1 × 2^(分配P/10) × 報酬倍率</span>。Au20は出現頻度0の置き換え判定で、少なくとも一隻が置き換わる確率をUI表示し、HP共有コア20で構成する。時間操作は一時停止・等速再生・（強化適用）倍速再生のボタンで切り替え、超兵器の加速と乗算する。エリート抽選はT7未満4体、T7以降は白金が加わって5体で、アンモニア（旧うぞうぞ、H2O変異体を含む）は廃止して白金Pt13＋硫酸H2SO4へ置き換えた（白金はO2×3＋H2O×2を距離昇順・HP無視で消費し、36秒÷表面ノード数ごとに白金の位置へ硫酸×2を生成。硫酸は無属性・200 U/sで通常接近、白金・硫酸ともボスコア区分）。T7以降は水元素→H2O／火元素→O2／熱素→脂肪に置き換わり、アルコールの流れ・生成物（CO2・H2O・H2・O2）の循環と大ボスウィルス（Unknown・DNAとの3体循環）が加わる。雷元素枠はe（電子）が候補で未決定。次に詰める候補は、雷元素枠のe（電子）と脂肪・アルコール・ウィルスの報酬区分、固有反応が通常反応を上書きする正確な範囲、反応時ダメージ倍率9種類の内訳、貨物船オーバースポーン率の値、位相の中心方向、超兵器の基礎値・弾数の合成、ドロップ抽選の完全ランダムの範囲、イージスビットの弾と属性、属性置換の統一先あたり（10節）。</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---- section tabs: show one card section at a time ---- */
+  var toc = document.querySelector("nav.toc");
+  var tabs = Array.prototype.slice.call(toc.querySelectorAll("[data-panel]"));
+  var showAllBtn = document.getElementById("show-all");
+  var panels = [];
+  var showAll = false;
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  tabs.forEach(function(tab){
+    var key = tab.getAttribute("data-anchor") || tab.getAttribute("data-panel");
+    tab.id = "tab-" + key;
+    tab.setAttribute("aria-controls", tab.getAttribute("data-panel"));
+    tab.setAttribute("aria-selected", "false");
+    tab.tabIndex = -1;
+    var panel = document.getElementById(tab.getAttribute("data-panel"));
+    if (panel && panels.indexOf(panel) === -1) {
+      panels.push(panel);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+    }
+  });
+  document.body.classList.add("tabs-on");
+
+  function scrollToEl(el, instant){
+    if (!el) return;
+    var y = el.getBoundingClientRect().top + window.pageYOffset - toc.offsetHeight - 14;
+    window.scrollTo({ top: Math.max(0, y), behavior: (instant || reduceMotion) ? "instant" : "smooth" });
+  }
+
+  function setHash(key){
+    try { history.replaceState(null, "", "#" + key); } catch (e) { /* sandboxed frame */ }
+  }
+
+  function activate(tab, opts){
+    opts = opts || {};
+    showAll = false;
+    showAllBtn.setAttribute("aria-pressed", "false");
+    showAllBtn.textContent = "すべて表示";
+    tabs.forEach(function(t){
+      var on = t === tab;
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      t.tabIndex = on ? 0 : -1;
+    });
+    var target = document.getElementById(tab.getAttribute("data-panel"));
+    panels.forEach(function(p){ p.hidden = p !== target; });
+    var key = tab.getAttribute("data-anchor") || tab.getAttribute("data-panel");
+    if (!opts.keepHash) setHash(key);
+    if (opts.scroll) {
+      /* tab switches jump straight to the panel, like a tab should */
+      scrollToEl(document.getElementById(key) || target, true);
+    }
+    if (opts.focus) tab.focus();
+  }
+
+  function tabForHash(){
+    var key = "";
+    try { key = decodeURIComponent(location.hash.replace(/^#/, "")); } catch (e) { key = ""; }
+    if (!key) return null;
+    for (var i = 0; i < tabs.length; i++) {
+      if ((tabs[i].getAttribute("data-anchor") || tabs[i].getAttribute("data-panel")) === key) return tabs[i];
+    }
+    /* a hash pointing inside a section opens that section's first tab */
+    var el = document.getElementById(key);
+    if (el) {
+      var sec = el.closest ? el.closest("section") : null;
+      if (sec) {
+        for (var j = 0; j < tabs.length; j++) {
+          if (tabs[j].getAttribute("data-panel") === sec.id) return tabs[j];
+        }
+      }
+    }
+    return null;
+  }
+
+  tabs.forEach(function(tab, i){
+    tab.addEventListener("click", function(){
+      if (showAll) {
+        /* in show-all mode the tabs act as jump links */
+        var key = tab.getAttribute("data-anchor") || tab.getAttribute("data-panel");
+        setHash(key);
+        scrollToEl(document.getElementById(key));
+        return;
+      }
+      activate(tab, { scroll: true });
+    });
+    tab.addEventListener("keydown", function(ev){
+      var next = null;
+      if (ev.key === "ArrowRight" || ev.key === "ArrowDown") next = tabs[(i + 1) % tabs.length];
+      else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") next = tabs[(i - 1 + tabs.length) % tabs.length];
+      else if (ev.key === "Home") next = tabs[0];
+      else if (ev.key === "End") next = tabs[tabs.length - 1];
+      if (next) {
+        ev.preventDefault();
+        if (showAll) { next.focus(); }
+        else activate(next, { scroll: true, focus: true });
+      }
+    });
+  });
+
+  showAllBtn.addEventListener("click", function(){
+    if (showAll) {
+      var current = toc.querySelector('[aria-selected="true"]') || tabs[0];
+      activate(current, { scroll: true });
+      return;
+    }
+    showAll = true;
+    showAllBtn.setAttribute("aria-pressed", "true");
+    showAllBtn.textContent = "タブ表示に戻す";
+    panels.forEach(function(p){ p.hidden = false; });
+  });
+
+  window.addEventListener("hashchange", function(){
+    var tab = tabForHash();
+    if (tab && !showAll) activate(tab, { scroll: true, keepHash: true });
+  });
+
+  var initial = tabForHash();
+  if (initial) activate(initial, { scroll: true, instant: true, keepHash: true });
+  else activate(tabs[0], { keepHash: true });
+
+  /* ---- ██ boss name noise: 6 chars from U+2596–U+259F, reshuffled ---- */
+  var redactName = document.getElementById("redact-name");
+  if (redactName && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    setInterval(function(){
+      if (document.hidden) return;
+      var s = "";
+      for (var i = 0; i < 6; i++) {
+        s += String.fromCharCode(0x2596 + Math.floor(Math.random() * 10));
+      }
+      redactName.textContent = s;
+    }, 90);
+  }
+
+  /* ---- enemy filter ---- */
+  var buttons = document.querySelectorAll("[data-filter]");
+  var enemies = document.querySelectorAll("#enemy-grid .enemy");
+  buttons.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      buttons.forEach(function(b){ b.setAttribute("aria-pressed","false"); });
+      btn.setAttribute("aria-pressed","true");
+      var f = btn.getAttribute("data-filter");
+      enemies.forEach(function(card){
+        var cats = (card.getAttribute("data-cat") || "").split(" ");
+        card.classList.toggle("hidden", f !== "all" && cats.indexOf(f) === -1);
+      });
+    });
+  });
+
+  /* ---- performance cost calculator ---- */
+  var tierEl = document.getElementById("tier");
+  var waveEl = document.getElementById("wave");
+  var waveVal = document.getElementById("wave-val");
+  var gradeOut = document.getElementById("grade-out");
+  var outEl = document.getElementById("cost-out");
+  var breakEl = document.getElementById("cost-break");
+  var sellEl = document.getElementById("sell-out");
+  var dot = document.getElementById("curve-dot");
+  var path = document.getElementById("curve-path");
+  var grid = document.getElementById("curve-grid");
+
+  var X0 = 52, X1 = 700, Y0 = 196, Y1 = 24, WMAX = 1500;
+  function waveExp(w){ return Math.pow(w / 50, 2 / 3); }
+  var EMAX = waveExp(WMAX);
+  function px(w){ return X0 + (w / WMAX) * (X1 - X0); }
+  function py(e){ return Y0 - (e / EMAX) * (Y0 - Y1); }
+
+  // gridlines at exponent 1,4,9 (wave 50,400,1350)
+  var NS = "http://www.w3.org/2000/svg";
+  [[50,"50W +1"],[400,"400W +4"],[1350,"1350W +9"]].forEach(function(pt){
+    var line = document.createElementNS(NS, "line");
+    line.setAttribute("x1", px(pt[0])); line.setAttribute("x2", px(pt[0]));
+    line.setAttribute("y1", Y1); line.setAttribute("y2", Y0);
+    line.setAttribute("stroke", "var(--line)"); line.setAttribute("stroke-dasharray", "4 5");
+    grid.appendChild(line);
+    var text = document.createElementNS(NS, "text");
+    text.setAttribute("x", px(pt[0])); text.setAttribute("y", Y1 - 6);
+    text.setAttribute("text-anchor", "middle");
+    text.setAttribute("font-size", "13"); text.setAttribute("font-weight", "700");
+    text.setAttribute("fill", "var(--sub)");
+    text.textContent = pt[1];
+    grid.appendChild(text);
+  });
+  var d = "";
+  for (var w = 0; w <= WMAX; w += 25){
+    d += (w === 0 ? "M" : "L") + px(w).toFixed(1) + " " + py(waveExp(w)).toFixed(1) + " ";
+  }
+  path.setAttribute("d", d);
+
+  function fmt(n){
+    return n.toLocaleString("ja-JP", {minimumFractionDigits:1, maximumFractionDigits:1});
+  }
+
+  function update(){
+    var tier = Math.max(1, Math.min(30, parseInt(tierEl.value, 10) || 1));
+    var wave = parseInt(waveEl.value, 10) || 0;
+    // 格は到達ウェーブから求める：50の倍数は大ボス、それ以外はエリート
+    var isBoss = wave > 0 && wave % 50 === 0;
+    var grade = isBoss ? 1.3 : 1;
+    var gradeName = isBoss ? "大ボス" : "エリート";
+    waveVal.textContent = wave + "W";
+    gradeOut.textContent = gradeName + " ×" + grade +
+      (isBoss ? "（50の倍数）" : "（50の倍数ではない）");
+    var we = waveExp(wave);
+    var cost = 10 * (tier + we) * grade;
+    outEl.textContent = "分配ポイント合計 " + fmt(cost + 10);
+    breakEl.textContent =
+      "性能コスト " + fmt(cost) + " + 基礎10 ／ = 10 × (" + tier + "（ティア） + " + we.toFixed(3) +
+      "（到達ウェーブ " + wave + "W）) × " + grade + "（" + gradeName + "） + 10";
+    sellEl.textContent =
+      "売却価格 = 1 × 2^(分配P/10) × 報酬倍率 = 約" + fmtBig(Math.pow(2, (cost + 10) / 10)) +
+      " × 報酬倍率（係数1）";
+    dot.setAttribute("cx", px(wave));
+    dot.setAttribute("cy", py(we));
+  }
+  [tierEl, waveEl].forEach(function(el){
+    el.addEventListener("input", update);
+    el.addEventListener("change", update);
+  });
+  update();
+
+  /* ---- conversion calculator (10 points = 2x) ---- */
+  var convX = document.getElementById("conv-x");
+  var convXVal = document.getElementById("conv-x-val");
+  function setText(id, text){ document.getElementById(id).textContent = text; }
+  function updateConv(){
+    var x = parseInt(convX.value, 10) || 0;
+    convXVal.textContent = x;
+    setText("conv-power", "×" + Math.pow(2, x / 10).toFixed(2));
+    setText("conv-cd", "×" + Math.pow(2, -x / 10).toFixed(2));
+    setText("conv-chain", (100 / (1 + Math.pow(2, -(x - 8) / 5))).toFixed(1) + "%");
+    setText("conv-scale", "×" + Math.pow(2, x / 20).toFixed(2));
+    setText("conv-count", String(1 + Math.floor(x / 10)));
+  }
+  convX.addEventListener("input", updateConv);
+  updateConv();
+
+  /* ---- numeric foundation calculator ---- */
+  var numTier = document.getElementById("num-tier");
+  var numWave = document.getElementById("num-wave");
+  var numWaveVal = document.getElementById("num-wave-val");
+  var numCat = document.getElementById("num-cat");
+  function fmtBig(n){
+    if (n < 1000) return String(Math.round(n * 10) / 10);
+    var units = [[1e12,"兆"],[1e8,"億"],[1e4,"万"]];
+    for (var i = 0; i < units.length; i++){
+      if (n >= units[i][0]){
+        var v = n / units[i][0];
+        if (v >= 10000) return n.toExponential(2);
+        return (Math.round(v * 10) / 10).toLocaleString("ja-JP") + units[i][1];
+      }
+    }
+    return Math.round(n).toLocaleString("ja-JP");
+  }
+  function fmtAdd(n){
+    if (n === 0) return "0";
+    if (n < 1000) return n.toLocaleString("ja-JP", {maximumFractionDigits: 6});
+    return fmtBig(n);
+  }
+  function updateNum(){
+    var tier = Math.max(1, Math.min(10, parseInt(numTier.value, 10) || 1));
+    var wave = parseInt(numWave.value, 10) || 0;
+    var parts = numCat.value.split(",");
+    var hpMult = parseFloat(parts[0]), dmgMult = parseFloat(parts[1]);
+    var rewardAddBase = parseFloat(parts[2]), rewardBase = parts[3];
+    var tierCorr = Math.pow(10, tier);
+    var rewardAdd = rewardAddBase * tierCorr;
+    var base = 1 + Math.pow(tier, 2.3) * Math.pow(100, tier - 1);
+    var waveMult = Math.pow(10, wave / 50);
+    var radius = 300 + Math.pow(1.02, tier) * Math.pow(10, 1 + (tier - 1) / 10);
+    var resist = 15 / 2 / Math.pow(10, 1 + (tier - 1) / 10);
+    numWaveVal.textContent = wave + "W";
+    setText("num-hp", fmtBig(base * waveMult * hpMult));
+    setText("num-dmg", fmtBig(base * waveMult * dmgMult));
+    setText("num-radius", "約" + Math.round(radius) + " U");
+    setText("num-resist", "約" + resist.toFixed(2) + " %/hit");
+    document.getElementById("num-break").textContent =
+      "基本HP／基本ダメージ " + fmtBig(base) + "（ティア" + tier + "） × ウェーブ倍率 " +
+      fmtBig(waveMult) + "（" + wave + "W） × 区分倍率（HP×" + hpMult + "／ダメージ×" + dmgMult + "）" +
+      " ／ 撃破時：報酬倍率 +" + fmtAdd(rewardAdd) +
+      "（基礎+" + fmtAdd(rewardAddBase) + " × ティア補正10^" + tier + "=×" + fmtAdd(tierCorr) + "）、報酬 " +
+      rewardBase + " × 加算後の報酬倍率（その撃破分にも加算後を掛ける。報酬の基礎値にティア補正は掛からない）";
+  }
+  [numTier, numWave, numCat].forEach(function(el){
+    el.addEventListener("input", updateNum);
+    el.addEventListener("change", updateNum);
+  });
+  updateNum();
+
+  /* ---- translation table + weights (土台) ---- */
+  // w: 2=主力, 1=標準, 0.5=弱
+  var WEAPONS = [
+    ["属性置換・統一 ⇔ 加速", [["加速倍率",1],["クールダウン短縮",1],["持続時間",2],["上書き対象の飛翔体数上限",0.5]]],
+    ["レールガン", [["ダメージ",2],["CD短縮または連接確率",1],["射程・太さ",1],["貫通数（発射は1発固定）",0.5]]],
+    ["ミサイル（ボタン型）", [["ダメージ",1],["クールダウン短縮",0.5],["爆発半径",2],["同時発射数",2]]],
+    ["ミサイル（連接型）", [["ダメージ",1],["連接確率",2],["爆発半径",0.5],["同時発射数",2]]],
+    ["ブランチ", [["ダメージ",1],["CD短縮または連接確率（両用）",0.5],["分岐の到達半径",2],["分岐世代",2]]],
+    ["ヴォルテックス", [["判定ダメージ",1],["クールダウン短縮",1],["半径と持続（半分ずつ）",2],["判定回数",0.5]]],
+    ["ブラックホール", [["吸引力",2],["クールダウン短縮",1],["吸引半径と持続（半分ずつ）",2],["同時発生数",0.5]]],
+    ["デュプリケーター", [["複製攻撃の威力比",1],["連接確率",2],["射程",0.5],["ビット数",2]]],
+    ["イージスビット", [["ダメージ",1],["発射間隔短縮",2],["射程",0.5],["ビット数",2]]],
+    ["斬波", [["ダメージ",2],["連接確率",1],["斬撃の長さ",2],["斬撃本数",0.5]]]
+  ];
+  var STATS = ["威力","回転","規模","弾数"];
+  var WLABEL = {"2":["主力 2","main"],"1":["標準 1","std"],"0.5":["弱 0.5","weak"]};
+  var table = document.getElementById("trans-table");
+  WEAPONS.forEach(function(wp){
+    var row = document.createElement("article");
+    row.className = "trans-row";
+    var h = document.createElement("h3");
+    h.textContent = wp[0];
+    row.appendChild(h);
+    var cells = document.createElement("div");
+    cells.className = "trans-cells";
+    wp[1].forEach(function(cell, i){
+      var d = document.createElement("div");
+      d.className = "cell";
+      var ck = document.createElement("p");
+      ck.className = "ck";
+      var name = document.createElement("span");
+      name.textContent = STATS[i];
+      var tag = document.createElement("span");
+      tag.className = "tag " + WLABEL[String(cell[1])][1];
+      tag.textContent = WLABEL[String(cell[1])][0];
+      ck.appendChild(name); ck.appendChild(tag);
+      var cv = document.createElement("p");
+      cv.className = "cv";
+      cv.textContent = cell[0];
+      d.appendChild(ck); d.appendChild(cv);
+      cells.appendChild(d);
+    });
+    row.appendChild(cells);
+    table.appendChild(row);
+  });
+})();
+</script>
+</body>
+</html>
