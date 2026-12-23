@@ -1,0 +1,1108 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>化学反応TD 超兵器設計</title>
+<style>
+  :root{
+    --bg:#eef2f4; --panel:#ffffff; --panel2:#e4ecef; --ink:#16232b; --muted:#5b6d78;
+    --line:#c9d6dd; --teal:#0e7c86; --teal-soft:#d7eef0; --amber:#b96a00; --amber-soft:#fbeed3;
+    --water:#2470c9; --fire:#d64f2a; --volt:#a88700;
+    --decided:#1e7d4f; --decided-soft:#dcf0e4;
+    --base:#8a5a00; --base-soft:#f7ead0;
+    --open:#a03a5c; --open-soft:#f8e2ea;
+    --code-bg:#14202a; --code-ink:#e8f4fa;
+    --shadow:0 1px 3px rgba(18,40,52,.10),0 8px 24px rgba(18,40,52,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0c141a; --panel:#14212b; --panel2:#1a2b38; --ink:#e6eef3; --muted:#9db2be;
+      --line:#2a3f4e; --teal:#3fc3cf; --teal-soft:#12333a; --amber:#f0a63c; --amber-soft:#3a2a10;
+      --water:#5ea2e8; --fire:#f07a52; --volt:#e8c53a;
+      --decided:#4cc38a; --decided-soft:#123527;
+      --base:#e8b45a; --base-soft:#382a10;
+      --open:#f08bb0; --open-soft:#3a1a28;
+      --code-bg:#060c11; --code-ink:#d9eef9;
+      --shadow:0 1px 3px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} *{transition:none!important} }
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic","Noto Sans JP",sans-serif;
+    line-height:1.7;font-size:16px;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 72px}
+  h1,h2,h3{line-height:1.35;margin:0}
+  p{margin:0}
+  .mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+  button,select,input{min-height:40px;font:inherit}
+
+  .hero{padding:16px 0 4px}
+  .hero h1{font-size:clamp(1.7rem,5.2vw,2.7rem);font-weight:800;letter-spacing:.01em}
+  .hero h1 .w{color:var(--water)} .hero h1 .f{color:var(--fire)} .hero h1 .t{color:var(--volt)}
+  .lead{margin-top:12px;color:var(--muted);max-width:46em}
+  .lead strong{color:var(--ink)}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px;font-size:.88rem;color:var(--muted)}
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:.76rem;font-weight:700;
+    padding:2px 10px;border-radius:999px;line-height:1.7;white-space:nowrap;vertical-align:2px}
+  .badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+  .b-decided{background:var(--decided-soft);color:var(--decided)}
+  .b-base{background:var(--base-soft);color:var(--base)}
+  .b-open{background:var(--open-soft);color:var(--open)}
+  .b-plain{background:var(--panel2);color:var(--muted)}
+  .b-plain::before{display:none}
+
+  nav.toc{position:sticky;top:0;z-index:10;background:var(--bg);padding:12px 0 10px;margin-top:24px;
+          border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
+  nav.toc a{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border-radius:10px;
+            background:var(--panel);border:1px solid var(--line);color:var(--ink);text-decoration:none;
+            font-size:.9rem;font-weight:700}
+  nav.toc a:hover{border-color:var(--teal);color:var(--teal)}
+
+  section{margin-top:46px;scroll-margin-top:76px}
+  .sec-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .sec-head h2{font-size:1.45rem}
+  .sec-note{color:var(--muted);max-width:48em;margin-bottom:18px}
+  .sec-note strong{color:var(--ink)}
+
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+  .tile .num{font-size:1.85rem;font-weight:800;line-height:1.15}
+  .tile .num small{font-size:.95rem;font-weight:700;color:var(--muted)}
+  .tile .lab{font-size:.85rem;color:var(--muted);margin-top:2px}
+  .tile.c1 .num{color:var(--teal)} .tile.c2 .num{color:var(--fire)} .tile.c3 .num{color:var(--amber)}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow)}
+  .rules{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
+  .rules li{padding:11px 0;border-top:1px solid var(--line)}
+  .rules li:first-child,.rules li:nth-child(2){border-top:none;padding-top:2px}
+  .rules b{display:block}
+  .rules span{color:var(--muted);font-size:.93rem}
+
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--panel);
+    border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+  table{border-collapse:collapse;width:100%;min-width:760px;font-size:.94rem}
+  th,td{padding:11px 14px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
+  thead th{border-top:none;background:var(--panel2);font-size:.82rem;letter-spacing:.04em;white-space:nowrap}
+  tbody th{white-space:nowrap;font-weight:800}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td .sub{display:block;color:var(--muted);font-size:.85rem}
+  .zero{color:var(--muted);opacity:.55}
+  .hot{font-weight:800;color:var(--teal)}
+  .mode{white-space:nowrap;font-weight:700}
+
+  .formula{background:var(--code-bg);color:var(--code-ink);border-radius:16px;padding:22px;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:clamp(.92rem,2.6vw,1.12rem);
+    line-height:1.9;overflow-x:auto;white-space:nowrap;box-shadow:var(--shadow)}
+  .formula .cm{opacity:.65;font-size:.85em}
+  .formula .hl{color:#ffd23e;font-weight:700}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .note{background:var(--amber-soft);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .note b{color:var(--amber)}
+  .note p{font-size:.94rem;margin-top:4px}
+
+  .conv{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:12px}
+  .conv .c{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+  .conv .k{font-size:.82rem;color:var(--muted);font-weight:700}
+  .conv .f{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;margin:6px 0 4px;font-size:.98rem;word-break:break-all}
+  .conv .d{font-size:.86rem;color:var(--muted);line-height:1.6}
+
+  /* scale guide */
+  table.fit{min-width:0}
+  table.fit th,table.fit td{padding:10px 12px}
+  tr.unit-row td,tr.unit-row th{background:var(--teal-soft)}
+  .unit-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:12px}
+  .unit-strip .u{background:var(--teal-soft);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .unit-strip .u .k{font-size:.82rem;color:var(--muted);font-weight:700}
+  .unit-strip .u .v{font-size:1.35rem;font-weight:800;line-height:1.3;color:var(--teal)}
+  .subhead{margin-top:28px;font-size:1.1rem}
+  @media (max-width:820px){
+    .unit-strip{grid-template-columns:1fr 1fr}
+    table.fit{font-size:.86rem}
+    table.fit th,table.fit td{padding:8px 7px}
+  }
+  @media (max-width:480px){ .unit-strip{grid-template-columns:1fr 1fr} }
+
+  /* conversion matrix */
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .mx-defs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+  .mx-def{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
+  .mx-def b{display:block}
+  .mx-def span{color:var(--muted);font-size:.9rem}
+  .mx-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 12px}
+  .mx-count{font-weight:800;font-variant-numeric:tabular-nums}
+  .mx-msg{color:var(--muted);font-size:.9rem}
+  .matrix{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+  .mx-head,.mx-row{display:grid;grid-template-columns:172px repeat(4,1fr)}
+  .mx-head{background:var(--panel2);font-size:.84rem;font-weight:800}
+  .mx-head>div{padding:10px 12px;border-left:1px solid var(--line)}
+  .mx-head>div:first-child{border-left:none}
+  .mx-head small{display:block;color:var(--muted);font-weight:700}
+  .mx-row{border-top:1px solid var(--line)}
+  .mx-cells{display:contents}
+  .mx-weapon{padding:14px 12px;font-weight:800;line-height:1.45}
+  .mx-weapon small{display:block;color:var(--muted);font-weight:700;font-size:.8rem;margin-top:2px}
+  .mx-cell{padding:12px;border-left:1px solid var(--line);display:grid;gap:8px;align-content:start}
+  .mx-item{font-weight:800;font-size:.92rem;line-height:1.45}
+  .mx-item .mx-mean{display:block;color:var(--muted);font-weight:700;font-size:.84rem}
+  .mx-cell select,.mx-cell input[type=text]{width:100%;min-height:40px;padding:7px 10px;
+    border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:.92rem}
+  .mx-cell select.chosen{border-color:var(--teal);background:var(--teal-soft)}
+  @media (max-width:900px){
+    .mx-defs{grid-template-columns:1fr}
+    .matrix{background:transparent;border:none;box-shadow:none;overflow:visible;display:grid;gap:12px}
+    .mx-head{display:none}
+    .mx-row{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+    .mx-weapon{background:var(--panel2);padding:12px 16px}
+    .mx-weapon small{display:inline;margin-left:8px}
+    .mx-cells{display:grid;grid-template-columns:1fr 1fr}
+    .mx-cell{border-left:none;border-top:1px solid var(--line)}
+    .mx-cell:nth-child(odd){border-right:1px solid var(--line)}
+    .mx-cell:nth-child(-n+2){border-top:none}
+  }
+  @media (max-width:560px){
+    .mx-cells{grid-template-columns:1fr}
+    .mx-cell:nth-child(odd){border-right:none}
+    .mx-cell:nth-child(2){border-top:1px solid var(--line)}
+    .mx-cell{grid-template-columns:104px 1fr;align-items:start}
+    .mx-item{padding-top:8px}
+  }
+
+  /* specified formulas */
+  .spec-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .spec-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow)}
+  .spec-card h3{font-size:1.02rem;margin-bottom:8px}
+  .spec-card h3 small{color:var(--muted);font-size:.82rem;margin-left:8px}
+  .spec-row{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:.93rem}
+  .spec-row b{line-height:1.5}
+  .spec-row b small{display:block;color:var(--muted);font-weight:700;font-size:.8rem}
+  .spec-f{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;word-break:break-word}
+  .spec-note{color:var(--muted);font-size:.9rem;margin-top:10px}
+  .check-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  @media (max-width:820px){.spec-grid,.check-grid{grid-template-columns:1fr}}
+  @media (max-width:480px){.spec-row{grid-template-columns:78px 1fr}}
+
+  /* calculator */
+  .calc{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:22px}
+  .calc-controls{display:grid;grid-template-columns:1fr 1.3fr 1.5fr 1.5fr;gap:14px}
+  .field label{display:block;font-size:.84rem;font-weight:700;color:var(--muted);margin-bottom:6px}
+  .field select,.field input[type=number]{width:100%;padding:8px 12px;border:1.5px solid var(--line);
+    border-radius:10px;background:var(--bg);color:var(--ink)}
+  .field input[type=range]{width:100%;accent-color:var(--teal);min-height:40px}
+  .wave-row{display:grid;grid-template-columns:1fr 92px;gap:10px;align-items:center}
+  .calc-out{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+  .out{background:var(--panel2);border-radius:14px;padding:14px 16px}
+  .out .k{font-size:.8rem;color:var(--muted);font-weight:700}
+  .out .v{font-size:1.5rem;font-weight:800;line-height:1.3;font-variant-numeric:tabular-nums}
+  .out .d{font-size:.82rem;color:var(--muted);line-height:1.55}
+  .alloc{margin-top:20px;display:grid;gap:10px}
+  .alloc-row{display:grid;grid-template-columns:118px 1fr 210px;gap:12px;align-items:center;font-size:.93rem}
+  .alloc-row .name{font-weight:800}
+  .alloc-row .name small{display:block;color:var(--muted);font-weight:600;font-size:.78rem}
+  .bar{height:16px;background:var(--panel2);border-radius:8px;overflow:hidden;position:relative}
+  .bar i{display:block;height:100%;background:var(--teal);border-radius:8px;transition:width .25s}
+  .bar i.roll{position:absolute;top:0;left:0;background:var(--amber);opacity:.85}
+  .alloc-row .val{font-variant-numeric:tabular-nums;text-align:right}
+  .alloc-row .val .sub{display:block;color:var(--muted);font-size:.8rem}
+  .calc-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;align-items:center}
+  .btn{appearance:none;border:1.5px solid var(--teal);background:var(--teal);color:#fff;font-weight:800;
+    border-radius:12px;padding:10px 20px;cursor:pointer;min-height:44px}
+  .btn.ghost{background:transparent;color:var(--teal)}
+  .btn:active{transform:translateY(1px)}
+  .calc-msg{font-size:.9rem;color:var(--muted)}
+  .warnline{margin-top:14px;background:var(--open-soft);color:var(--open);border-radius:12px;
+    padding:12px 16px;font-weight:700;font-size:.93rem;display:none}
+  .warnline.show{display:block}
+
+  /* undecided */
+  .open-list{display:grid;gap:12px}
+  .open-item{background:var(--panel);border:1.5px dashed var(--open);border-radius:16px;padding:18px 20px;
+    display:grid;grid-template-columns:74px 1fr;gap:16px;box-shadow:var(--shadow)}
+  .open-item .uid{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;font-size:1.15rem;color:var(--open)}
+  .open-item h3{font-size:1.05rem;margin-bottom:4px}
+  .open-item p{color:var(--muted);font-size:.94rem}
+  .open-item p strong{color:var(--ink)}
+  .open-item ul{margin:8px 0 0;padding-left:1.2em;color:var(--muted);font-size:.93rem}
+  .open-item.resolved{border:1.5px solid var(--decided)}
+  .open-item.resolved .uid{color:var(--decided)}
+  .open-item.almost{border-color:var(--amber)}
+  .open-item.almost .uid{color:var(--amber)}
+  .decision-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
+  .decision-list li{padding:11px 0;border-top:1px solid var(--line)}
+  .decision-list li:first-child,.decision-list li:nth-child(2){border-top:none;padding-top:2px}
+  .decision-list b{display:block}
+  .decision-list span{color:var(--muted);font-size:.93rem}
+  @media (max-width:820px){.decision-list{grid-template-columns:1fr}.decision-list li:nth-child(2){border-top:1px solid var(--line);padding-top:11px}}
+
+  /* template */
+  .tpl-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .tpl-head p{color:var(--muted);font-size:.93rem;max-width:40em}
+  pre.tpl{background:var(--code-bg);color:var(--code-ink);border-radius:16px;padding:20px;margin:0;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.86rem;line-height:1.75;
+    overflow-x:auto;white-space:pre;box-shadow:var(--shadow);max-height:560px;overflow-y:auto}
+  .copy-ok{font-weight:800;color:var(--decided);font-size:.92rem;min-height:1.4em}
+
+  footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:.88rem}
+
+  @media (max-width:820px){
+    .tiles{grid-template-columns:1fr 1fr 1fr}
+    .conv{grid-template-columns:1fr 1fr}
+    .calc-controls{grid-template-columns:1fr}
+    .calc-out{grid-template-columns:1fr 1fr}
+    .rules{grid-template-columns:1fr}
+    .rules li:nth-child(2){border-top:1px solid var(--line);padding-top:11px}
+    .grid2{grid-template-columns:1fr}
+    .alloc-row{grid-template-columns:92px 1fr}
+    .alloc-row .val{grid-column:2;text-align:left}
+    .open-item{grid-template-columns:1fr;gap:4px}
+  }
+  @media (max-width:480px){
+    .wrap{padding:20px 14px 64px}
+    .tiles{grid-template-columns:1fr}
+    .conv{grid-template-columns:1fr}
+    .calc{padding:16px}
+    .card{padding:16px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>反応TD <span class="w">超</span><span class="f">兵</span><span class="t">器</span>設計</h1>
+    <p class="lead">中央タワーのベースショットに並ぶ、<strong>5スロットの超兵器</strong>だけを扱う設計シート。性能は1つの分配ポイントを共通4項目へ振り分けて決まり、個体ごとに属性・連接対象・分配がランダムに決まる。ここでは<strong>決定・土台・未決定</strong>を混ぜずに並べる。2026-12-22の回答で共通ルールとU07が決まり、その後の確定でU06の最低保証も決まってU06は解決した。U05の変換式は<strong>超兵器ごと・項目ごとに指定済み</strong>（ブランチ・斬波はCD型／連接型の2エントリ）で、変数は <span class="mono">x=max(1, P×s)</span>（項目ごとの性能値、最低1クランプ）で確定し、連接確率・上書き確率の%読みも確定した。イージスビットの回転枠は発射間隔短縮ではなく<strong>射程（タワー射程比）<span class="mono">1+s</span></strong>に変更され、発射間隔が約162秒になるという未確認は解消した。あわせてブランチの枝数は上限8、ブランチ・斬波のドロップ重みは元の重みをCD型／連接型で半分ずつに分け、武器別重みは廃止して正規化配列は一様抽選で確定した。早期に上限へ張り付いていたミサイル数・ブランチ世代・枝数は対数式へ置き換え、上限到達をx=350付近（ミサイルx≧334、世代・枝数x≧316）にずらして確定した。自己参照・循環は<strong>起点なしのため発動しない</strong>扱いに修正し、警告も起点がない旨を表示する。格倍率（参照ウェーブが50の倍数で1.3）は<strong>廃止</strong>し、分配Pは <span class="mono">P=10+10×(ティア+(参照ウェーブ/50)^(2/3))</span> になった。分配の最低保証は、最小項目 <span class="mono">s_min&lt;0.05</span> のとき全項目へ <span class="mono">s'=1+0.95×(s-1)/(1-s_min)</span> を適用する形で確定し（最小項目はちょうど0.05、再正規化なしで合計は最大1.15）、「キャパシティへ溜まる量は性能値あり」は廃止して、属性キャパシティへ溜まる量は<strong>属性ダメージ×反応係数のみ</strong>になった。連接判定イベントと照準・座標指定も武器ごとに確定し、連接判定は<strong>1回の発動につき1回</strong>（弾数・判定tickごとではない）で、イージスビットは連接起点にならない。基礎威力・基礎規模は<strong>変換式の係数そのものが基礎値</strong>であり、旧い基礎値の帯は廃止した。ブラックホールの持続時間はヴォルテックスと同じ <span class="mono">5+1.5^(d/10)</span> 秒で、規模は吸引半径 <span class="mono">80+r*5</span> と持続の両方を指す。ブランチ連接型の規模にもCD型と同じ分裂角度 <span class="mono">360*s</span> が付き、変数は <span class="mono">x=max(1,P×s)</span>、<span class="mono">d=x^(2/3)</span>（下限クランプ後のxで計算）、<span class="mono">r=10*(d/10)^2=d^2/10</span>（成長幅が渋いため、r自体を旧定義 <span class="mono">d/10</span> の10倍の二乗へ再定義）で統一した。等分ではrが約0.90（T1W1）→5.43（T6W50）→25.6（T6W4000）となる。すでに <span class="mono">r^2</span> だったブラックホール吸引半径と斬波の長さは指数を解除して <span class="mono">80+r*5</span> と <span class="mono">80+r*20</span> になり、二重の二乗は解消した（T6W4000等分で吸引半径約208・斬撃の長さ約591）。属性統一の持続 <span class="mono">10+r^1.3*5</span> はそのまま伸び、T6W4000等分で約348秒。座標指定型（ヴォルテックス・ブラックホール）の操作は、<strong>超兵器発射ボタンを押すと座標指定状態に入り、再度押すと解除</strong>され、座標指定状態で<strong>ボタン以外の場所をクリックするとその座標へ発射</strong>する。周回軌道系（デュプリケーター・イージスビット）の規模には、周回半径に加えて角速度 <span class="mono">45+180*s [°/s]</span> が付く（等分s=0.25で90°/s、1周4秒）。</p>
+    <div class="legend">
+      <span><span class="badge b-decided">決定</span> 本人が決めた仕様</span>
+      <span><span class="badge b-base">土台</span> 土台として採用済み・数値は実装時に詰める</span>
+      <span><span class="badge b-open">未決定</span> これから決める項目</span>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="目次">
+    <a href="#overview">概要</a>
+    <a href="#common">共通ルール</a>
+    <a href="#weapons">超兵器10種</a>
+    <a href="#cost">性能コスト</a>
+    <a href="#scale">スケール目安</a>
+    <a href="#translate">翻訳表</a>
+    <a href="#matrix">変換式マトリクス</a>
+    <a href="#drop">ドロップ重み</a>
+    <a href="#calc">試算機</a>
+    <a href="#open">決定状況 U05〜U08</a>
+    <a href="#template">詳細決定テンプレート</a>
+  </nav>
+
+  <section id="overview">
+    <div class="sec-head"><h2>概要</h2><span class="badge b-decided">決定</span></div>
+    <p class="sec-note">超兵器はラン外の永続強化とは別系統で、<strong>ドロップ個体そのものが性能を持つ</strong>。装備枠・属性・連接のルールは以下の通り。</p>
+    <div class="tiles">
+      <div class="tile c1"><div class="num">5<small> スロット</small></div><div class="lab">装備枠。ボタン型・連接型・座標指定型が混在する</div></div>
+      <div class="tile c2"><div class="num">1<small> ドロップ / ラン</small></div><div class="lab">ラン終了時に到達ウェーブ（参照ウェーブ）で抽選。性能と属性は完全ランダム</div></div>
+      <div class="tile c3"><div class="num">10<small> 種</small></div><div class="lab">属性置換・統一⇔加速から斬波まで。ティア別ドロップ重みを持つ</div></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <ul class="rules">
+        <li><b>属性は個体ごとに固定（例外あり）</b><span>水・火・雷のいずれかがドロップ時に決まり、装備しても変わらない。例外はイージスビットで、現在のベースショット属性に追従する。属性置換・統一の発動中は飛翔体属性が上書きされる。</span></li>
+        <li><b>連接対象はスロット番号で指定</b><span>連接型は「どのスロットの超兵器に連なるか」もランダム性能の一部として個体に刻まれる。抽選は1〜5の一様乱数。</span></li>
+        <li><b>自己参照・循環は起点なしで不発</b><span>連接対象を持つのは連接型だけなので、自己参照や連接の輪（A→B→A）では全員が連接型となり、最初に発射する起点が存在せず発動しない。配置自体は禁止せず、起点がない旨の警告を表示する。A→B→C のような連鎖自体は許可する。</span></li>
+        <li><b>発動方式は3系統</b><span>ボタンで使うクールダウン型、他の超兵器に確率で連なる連接型、座標指定型。座標指定型は発射ボタンを押すと座標指定状態に入り（再度押すと解除）、ボタン以外の場所をクリックするとその座標へ発射する。</span></li>
+        <li><b>不要品は売却</b><span>売って通貨にする。売却価格は分配ポイントの指数で決まる（後述）。超兵器自体は買えない前提の経済。</span></li>
+        <li><b>レアリティは廃止</b><span>強さは分配ポイントの大きさだけで表す。ティアと到達ウェーブが上がるほど大きな個体が出る。</span></li>
+      </ul>
+    </div>
+  </section>
+
+
+  <section id="common">
+    <div class="sec-head"><h2>共通ルール</h2><span class="badge b-decided">決定（2026-12-22）</span></div>
+    <p class="sec-note">個別武器の変換式より先に固まった共通仕様。連接判定と照準は共通化せず<strong>武器ごとに各個指定</strong>する方針で、その各個指定も確定した（下表）。原則として連接判定は<strong>1回の発動につき1回</strong>で、ミサイルの弾数やヴォルテックスの判定tickごとに判定はしない。これにより連接確率の意味が武器で桁違いに変わることを避ける。</p>
+    <div class="card">
+      <ul class="decision-list">
+        <li><b>連接判定イベント：各個指定で確定</b><span>原則は<strong>1回の発動につき1回</strong>。発射時／効果発動時／複製発動時のどれかは武器ごとに下表の通り。イージスビットは常時発射で頻度が桁違いになるため<strong>連接起点にならない</strong>。</span></li>
+        <li><b>照準・座標指定：各個指定で確定</b><span>自動照準／優先ターゲット追従（またはその方向）／クリック座標指定／指定なし（全体）の使い分けは下表の通り。設置型のヴォルテックス・ブラックホールはクリック座標指定で、連接型は発動時にクリックできないため自動照準・優先追従に寄せる。座標指定の操作は、<strong>超兵器発射ボタンを押すと座標指定状態に入り、再度押すと解除</strong>され、座標指定状態で<strong>ボタン以外の場所をクリックするとその座標へ発射</strong>する。</span></li>
+        <li><b>CD開始時点：ボタン押下時、ただし座標指定型は発射クリック時</b><span>通常は効果終了時ではなく、ボタンを押した時点からクールダウンが始まる。座標指定型は座標指定状態に入った時点ではなく、ボタン以外の場所をクリックして発射した時点から始まる（再押下で解除した場合は発射していないのでCDは始まらない）。</span></li>
+        <li><b>ダメージ基準：基本ダメージ×威力倍率で統一</b><span>超兵器ダメージはこの基準に威力分配の倍率を掛ける形で統一する。</span></li>
+        <li><b>属性ダメージ：反応係数を適用</b><span>属性キャパシティへ溜まる量は<strong>属性ダメージ×反応係数のみ</strong>。「キャパシティへ溜まる量は性能値あり」は廃止し、超兵器の性能値による別枠の充填量はない。</span></li>
+        <li><b>その他共通規則</b><span>追加の共通規則は現時点ではなし（空欄回答）。</span></li>
+      </ul>
+    </div>
+    <h3 class="subhead">連接判定イベントと照準・座標指定（各個指定・確定）</h3>
+    <p class="sec-note">連接判定は<strong>1回の発動につき1回</strong>。ブランチと斬波はCD型・連接型とも同じ判定・照準とする。座標指定型は発射ボタン押下で座標指定状態に入り、再度押下で解除、ボタン以外の場所のクリックでその座標へ発射する。</p>
+    <div class="table-wrap"><table class="fit">
+      <thead><tr><th>超兵器</th><th>連接判定イベント</th><th>照準・座標指定</th></tr></thead>
+      <tbody>
+        <tr><th>属性置換・統一⇔加速</th><td>効果発動時1回</td><td>指定なし（全体）</td></tr>
+        <tr><th>レールガン</th><td>発射時1回</td><td>優先ターゲット追従、なければ自動照準</td></tr>
+        <tr><th>ミサイル</th><td>発射時1回</td><td>自動照準（弾ごとに分散、優先ターゲット優先）</td></tr>
+        <tr><th>ミサイル（連接型）</th><td>発射時1回</td><td>自動照準（弾ごとに分散、優先ターゲット優先）</td></tr>
+        <tr><th>ブランチ（CD型・連接型）</th><td>発射時1回</td><td>優先ターゲット方向、なければ自動照準</td></tr>
+        <tr><th>ヴォルテックス</th><td>効果発動時1回</td><td>座標指定（発射ボタンで指定状態に入り、ボタン以外クリックで発射、再押下で解除）</td></tr>
+        <tr><th>ブラックホール</th><td>効果発動時1回</td><td>座標指定（発射ボタンで指定状態に入り、ボタン以外クリックで発射、再押下で解除）</td></tr>
+        <tr><th>デュプリケーター</th><td>複製発動時1回</td><td>参照武器の対象・座標を複製</td></tr>
+        <tr><th>イージスビット</th><td><strong>連接起点にならない</strong></td><td>優先ターゲット追従</td></tr>
+        <tr><th>斬波（CD型・連接型）</th><td>発射時1回</td><td>優先ターゲット方向、なければ自動照準</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="weapons">
+    <div class="sec-head"><h2>超兵器10種</h2><span class="badge b-decided">候補・方式の一部は決定</span></div>
+    <p class="sec-note">並び順はドロップ重み表と共通。発動方式のうち<strong>属性置換・統一⇔加速／ヴォルテックス／ブラックホール＝CD型、ブランチ＝両用</strong>は2026-12-21に決定済み。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>名称</th><th>発動方式</th><th>効果の概要</th><th>備考</th></tr></thead>
+      <tbody>
+        <tr><td class="num">1</td><th>属性置換・統一⇔加速</th><td class="mode">CD型</td>
+          <td>一定時間タイムスケールが増加する。ただし飛翔体の属性を上書きする。</td>
+          <td>統一先は現在のベースショット属性。上書きは既存飛翔体と持続中新規発射の両方。加速倍率は <span class="mono">1+log10(x)*4/10</span>、弾数項目は<strong>上書き確率</strong> <span class="mono">10+log5(x)*8</span>。持続時間はタイムスケールで割られる <span class="badge b-decided">U08 解決</span><span class="sub">x=max(1, P×s) で確定。上書き確率は%読みで確定</span></td></tr>
+        <tr><td class="num">2</td><th>レールガン</th><td class="mode">ボタン型</td>
+          <td>貫通する一撃を優先ターゲットへ（なければ自動照準で）撃つ。連接判定は発射時1回。発射は1発固定で、弾数分配は貫通数に読み替える。</td>
+          <td>飛翔は<strong>レイキャスト判定</strong>、射程は無限（10000U程度）</td></tr>
+        <tr><td class="num">3</td><th>ミサイル</th><td class="mode">ボタン型</td>
+          <td>複数発射、着弾でAoE。ベジェ曲線による誘導時間<strong>0.8秒固定の必中誘導</strong>で、ターゲットは発射前に照準する。</td>
+          <td>揺らぎは制御点の数と範囲倍率（自身と目標を基準直径とした円）。装飾扱いで分配外。同時発射数は <span class="mono">min(32, 1+floor(log2(x)*3.7))</span> で、上限32発への到達はx≧334</td></tr>
+        <tr><td class="num">4</td><th>ミサイル（連接型）</th><td class="mode">連接型</td>
+          <td>ミサイルの連接版。連接先の超兵器の発動に確率で連なって複数発射し、AoEで爆発する。</td>
+          <td>誘導仕様はミサイルと共通。同時発射数は通常型と同じ <span class="mono">min(32, 1+floor(log2(x)*3.7))</span>（上限32発、到達x≧334）</td></tr>
+        <tr><td class="num">5</td><th>ブランチ</th><td class="mode">両用</td>
+          <td>フラクタル状のダメージ範囲を発生させる。分岐が世代ごとに広がる。</td>
+          <td>CD型・連接型の2エントリで変換式を指定。ドロップ重みは元の重みをCD型／連接型で半分ずつに分ける。分岐世代は <span class="mono">min(6, 1+floor(log10(x)*2))</span>（上限6）、枝数は <span class="mono">min(8, 2+floor(log10(x)*2.4))</span>（上限8）で、どちらも上限到達はx≧316。生成規則は<a href="#matrix">変換式マトリクス</a>参照</td></tr>
+        <tr><td class="num">6</td><th>ヴォルテックス</th><td class="mode">CD型</td>
+          <td>発射ボタンを押して座標指定状態に入り、ボタン以外をクリックした座標にダメージ判定を発生させる。再度ボタン押下で座標指定を解除。</td>
+          <td>半径と持続の両方に規模が効く。連接判定は効果発動時1回</td></tr>
+        <tr><td class="num">7</td><th>ブラックホール</th><td class="mode">CD型</td>
+          <td>発射ボタンを押して座標指定状態に入り、ボタン以外をクリックした座標に発生して、ダメージなしで敵を牽引する。再度ボタン押下で座標指定を解除。</td>
+          <td>威力分配は吸引力、弾数項目は<strong>ビット数</strong>に読み替える。規模は吸引半径 <span class="mono">80+r*5</span> と持続 <span class="mono">5+1.5^(d/10)</span> 秒（ヴォルテックスと同じ）。連接判定は効果発動時1回</td></tr>
+        <tr><td class="num">8</td><th>デュプリケーター</th><td class="mode">連接型</td>
+          <td>衛星軌道で周回するビット。連接先の超兵器の追加攻撃を行う。</td>
+          <td>規模は周回半径 <span class="mono">s*1.2</span>（タワー射程比）と角速度 <span class="mono">45+180*s [°/s]</span>。連接判定は複製発動時1回で、対象・座標は参照武器のものを複製する</td></tr>
+        <tr><td class="num">9</td><th>イージスビット</th><td class="mode">衛星軌道</td>
+          <td>衛星軌道を周回するベースショットプラットフォーム。</td>
+          <td>弾はベースショット扱い。属性は個体固定の例外としてベースショット追従。照準は優先ターゲット追従で、<strong>連接起点にはならない</strong>。アドショット・クリティカル等も適用 <span class="badge b-decided">U07 解決</span><span class="sub">回転枠は発射間隔短縮ではなく<strong>射程（タワー射程比）<span class="mono">1+s</span></strong>（等分s=0.25で1.25）。規模は周回半径 <span class="mono">s*0.2</span>（係数を1.2から0.2へ変更）と角速度 <span class="mono">45+180*s [°/s]</span> で、射程との関係は未確認</span></td></tr>
+        <tr><td class="num">10</td><th>斬波</th><td class="mode">連接型／CD型</td>
+          <td>斬撃様のダメージ判定を発生させる。照準は優先ターゲット方向、なければ自動照準で、連接判定は発射時1回。</td>
+          <td>CD型・連接型の2エントリで変換式を指定。ドロップ重みは元の重みをCD型／連接型で半分ずつに分ける</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="cost">
+    <div class="sec-head"><h2>性能コストと変換</h2><span class="badge b-decided">決定</span></div>
+    <p class="sec-note">性能値ポイント（分配ポイント P）は<strong>ティアと到達ウェーブ</strong>で決まる。共通4項目（威力・回転・規模・弾数）への振り分けは、項目の数だけ0〜1を独立抽選して合計で割った<strong>正規化配列値 s</strong>（抽選直後は4項目で合計1、平均0.25）で表す。正規化配列は<strong>一様抽選で確定</strong>し、旧・武器別重み（主力2・標準1・弱0.5）は<strong>廃止</strong>した。最小項目 <span class="mono">s_min</span> が0.05未満の個体には<strong>最低保証</strong> <span class="mono">s'=1+0.95×(s-1)/(1-s_min)</span> を全項目へ適用し、最小項目をちょうど0.05まで持ち上げる（再正規化はせず、合計は最大1.15まで増える。詳細は下の最低保証の項）。その s をどう変換するかは一括ではなく、<strong>超兵器ごと・項目ごとに指定</strong>する（<a href="#matrix">変換マトリクス</a>）。<span class="mono">P×s</span> を変換する場合の入力を <span class="mono">x = max(1, P×s)</span> とし、最低1にクランプする（本人指定）。</p>
+    <div class="formula">分配P = 10 + 10 × (ティア + (参照ウェーブ / 50)<sup>2/3</sup>)<br>
+      <span class="cm">格倍率（参照ウェーブが50の倍数で1.3、それ以外1）は廃止。50の倍数ウェーブでも跳ね上がらず、Pはウェーブに対して単調に増える</span><br>
+      <span class="cm">参照ウェーブ = ランの到達ウェーブ。ティアはT1始まり、MVPはT6まで</span></div>
+    <div class="grid2">
+      <div class="note"><b>格倍率は廃止</b><span class="badge b-decided" style="margin-left:8px">決定</span>
+        <p>旧・格倍率（参照ウェーブが50の倍数で1.3、それ以外1）は廃止した。50Wで得たPが51Wで下がる段差はなくなり、大ボス直後に撤退する誘因も消えた。例えばT6ではW50でP=80、W51で約80.1と、ウェーブが進むほどPは増え続ける。</p></div>
+      <div class="note"><b>売却価格</b><span class="badge b-decided" style="margin-left:8px">決定</span>
+        <p class="mono" style="font-size:1.02rem">売却価格 = 1 × 2<sup>(分配P / 10)</sup> × 報酬倍率</p>
+        <p>係数は1。売却価格にも報酬倍率を掛ける。</p></div>
+    </div>
+
+    <div class="note" style="margin-top:12px"><b>最低保証（分配の下限）</b><span class="badge b-decided" style="margin-left:8px">決定</span>
+      <p class="mono" style="font-size:1.02rem">s_min &lt; 0.05 のとき、全項目に s' = 1 + 0.95×(s-1)/(1-s_min) を適用</p>
+      <p>各項目から1を引いた値（最小項目は-0.95〜-1の範囲）を <span class="mono">0.95/(1-s_min)</span> 倍して1を足し戻す操作で、最小項目はちょうど0.05になり、他の項目も少しずつ持ち上がる（持ち上げ幅は小さい項目ほど大きい）。<strong>再正規化はしない</strong>ため合計 <span class="mono">s'</span> は1を超え、<span class="mono">s_min=0</span> のとき最大1.15、<span class="mono">s_min=0.05</span> では増分0で境界でも滑らかにつながる。例： <span class="mono">s=[0.02, 0.28, 0.30, 0.40] → s'≒[0.05, 0.302, 0.321, 0.418]</span>、合計約1.092。以後の変換式の <span class="mono">s</span> は、保証適用後の <span class="mono">s'</span> を指す。概算では約30%の個体で発動し、合計 <span class="mono">s'</span> の平均は約1.023（1項目あたり約0.256）。</p></div>
+
+    <div class="note" style="margin-top:12px"><b>U05 変換式は超兵器×項目ごとに指定済み</b><span class="badge b-decided" style="margin-left:8px">式を指定・xと%読み確定</span><span class="badge b-decided" style="margin-left:8px">基礎値＝変換式の係数</span>
+      <p>変換式は全体で一括決定せず、<strong>超兵器ごと・項目ごと</strong>に指定された。ブランチと斬波はCD型・連接型の2エントリがあるため、表は12エントリ×4項目になる。変数は <span class="mono">x=max(1, P×s)</span>（項目ごとの性能値で、最低1にクランプ）で確定し、<span class="mono">d=x^(2/3)</span> は<strong>下限クランプ後のx</strong>で計算して（P×s&lt;1でもx=1、d=1、r=0.1）、<span class="mono">r=10*(d/10)^2=d^2/10</span> とする（r自体を旧定義 <span class="mono">d/10</span> の10倍の二乗へ再定義）。連接確率 <span class="mono">1+log2(x)*5</span> と上書き確率 <span class="mono">10+log5(x)*8</span> はどちらも%読みで確定した。式と検算メモは<a href="#matrix">変換式マトリクス</a>に置いた。旧・武器別重み（主力2・標準1・弱0.5）は廃止し、正規化配列は一様抽選で確定した。<strong>基礎威力・基礎規模は変換式の係数そのものが基礎値</strong>で、別途基礎値を掛けたり足したりはしない。旧い基礎値の帯（CDの短・中・長や基礎弾数など）は廃止した。</p></div>
+
+    <h3 style="margin-top:28px;font-size:1.1rem">旧・従来の変換式（参考）— 指定済み変換式に置き換えられた案</h3>
+    <p class="sec-note">下の式は「10ポイント＝総火力2倍」に揃えた旧案で、現在の指定式ではない。スケール感の参考としてだけ残す。現在の式は<a href="#matrix">変換式マトリクス</a>を見ること。</p>
+    <div class="conv">
+      <div class="c"><div class="k">威力</div><div class="f">2^(x/10)</div><div class="d">ダメージ倍率。10ポイントで2倍。</div></div>
+      <div class="c"><div class="k">回転（ボタン型）</div><div class="f">2^(-x/10)</div><div class="d">クールダウン倍率。10ポイントでCDが半分。</div></div>
+      <div class="c"><div class="k">回転（連接型）</div><div class="f">1/(1+2^(-(x-8)/5))</div><div class="d">連接確率。x=8で50%、5ポイントごとにオッズが2倍。</div></div>
+      <div class="c"><div class="k">規模</div><div class="f">2^(x/20)</div><div class="d">半径倍率。面積で2倍になる読み。半径と持続の両方を持つ武器は、両方に半分ずつ効く。</div></div>
+      <div class="c"><div class="k">弾数（従来案）</div><div class="f">1 + Floor(x/10)</div><div class="d">x=max(1, P×s) 前提の従来案。現在の弾数は超兵器ごとに指定された変換式で決まるため、この旧式はそのままでは使わない。</div></div>
+    </div>
+    <p class="sec-note" style="margin-top:14px">共通4項目の意味：<strong>威力</strong>＝ダメージ倍率、<strong>回転</strong>＝ボタン型はクールダウン短縮・連接型は連接確率（イージスビットは例外で射程＝タワー射程比）、<strong>規模</strong>＝AoE半径・範囲・持続時間等を武器ごとに読み替え、<strong>弾数</strong>＝同時発射数・発生回数・ビット数。装飾（ミサイルの揺らぎ等）は分配外のランダムな見た目で、性能コストを消費しない。周回軌道系（デュプリケーター・イージスビット）の規模は周回半径と角速度 <span class="mono">45+180*s [°/s]</span> の両方を指す。</p>
+  </section>
+
+  <section id="scale">
+    <div class="sec-head"><h2>性能値のスケール目安</h2><span class="badge b-base">概算・目安（決定ではない）</span></div>
+    <p class="sec-note">分配Pの式と<strong>旧変換式</strong>に代表値を入れただけの<strong>概算</strong>（指定済み変換式の代表値は<a href="#matrix">マトリクス末尾の代表値表</a>）で、新しい決定事項ではない。現在の基礎威力・基礎規模は変換式の係数そのものが基礎値であり、ここは旧変換式で「倍率としてどれくらい動くか」を見るための概算。まず押さえる単位は<strong>「x=10で威力2倍」</strong>で、序盤の等分はその半分ほど、T6・W50の等分はその2倍になる。</p>
+
+    <h3 class="subhead" style="margin-top:0">分配Pの代表値と、等分したときの1項目 x = P/4</h3>
+    <div class="table-wrap" style="margin-top:12px"><table class="fit">
+      <thead><tr><th>条件</th><th class="num">分配P</th><th class="num">等分 x=P/4</th><th>読み方</th></tr></thead>
+      <tbody>
+        <tr><th>T1・W1</th><td class="num mono">約20.7</td><td class="num mono">約5.2</td><td>序盤の等分は「x=10の単位」の約半分</td></tr>
+        <tr><th>T1・W50</th><td class="num mono">30</td><td class="num mono">7.5</td><td>等分で単位の0.75個分</td></tr>
+        <tr><th>T3・W50</th><td class="num mono">50</td><td class="num mono">12.5</td><td>等分でも単位の1.25倍</td></tr>
+        <tr><th>T6・W50</th><td class="num mono">80</td><td class="num mono">20</td><td>MVP上限ティア。等分で単位の2倍</td></tr>
+        <tr><th>T6・W100</th><td class="num mono">約85.9</td><td class="num mono">約21.5</td><td>W50から倍のウェーブでもPは約+5.9だけ</td></tr>
+        <tr><th>T6・W500</th><td class="num mono">約116.4</td><td class="num mono">約29.1</td><td>等分でxが30に迫る領域</td></tr>
+        <tr><th>T6・W4000</th><td class="num mono">約255.7</td><td class="num mono">約63.9</td><td>等分で「x=10の単位」の約6.4個分</td></tr>
+        <tr><th>T1・W4000</th><td class="num mono">約205.7</td><td class="num mono">約51.4</td><td>ティア差は50P（5ティア分）</td></tr>
+        <tr><th>T6・W5000</th><td class="num mono">約285.4</td><td class="num mono">約71.4</td><td>W4000から1000ウェーブ進んでもPは約+29.8</td></tr>
+        <tr><th>T1・W5000</th><td class="num mono">約235.4</td><td class="num mono">約58.9</td><td>T6・W4000よりは低い</td></tr>
+      </tbody>
+    </table></div>
+    <p class="sec-note" style="margin-top:14px">増え方の目安：<strong>ティア+1で常に+10P</strong>。ウェーブ側は <span class="mono">(W/50)^(2/3)</span> で緩やかにしか伸びず、伸びの主役はティア。格倍率は廃止されたので50の倍数ウェーブでも跳ね上がらず、例えばT6ではW50のP=80がW51では約80.1へわずかに増えるだけ。等分xはあくまで平均の目安で、実際の個体は抽選で項目ごとに偏る。</p>
+
+    <h3 class="subhead">W4000以降のステータスペナルティ（想定）</h3>
+    <p class="sec-note">W4000以降は、<strong>ヘルスと基礎ダメージ</strong>にペナルティを設ける想定がある。<span class="badge b-open">想定段階</span> 超兵器の分配P自体は上の表の通り伸び続けるが、掛かる先の基礎ステータスが急速に痩せていく形になる。式の読みは確定していて、<strong>W4000未満はペナルティなし</strong>。</p>
+    <div class="formula">ステータス × 10<sup>−(max(0, (ウェーブ − 4000) / 50))<sup>2</sup></sup></div>
+    <div class="grid2">
+      <div class="note"><b>4000未満はペナルティなし</b><span class="badge b-decided" style="margin-left:8px">読み確定</span>
+        <p><span class="mono">max(0, …)</span> で下限を0に切るため、W4000未満では指数が0になり倍率は×1。W4000ちょうどでも×1で、ペナルティが効き始めるのはW4000を超えてから。</p>
+        <p>なお、ペナルティ自体はまだ想定段階で、採用するかどうか・対象ステータスの範囲は確定していない。</p></div>
+      <div class="note"><b>倍率例</b>
+        <p class="mono" style="font-size:.98rem;line-height:1.9">W4000未満　×1（ペナルティなし）<br>
+        W4000　×1（ペナルティなし）<br>
+        W4025　×約0.56<br>
+        W4050　×0.1<br>
+        W4100　×0.0001<br>
+        W4200　×10<sup>−16</sup><br>
+        W5000　×10<sup>−400</sup>（倍精度でもアンダーフローして0）</p>
+        <p>50ウェーブ進むごとに指数が二乗で効くため、実質的にはW4050〜4100あたりが到達限界の壁になる。W5000の行は、分配Pの式だけを伸ばした目安で、ペナルティ込みの実効ステータスはほぼ0という読みになる。</p></div>
+    </div>
+
+    <h3 class="subhead">単位は x=10</h3>
+    <div class="unit-strip">
+      <div class="u"><div class="k">威力</div><div class="v">2倍</div></div>
+      <div class="u"><div class="k">回転（CD型）</div><div class="v">CD半分</div></div>
+      <div class="u"><div class="k">回転（連接型）</div><div class="v">連接57%</div></div>
+      <div class="u"><div class="k">規模（半径）</div><div class="v">1.41倍</div></div>
+      <div class="u"><div class="k">弾数</div><div class="v">+1</div></div>
+    </div>
+    <p class="sec-note" style="margin-top:14px">xが10増えるごとに威力は2倍、CDは半分になる。弾数だけは連続量ではなく、<strong>xが10の倍数を跨ぐごとに+1</strong>の階段（変換値 <span class="mono">1+Floor(x/10)</span>）。</p>
+
+    <h3 class="subhead">xの変換表</h3>
+    <div class="table-wrap" style="margin-top:12px"><table class="fit">
+      <thead><tr><th class="num">x</th><th class="num">威力倍率</th><th class="num">CD倍率</th><th class="num">連接確率</th><th class="num">規模・半径倍率</th><th class="num">弾数変換値</th></tr></thead>
+      <tbody>
+        <tr><th class="num mono">0</th><td class="num mono">1.00</td><td class="num mono">1.00</td><td class="num mono">25%</td><td class="num mono">1.00</td><td class="num mono">1</td></tr>
+        <tr><th class="num mono">5</th><td class="num mono">1.41</td><td class="num mono">0.71</td><td class="num mono">40%</td><td class="num mono">1.19</td><td class="num mono">1</td></tr>
+        <tr class="unit-row"><th class="num mono">10</th><td class="num mono">2.00</td><td class="num mono">0.50</td><td class="num mono">57%</td><td class="num mono">1.41</td><td class="num mono">2</td></tr>
+        <tr><th class="num mono">15</th><td class="num mono">2.83</td><td class="num mono">0.35</td><td class="num mono">73%</td><td class="num mono">1.68</td><td class="num mono">2</td></tr>
+        <tr><th class="num mono">20</th><td class="num mono">4.00</td><td class="num mono">0.25</td><td class="num mono">84%</td><td class="num mono">2.00</td><td class="num mono">3</td></tr>
+        <tr><th class="num mono">25</th><td class="num mono">5.66</td><td class="num mono">0.18</td><td class="num mono">91%</td><td class="num mono">2.38</td><td class="num mono">3</td></tr>
+        <tr><th class="num mono">30</th><td class="num mono">8.00</td><td class="num mono">0.13</td><td class="num mono">95%</td><td class="num mono">2.83</td><td class="num mono">4</td></tr>
+        <tr><th class="num mono">40</th><td class="num mono">16.0</td><td class="num mono">0.06</td><td class="num mono">99%</td><td class="num mono">4.00</td><td class="num mono">5</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 class="subhead">実感に直すと</h3>
+    <div class="grid2">
+      <div class="note"><b>CDとAoE半径の例</b>
+        <p>旧変換式の読み方として、仮にCD10秒に掛けると、x=7.5（T1・W50の等分）で約6.0秒、x=20（T6・W50の等分）で2.5秒。AoE半径100Uに掛けると、x=7.5で約130U、x=20で200Uになる。半径は面積で効くので、面積ではそれぞれ約1.7倍・4倍。</p></div>
+      <div class="note"><b>弾数は序盤ほぼ増えない</b>
+        <p>弾数はx≥10で初めて+1になる。序盤P約20.7では、弾数項目に全体の48%以上のシェアが寄らないと増えない。T1・W50（P=30）でも等分x=7.5ではまだ+0で、シェア約33%以上でようやく+1。等分で変換値3（+2）になるのはT6・W50級から。</p></div>
+      <div class="note"><b>連接確率は飽和する</b>
+        <p>連接確率はx=20で84%、x=29.1（T6・W500の等分）で約95%。x=15の73%から20の84%までは大きく伸びるが、それ以上盛っても確率の伸びは数%ずつしかない。威力・CDが指数で伸び続けるのと対照的に、連接と弾数は頭打ち・階段の項目。</p></div>
+      <div class="note"><b>s変換のセルは式のスケールが別</b>
+        <p>s変換では入力は平均約0.25・範囲0〜1で、ティアやウェーブでPが増えても伸びない。従来式（x=10を単位とする前提）に入れると威力倍率は約1.02倍、CD倍率約0.98倍、半径約1.01倍、弾数は+0にしかならない。s変換を採るセルは、s=0.25前後を中心に効く式をセルごとに決める前提になる（弾数の既定案がこれ）。</p></div>
+    </div>
+
+    <h3 class="subhead">加速倍率の式（U08）</h3>
+    <p class="sec-note">属性置換・統一⇔加速の加速倍率は <span class="mono">1+log10(x)*4/10</span> と指定された。等分（s=0.25）では T1W1で約1.29倍、T1W50で約1.35倍、T6W50で約1.52倍、T6W4000で約1.72倍。logの底は10、<strong>x=max(1, P×s)</strong>（項目ごとの性能値、最低1クランプ）で確定している。上書き確率 <span class="mono">10+log5(x)*8</span> も%読みで確定した。</p>
+  </section>
+
+  <section id="translate">
+    <div class="sec-head"><h2>武器別翻訳表</h2><span class="badge b-decided">一様抽選で確定</span></div>
+    <p class="sec-note">共通4項目を武器ごとに何へ読み替えるか（翻訳）。旧・武器別重み（主力2・標準1・弱0.5）は<strong>廃止済み</strong>で、正規化配列 s は4項目とも<strong>一様抽選</strong>（0〜1を独立抽選して合計で割る）で確定し、最小項目が0.05未満の場合は最低保証 <span class="mono">s'=1+0.95×(s-1)/(1-s_min)</span> を適用して最小項目を0.05まで持ち上げる（再正規化なし、合計は最大1.15）。各項目の意味はこの表の通りで、<a href="#matrix">変換式マトリクス</a>の各セルにも同じ意味を書いてある。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>超兵器</th><th>威力</th><th>回転</th><th>規模</th><th>弾数</th></tr></thead>
+      <tbody>
+        <tr><th>属性置換・統一⇔加速</th><td>加速倍率</td><td>CD短縮</td><td>持続</td><td>上書き確率</td></tr>
+        <tr><th>レールガン</th><td>ダメージ</td><td>CD短縮</td><td>射程・太さ</td><td>貫通数（発射1発固定）</td></tr>
+        <tr><th>ミサイル</th><td>ダメージ</td><td>CD短縮</td><td>爆発半径</td><td>同時発射数（上限32・到達x≧334）</td></tr>
+        <tr><th>ミサイル（連接型）</th><td>ダメージ</td><td>連接確率</td><td>爆発半径</td><td>同時発射数（上限32・到達x≧334）</td></tr>
+        <tr><th>ブランチ</th><td>ダメージ</td><td>CD短縮／連接確率</td><td>分岐の到達半径・分裂角度</td><td>分岐世代（上限6）・枝数（上限8）※上限到達x≧316</td></tr>
+        <tr><th>ヴォルテックス</th><td>判定ダメージ</td><td>CD短縮</td><td>半径と持続</td><td>判定回数</td></tr>
+        <tr><th>ブラックホール</th><td>吸引力</td><td>CD短縮</td><td>吸引半径と持続</td><td>ビット数</td></tr>
+        <tr><th>デュプリケーター</th><td>複製攻撃の威力比</td><td>連接確率</td><td>周回半径（タワー射程比）・角速度</td><td>ビット数</td></tr>
+        <tr><th>イージスビット</th><td>ダメージ（ベースショット威力比）</td><td>射程（タワー射程比）</td><td>周回半径（タワー射程比）・角速度</td><td>ビット数</td></tr>
+        <tr><th>斬波</th><td>ダメージ</td><td>連接確率／CD短縮</td><td>斬撃の長さ・射程</td><td>斬撃本数</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="matrix">
+    <div class="sec-head"><h2>変換式マトリクス</h2><span class="badge b-decided">超兵器ごとに指定済み・xと%読み確定</span></div>
+    <p class="sec-note">提示された変換式をそのまま記録する。ブランチと斬波はCD型・連接型の<strong>2エントリとも残す</strong>ため、表は10種・12エントリ×4項目。記号の元の定義は <span class="mono">A=s変換 / B=P×s変換 / C=その他（式）</span> で、今回は全セルに式が書かれた形。CD式は符号訂正済みで <span class="mono">200*2^(-d/10)</span>、値はそのまま秒数（本人確認済み）。イージスビットの回転枠は発射間隔短縮ではなく<strong>射程（タワー射程比）<span class="mono">1+s</span></strong>に変更され（本人指定）、発射間隔が約162秒になるという未確認は解消した。規模の周回半径 <span class="mono">s*0.2</span>（係数を1.2から0.2へ変更）で、射程との関係は未確認として注記する。連接確率 <span class="mono">1+log2(x)*5</span> と上書き確率 <span class="mono">10+log5(x)*8</span> はどちらも%読みで確定した。ブラックホールの吸引力も符号訂正済みで <span class="mono">4*2^(d/10)</span>（本人確認済み）。ブラックホールの規模は吸引半径 <span class="mono">80+r*5</span> と持続 <span class="mono">5+1.5^(d/10)</span> 秒の両方で、持続はヴォルテックスと同じ式。r自体の再定義に伴い、すでに <span class="mono">r^2</span> だった吸引半径と斬撃の長さは指数を解除した（<span class="mono">80+r*5</span>／<span class="mono">80+r*20</span>、本人指定）。基礎威力・基礎規模は<strong>変換式の係数そのものが基礎値</strong>であり、別途の基礎値や旧い基礎値の帯はない。ヴォルテックスの判定回数/秒は <span class="mono">1000/s</span> から <span class="mono">8*s</span> へ変更済み（本人指定）。規模の係数は10倍化済み（本人指定）で、例えば爆発半径は <span class="mono">50+r*3</span>、斬撃の長さは <span class="mono">80+r*20</span>。デュプリケーターの周回半径 <span class="mono">s*1.2</span>・イージスビットの周回半径 <span class="mono">s*0.2</span> とブランチ分裂角度 <span class="mono">360*s</span>（CD型・連接型とも）、斬波射程 <span class="mono">s*1.2</span> は対象外。早期に上限へ張り付いていた項目は対数式へ置き換えて確定した（本人指定）：ミサイル（通常・連接型とも）同時発射数 <span class="mono">min(32, 1+floor(log2(x)*3.7))</span>（上限32発、到達x≧334）、ブランチ分岐世代（CD型・連接型とも） <span class="mono">min(6, 1+floor(log10(x)*2))</span>（上限6、到達x≧316）、枝数 <span class="mono">min(8, 2+floor(log10(x)*2.4))</span>（上限8、到達x≧316）。上限到達はいずれもx=350付近で、旧式の <span class="mono">floor((3x)^0.8)</span> 系と <span class="mono">2+floor(x^0.8)</span> は廃止した。斬波威力は <span class="mono">2.2^((x/10)^1.2)</span> の読みで確定した（本人確認済み）。変数は <span class="mono">x=max(1,P×s)</span>、<span class="mono">d=x^(2/3)</span>（下限クランプ後のxで計算）、<span class="mono">r=10*(d/10)^2=d^2/10</span>（r自体を旧定義の10倍の二乗へ再定義）で統一する。ブランチの分裂角度 <span class="mono">360*s</span> はCD型・連接型とも規模に含まれる。周回軌道系（デュプリケーター・イージスビット）の規模には周回半径に加えて角速度 <span class="mono">45+180*s [°/s]</span> が含まれ、等分s=0.25で90°/s（1周4秒）、s=0.5で135°/s、最低保証の下限s=0.05でも54°/sになる。</p>
+    <div class="formula">s = 正規化配列値（抽選直後は4項目で合計1、平均0.25。最低保証適用後は s' と書く）　P = 性能値ポイント<br>
+      最低保証: s_min&lt;0.05 のとき s'=1+0.95×(s-1)/(1-s_min) <span class="cm">（最小項目は0.05、合計は最大1.15、再正規化なし。本人指定で確定）</span><br>
+      x = max(1, P × s) <span class="cm">（項目ごとの性能値、最低1クランプ。本人確認済み）</span><br>
+      d = x^(2/3) <span class="cm">（下限クランプ後のxで計算。P×s&lt;1でもx=1なのでd=1）</span>　　r = 10 × (d / 10)^2 = d^2 / 10 <span class="cm">（r自体を旧定義 d/10 の10倍の二乗へ再定義。等分で約0.90／1.47／5.43／25.6）</span><br>
+      <span class="cm">スケールの目安として提示されたもの: log2(350) は 8〜9 の間、log10(350) は 2〜3 の間</span></div>
+    <div class="note" style="margin-top:12px"><b>x・d・rの定義は確定</b><span class="badge b-decided" style="margin-left:8px">本人確認済み</span>
+      <p><span class="mono">x=max(1, P×s)</span>（項目ごとの性能値で、最低1にクランプ）で確定し、<span class="mono">d=x^(2/3)</span> は下限クランプ後のxで計算して <span class="mono">r=10*(d/10)^2=d^2/10</span> とする（r自体を旧定義 <span class="mono">d/10</span> の10倍の二乗へ再定義。P×s&lt;1でもx=1、d=1、r=0.1で、クランプ点では旧定義と同値）。下の代表値表と検算メモはこの定義で計算している。式中の <span class="mono">floorint(...)</span> は提示表記のまま、<span class="mono">log5(x)</span> は底5の対数と読む。連接確率と上書き確率はどちらも%読みで確定した。</p></div>
+    <div class="spec-grid" style="margin-top:12px">
+      <div class="spec-card"><h3>1. 属性置換・統一⇔加速<small>CD型</small></h3><div class="spec-row"><b>威力<small>加速倍率</small></b><span class="spec-f">1+log10(x)*4/10</span></div><div class="spec-row"><b>回転<small>CD短縮</small></b><span class="spec-f">200*2^(-d/10)</span></div><div class="spec-row"><b>規模<small>持続</small></b><span class="spec-f">10+r^1.3*5</span></div><div class="spec-row"><b>弾数<small>上書き確率</small></b><span class="spec-f">10+log5(x)*8</span></div><p class="spec-note">弾数項目は飛翔体数上限ではなく<strong>上書き確率</strong>へ変更。</p></div><div class="spec-card"><h3>2. レールガン<small>ボタン型</small></h3><div class="spec-row"><b>威力<small>ダメージ</small></b><span class="spec-f">1.3^(x/10)*3</span></div><div class="spec-row"><b>回転<small>CD短縮</small></b><span class="spec-f">200*2^(-d/10)</span></div><div class="spec-row"><b>規模<small>射程・太さ</small></b><span class="spec-f">30+r*3</span></div><div class="spec-row"><b>弾数<small>貫通数</small></b><span class="spec-f">floorint(log10(x)*3)</span></div><p class="spec-note">飛翔は<strong>レイキャスト判定</strong>。射程は無限（10000U程度）。</p></div><div class="spec-card"><h3>3. ミサイル<small>ボタン型</small></h3><div class="spec-row"><b>威力<small>ダメージ</small></b><span class="spec-f">1.5^(x/10)*3.4</span></div><div class="spec-row"><b>回転<small>CD短縮</small></b><span class="spec-f">200*2^(-d/10)</span></div><div class="spec-row"><b>規模<small>爆発半径</small></b><span class="spec-f">50+r*3</span></div><div class="spec-row"><b>弾数<small>同時発射数（上限32）</small></b><span class="spec-f">min(32, 1+floor(log2(x)*3.7))</span></div></div><div class="spec-card"><h3>4. ミサイル（連接型）<small>連接型</small></h3><div class="spec-row"><b>威力<small>ダメージ</small></b><span class="spec-f">1.5^(x/10)*3.4</span></div><div class="spec-row"><b>回転<small>連接確率</small></b><span class="spec-f">1+log2(x)*5</span></div><div class="spec-row"><b>規模<small>爆発半径</small></b><span class="spec-f">50+r*3</span></div><div class="spec-row"><b>弾数<small>同時発射数（上限32）</small></b><span class="spec-f">min(32, 1+floor(log2(x)*3.7))</span></div></div><div class="spec-card"><h3>5. ブランチ<small>CD型</small></h3><div class="spec-row"><b>威力<small>ダメージ</small></b><span class="spec-f">2^(x/10)*4.2</span></div><div class="spec-row"><b>回転<small>CD短縮</small></b><span class="spec-f">200*2^(-d/10)</span></div><div class="spec-row"><b>規模<small>分岐の到達半径 | 分裂角度</small></b><span class="spec-f">60+r*4 | 360*s</span></div><div class="spec-row"><b>弾数<small>分岐世代（上限6） | 枝数（上限8）</small></b><span class="spec-f">min(6, 1+floor(log10(x)*2)) | min(8, 2+floor(log10(x)*2.4))</span></div></div><div class="spec-card"><h3>5. ブランチ<small>連接型</small></h3><div class="spec-row"><b>威力<small>ダメージ</small></b><span class="spec-f">2^(x/10)*4.2</span></div><div class="spec-row"><b>回転<small>連接確率</small></b><span class="spec-f">1+log2(x)*5</span></div><div class="spec-row"><b>規模<small>分岐の到達半径 | 分裂角度</small></b><span class="spec-f">60+r*4 | 360*s</span></div><div class="spec-row"><b>弾数<small>分岐世代（上限6）</small></b><span class="spec-f">min(6, 1+floor(log10(x)*2))</span></div><p class="spec-note">生成規則：第一世代は発射方向、以降は前の世代の方向を基準にする。奇数IDは分岐の到達半径を分裂角度だけ回転させたベクトルで生え、偶数IDは −分裂角度だけ回転させたベクトルで生える。</p></div><div class="spec-card"><h3>6. ヴォルテックス<small>CD型</small></h3><div class="spec-row"><b>威力<small>判定ダメージ</small></b><span class="spec-f">2.1^(x/10)*5</span></div><div class="spec-row"><b>回転<small>CD短縮</small></b><span class="spec-f">200*2^(-d/10)</span></div><div class="spec-row"><b>規模<small>半径 | 持続</small></b><span class="spec-f">80+r*4 | 5+(1.5^(d/10))</span></div><div class="spec-row"><b>弾数<small>判定回数/秒</small></b><span class="spec-f">8*s</span></div></div><div class="spec-card"><h3>7. ブラックホール<small>CD型</small></h3><div class="spec-row"><b>威力<small>吸引力</small></b><span class="spec-f">4*2^(d/10)</span></div><div class="spec-row"><b>回転<small>CD短縮</small></b><span class="spec-f">200*2^(-d/10)</span></div><div class="spec-row"><b>規模<small>吸引半径 | 持続</small></b><span class="spec-f">80+r*5 | 5+1.5^(d/10)</span></div><div class="spec-row"><b>弾数<small>ビット数</small></b><span class="spec-f">1+floorint(log10(x)*6)</span></div><p class="spec-note">弾数項目は<strong>ビット数</strong>表記。持続時間はヴォルテックスと同じ <span class="mono">5+1.5^(d/10)</span> 秒。</p></div><div class="spec-card"><h3>8. デュプリケーター<small>連接型</small></h3><div class="spec-row"><b>威力<small>複製攻撃の威力比</small></b><span class="spec-f">1+s</span></div><div class="spec-row"><b>回転<small>連接確率</small></b><span class="spec-f">1+log2(x)*5</span></div><div class="spec-row"><b>規模<small>周回半径（タワー射程比） | 角速度</small></b><span class="spec-f">s*1.2 | 45+180*s [°/s]</span></div><div class="spec-row"><b>弾数<small>ビット数</small></b><span class="spec-f">1+floorint(log10(x)*5)</span></div></div><div class="spec-card"><h3>9. イージスビット<small>衛星軌道</small></h3><div class="spec-row"><b>威力<small>ダメージ（ベースショット威力比）</small></b><span class="spec-f">1+s</span></div><div class="spec-row"><b>回転<small>射程（タワー射程比）</small></b><span class="spec-f">1+s</span></div><div class="spec-row"><b>規模<small>周回半径（タワー射程比） | 角速度</small></b><span class="spec-f">s*0.2 | 45+180*s [°/s]</span></div><div class="spec-row"><b>弾数<small>ビット数</small></b><span class="spec-f">1+floorint(log10(x)*3.5)</span></div><p class="spec-note">回転枠は発射間隔短縮ではなく<strong>射程（タワー射程比）<span class="mono">1+s</span></strong>（本人指定）。等分s=0.25で1.25、s=0.5で1.5、s=0.06で1.06。規模は周回半径 <span class="mono">s*0.2</span>（係数を1.2から0.2へ変更）と角速度 <span class="mono">45+180*s [°/s]</span>（デュプリケーターと共通。等分s=0.25で90°/s）。周回半径と射程はどちらもタワー射程比だが回転枠と規模枠は別項目のシェアであり、射程と周回半径の関係（射程の起点など）は<span class="badge b-open">未確認</span>。発射間隔が約162秒になるという従来の未確認は、この変更で解消した。</p></div><div class="spec-card"><h3>10. 斬波<small>連接型</small></h3><div class="spec-row"><b>威力<small>ダメージ</small></b><span class="spec-f">2.2^((x/10)^1.2)</span></div><div class="spec-row"><b>回転<small>連接確率</small></b><span class="spec-f">1+log2(x)*5</span></div><div class="spec-row"><b>規模<small>斬撃の長さ | 射程</small></b><span class="spec-f">80+r*20 | s*1.2</span></div><div class="spec-row"><b>弾数<small>斬撃本数</small></b><span class="spec-f">1+floorint(log10(x)*3)</span></div></div><div class="spec-card"><h3>10. 斬波<small>CD型</small></h3><div class="spec-row"><b>威力<small>ダメージ</small></b><span class="spec-f">2.2^((x/10)^1.2)</span></div><div class="spec-row"><b>回転<small>CD短縮</small></b><span class="spec-f">200*2^(-d/10)</span></div><div class="spec-row"><b>規模<small>斬撃の長さ | 射程</small></b><span class="spec-f">80+r*20 | s*1.2</span></div><div class="spec-row"><b>弾数<small>斬撃本数</small></b><span class="spec-f">1+floorint(log10(x)*3)</span></div></div>
+    </div>
+
+    <h3 class="subhead">検算メモ（未確認事項）</h3>
+    <p class="sec-note">式に代表値を入れて気づいた点。<strong>式の誤りと決めつけず、単位・読みの未確認事項</strong>として残す（解消済みの点はその旨を明記する）。数値は等分（s=0.25、x=P/4）の場合。</p>
+    <div class="check-grid">
+      <div class="note"><b>(1) CD値はそのまま秒数、イージスビットは射程枠へ変更（解消済み）</b><p>CD式 <span class="mono">200*2^(-d/10)</span> の値はそのまま秒数（本人確認済み）で、性能が上がるほどCDは短くなる。等分で T1W1約162秒、T1W50約153秒、T6W50約120秒、T6W4000約66秒。イージスビットの回転枠は発射間隔短縮ではなく射程（タワー射程比）<span class="mono">1+s</span> に変更されたため、発射間隔が約162秒になるという未確認は解消した。等分s=0.25で射程比1.25、s=0.5で1.5、s=0.06で1.06。規模は周回半径 <span class="mono">s*0.2</span>（係数を1.2から0.2へ変更）と角速度 <span class="mono">45+180*s [°/s]</span>（周回軌道系共通、等分で90°/s）で、射程との関係は未確認として残す。</p></div>
+      <div class="note"><b>(2) ブラックホールの吸引力は符号訂正済み、持続はヴォルテックスと同式</b><p>吸引力は <span class="mono">4*2^(d/10)</span> が正しい式（本人確認済み）で、性能が上がるほど値は上がる。等分で約4.92（T1W1）→5.22（T1W50）→6.67（T6W50）→12.11（T6W4000）。規模は吸引半径 <span class="mono">80+r*5</span> と持続 <span class="mono">5+1.5^(d/10)</span> 秒の両方で、持続はヴォルテックスと同じ式（等分で約6.13秒／6.17秒／6.35秒／6.91秒）。吸引半径は、r自体の再定義に伴って指数を解除し <span class="mono">80+r*5</span> となった（本人指定。二重の二乗を避ける）。等分で約84.5／87.3／107／208。</p></div>
+      <div class="note"><b>(3) ヴォルテックス判定回数/秒は 8*s へ変更済み</b><p>判定回数/秒は <span class="mono">1000/s</span> から <span class="mono">8*s</span> へ変更された（本人指定）。s=0.25で2回/秒、s=0.5で4回/秒、s=0.06で約0.48回/秒となり、弾数シェアが大きいほど判定が密になる。この点は解消済み。</p></div>
+      <div class="note"><b>(4) 規模の係数は10倍化済み、rは10*(d/10)^2へ再定義</b><p>規模の係数を10倍にした（本人指定）。さらにrの成長幅が渋いため、r自体を旧定義 <span class="mono">d/10</span> の10倍の二乗 <span class="mono">r=d^2/10</span> へ再定義した（本人指定）。持続 <span class="mono">10+r^1.3*5</span>、太さ <span class="mono">30+r*3</span>、爆発半径 <span class="mono">50+r*3</span>、到達半径 <span class="mono">60+r*4</span>、ヴォルテックス半径 <span class="mono">80+r*4</span>、吸引半径 <span class="mono">80+r*5</span>、斬撃の長さ <span class="mono">80+r*20</span>。等分ではrが約0.90（T1W1）→5.43（T6W50）→25.6（T6W4000）となり、爆発半径は約52.7→66.3→126.7、ブランチ到達半径は約63.6→81.7→162.2と終盤でちゃんと育つ。すでに <span class="mono">r^2</span> だった吸引半径と斬撃の長さは指数を解除し（<span class="mono">80+r*5</span>／<span class="mono">80+r*20</span>、本人指定）、斬撃の長さは等分で約97.9→189→591となった。属性統一の持続は約14.3秒→55.1秒→348秒と伸びるが、これはr自体の再定義を選んだ結果としてそのまま記録する。この点は解消済み。</p></div>
+      <div class="note"><b>(5) 早期クランプ項目は対数式へ置き換え済み（上限到達x=350付近）</b><p>旧式ではブランチ世代が序盤から上限6に張り付き、枝数・ミサイル数も早く頭打ちになったため、対数式セットで確定した（本人指定）。ミサイル数（通常・連接型とも） <span class="mono">min(32, 1+floor(log2(x)*3.7))</span> は上限32発で到達x≧334、ブランチ世代（CD型・連接型とも） <span class="mono">min(6, 1+floor(log10(x)*2))</span> は上限6で到達x≧316、枝数 <span class="mono">min(8, 2+floor(log10(x)*2.4))</span> は上限8で到達x≧316。等分推移は x=5.2／7.5／20／63.9／350 でミサイル9／11／16／23／32、世代2／2／3／4／6、枝数3／4／5／6／8 となり、序盤から伸びる余地が残る。この点は解消済み。</p></div>
+      <div class="note"><b>(6) 連接確率・上書き確率は%読みで確定</b><p>連接確率 <span class="mono">1+log2(x)*5</span> と上書き確率 <span class="mono">10+log5(x)*8</span> はどちらも%読みで確定した（本人確認済み）。等分では連接確率が約13%／16%／23%／31%、上書き確率が約18%／20%／25%／31%（T1W1／T1W50／T6W50／T6W4000）。旧案の連接確率（x=20で84%）よりかなり低く、連接の頻度感が変わる。この点は解消済み。</p></div>
+      <div class="note"><b>(7) 斬波威力の括弧は確定済み</b><p>斬波威力は <span class="mono">2.2^((x/10)^1.2)</span> の読みで確定した（本人確認済み）。CD型・連接型とも同じ式。等分（s=0.25）での代表値は約1.43（T1W1）／1.75（T1W50）／6.12（T6W50）／1485（T6W4000）。この点は解消済み。</p></div>
+      <div class="note"><b>(8) xの定義は確定、最低1にクランプ済み</b><p><span class="mono">x=max(1, P×s)</span>（項目ごとの性能値、最低1クランプ）で確定した（本人確認済み）。P×s&lt;1 でも log 系は負にならず、x=1 では d=1、r=d^2/10=0.1（旧定義と同値）となり、加速倍率1、上書き確率10%、連接確率1%、貫通数0、ビット数・斬撃本数は各式の <span class="mono">1+…</span> で1になる。この点は解消済み。</p></div>
+    </div>
+
+    <h3 class="subhead">代表値表（等分 s=0.25）</h3>
+    <p class="sec-note">x=max(1, P×s)（確定）での概算（等分では x&gt;1 のためクランプは効かない）。基礎威力・基礎規模は変換式の係数そのものが基礎値で、式の出力がその項目の値になる（威力は基本ダメージへの倍率、規模は半径・持続等の実数値、CDは秒数）。ミサイル数・ブランチ世代・枝数は対数式で、x=350では上限（32発／6／8）に届く。</p>
+    <div class="table-wrap" style="margin-top:12px"><table class="fit">
+      <thead><tr><th>量</th><th class="num">T1・W1</th><th class="num">T1・W50</th><th class="num">T6・W50</th><th class="num">T6・W4000</th></tr></thead>
+      <tbody>
+        <tr><th>分配P / x=P/4</th><td class="num mono">20.7 / 5.2</td><td class="num mono">30 / 7.5</td><td class="num mono">80 / 20</td><td class="num mono">255.7 / 63.9</td></tr>
+        <tr><th>d=x^(2/3) / r=10*(d/10)^2=d^2/10</th><td class="num mono">3.00 / 0.90</td><td class="num mono">3.83 / 1.47</td><td class="num mono">7.37 / 5.43</td><td class="num mono">16.0 / 25.6</td></tr>
+        <tr><th>CD（秒） 200*2^(-d/10)</th><td class="num mono">162秒</td><td class="num mono">153秒</td><td class="num mono">120秒</td><td class="num mono">66秒</td></tr>
+        <tr><th>連接確率 1+log2(x)*5（%確定）</th><td class="num mono">13%</td><td class="num mono">16%</td><td class="num mono">23%</td><td class="num mono">31%</td></tr>
+        <tr><th>加速倍率 / 上書き確率（%確定）</th><td class="num mono">1.29 / 18%</td><td class="num mono">1.35 / 20%</td><td class="num mono">1.52 / 25%</td><td class="num mono">1.72 / 31%</td></tr>
+        <tr><th>レールガン威力 / 貫通数</th><td class="num mono">3.4 / 2</td><td class="num mono">3.7 / 2</td><td class="num mono">5.1 / 3</td><td class="num mono">16 / 5</td></tr>
+        <tr><th>ミサイル威力 / 同時発射数（上限32・到達x≧334）</th><td class="num mono">4.2 / 9</td><td class="num mono">4.6 / 11</td><td class="num mono">7.7 / 16</td><td class="num mono">45 / 23</td></tr>
+        <tr><th>ブランチ威力 / 世代（CD型|連接型、上限6）/ 枝数（上限8）※上限到達x≧316</th><td class="num mono">6.0 / 2|2 / 3</td><td class="num mono">7.1 / 2|2 / 4</td><td class="num mono">16.8 / 3|3 / 5</td><td class="num mono">353 / 4|4 / 6</td></tr>
+        <tr><th>ヴォルテックス威力 / 判定回数・秒（8*s）</th><td class="num mono">7.3 / 2</td><td class="num mono">8.7 / 2</td><td class="num mono">22 / 2</td><td class="num mono">573 / 2</td></tr>
+        <tr><th>ブラックホール吸引力 / ビット数</th><td class="num mono">4.92 / 5</td><td class="num mono">5.22 / 6</td><td class="num mono">6.67 / 8</td><td class="num mono">12.11 / 11</td></tr>
+        <tr><th>デュプリ／イージス威力比・ビット数</th><td class="num mono">1.25 / 4・3</td><td class="num mono">1.25 / 5・4</td><td class="num mono">1.25 / 7・5</td><td class="num mono">1.25 / 10・7</td></tr>
+        <tr><th>イージス射程比（1+s）/ 周回半径比（s*0.2）/ 角速度（45+180*s）</th><td class="num mono">1.25 / 0.05 / 90°/s</td><td class="num mono">1.25 / 0.05 / 90°/s</td><td class="num mono">1.25 / 0.05 / 90°/s</td><td class="num mono">1.25 / 0.05 / 90°/s</td></tr>
+        <tr><th>デュプリケーター周回半径比（s*1.2）/ 角速度（45+180*s）</th><td class="num mono">0.30 / 90°/s</td><td class="num mono">0.30 / 90°/s</td><td class="num mono">0.30 / 90°/s</td><td class="num mono">0.30 / 90°/s</td></tr>
+        <tr><th>斬波威力 / 斬撃本数 / 斬撃の長さ（80+r*20）</th><td class="num mono">1.43 / 3 / 97.9</td><td class="num mono">1.75 / 3 / 109.4</td><td class="num mono">6.12 / 4 / 189</td><td class="num mono">1485 / 6 / 591</td></tr>
+        <tr><th>規模：属性統一の持続（10+r^1.3*5）</th><td class="num mono">14.3</td><td class="num mono">18.2</td><td class="num mono">55.1</td><td class="num mono">348</td></tr>
+        <tr><th>規模：レールガン太さ（30+r*3）</th><td class="num mono">32.7</td><td class="num mono">34.4</td><td class="num mono">46.3</td><td class="num mono">106.7</td></tr>
+        <tr><th>規模：ミサイル爆発半径（50+r*3）</th><td class="num mono">52.7</td><td class="num mono">54.4</td><td class="num mono">66.3</td><td class="num mono">126.7</td></tr>
+        <tr><th>規模：ブランチ到達半径（60+r*4）</th><td class="num mono">63.6</td><td class="num mono">65.9</td><td class="num mono">81.7</td><td class="num mono">162.2</td></tr>
+        <tr><th>規模：ヴォルテックス半径（80+r*4）</th><td class="num mono">83.6</td><td class="num mono">85.9</td><td class="num mono">101.7</td><td class="num mono">182.2</td></tr>
+        <tr><th>規模：ブラックホール吸引半径（80+r*5）/ 持続（5+1.5^(d/10)秒）</th><td class="num mono">84.5 / 6.13秒</td><td class="num mono">87.3 / 6.17秒</td><td class="num mono">107 / 6.35秒</td><td class="num mono">208 / 6.91秒</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+
+  <section id="drop">
+    <div class="sec-head"><h2>ドロップ重み</h2><span class="badge b-decided">決定</span></div>
+    <p class="sec-note">ティアが上がるほど連接型・複雑な武器の重みが上がる。T6以降はすべて均等。<strong>ブランチと斬波は、元の重みの中でCD型と連接型を半分ずつに分ける</strong>（本人指定。例：ブランチ重み0.3ならCD型0.15・連接型0.15、斬波重み0.5なら各0.25。T6以降の均等でも同様に半分ずつ）。表のブランチ・斬波のセルには合計重みと各型の内訳を示す。数値は重みそのもので、実際の確率はそのティアの合計で割ったもの（試算機でも確認できる）。抽選対象は<strong>このティア重み通り</strong>、属性抽選は<strong>水・火・雷すべて同等</strong>、連接対象スロットは<strong>1〜5の一様乱数</strong>で、自己参照・循環になる場合は<strong>起点なしのため発動せず、起点がない旨の警告を表示</strong>する（いずれも決定。連接対象を持つのは連接型だけなので、輪では全員が連接型となり起点が存在しない）。分配の<strong>最低保証</strong>も確定済みで、最小項目 <span class="mono">s_min&lt;0.05</span> のとき全項目へ <span class="mono">s'=1+0.95×(s-1)/(1-s_min)</span> を適用して最小項目を0.05まで持ち上げる（再正規化なし、合計は最大1.15）。これでU06は解決した。</p>
+    <div class="table-wrap"><table style="min-width:680px" id="dropTable">
+      <thead><tr><th>超兵器</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+
+  <section id="calc">
+    <div class="sec-head"><h2>試算機</h2><span class="badge b-base">概算</span></div>
+    <p class="sec-note">ティア・参照ウェーブ・武器と<strong>分配方式</strong>を選ぶと、分配P（格倍率は廃止済み）と等分x、期待分配と変換後の倍率を表示する。実際の変換式は<a href="#matrix">マトリクス</a>で超兵器×項目ごとに指定済みのため、ここは<strong>旧変換式によるスケール比較用</strong>。分配は<strong>一様抽選の正規化配列＋最低保証</strong>（<span class="mono">s_min&lt;0.05</span> のとき <span class="mono">s'=1+0.95×(s-1)/(1-s_min)</span> を全項目へ適用、再正規化なし。旧・武器別重みは廃止済み）を既定とし、P×s' と s'そのまま（比率）の表示を切り替えられる。期待分配は最低保証込みの平均（1項目あたり s'≒0.256、合計≒1.023）で表示する。イージスビットの回転枠は指定式の射程比 <span class="mono">1+s</span> で、ミサイル同時発射数とブランチ世代・枝数は確定した対数式（上限到達x=350付近）で表示する。それ以外の弾数は旧案の変換値表示のまま。</p>
+    <div class="calc">
+      <div class="calc-controls">
+        <div class="field"><label for="tierSel">難易度ティア</label>
+          <select id="tierSel"></select></div>
+        <div class="field"><label for="waveRange">参照ウェーブ（到達ウェーブ）</label>
+          <div class="wave-row">
+            <input type="range" id="waveRange" min="1" max="300" step="1" value="50">
+            <input type="number" id="waveNum" min="1" max="9999" step="1" value="50" aria-label="参照ウェーブ数値">
+          </div></div>
+        <div class="field"><label for="weaponSel">超兵器</label>
+          <select id="weaponSel"></select></div>
+        <div class="field"><label for="allocMode">分配方式（スケール比較用）</label>
+          <select id="allocMode">
+            <option value="normP" selected>一様抽選の正規化配列＋最低保証 × 性能値ポイントP（既定）</option>
+            <option value="normRaw">一様抽選の正規化配列＋最低保証そのまま（比率 s'）</option>
+          </select></div>
+      </div>
+
+      <div class="calc-out">
+        <div class="out"><div class="k">分配ポイント P</div><div class="v" id="outP">—</div><div class="d" id="outPsub">—</div></div>
+        <div class="out"><div class="k">等分 x = P/4</div><div class="v" id="outEqualX">—</div><div class="d">s=0.25のときの1項目分。格倍率は廃止済み</div></div>
+        <div class="out"><div class="k">ドロップ確率（このティア）</div><div class="v" id="outDrop">—</div><div class="d" id="outDropSub">—</div></div>
+        <div class="out"><div class="k">売却価格（報酬倍率×1換算）</div><div class="v" id="outSell">—</div><div class="d">2^(P/10)。実際は報酬倍率を掛ける</div></div>
+      </div>
+
+      <div class="alloc" id="alloc"></div>
+
+      <div class="calc-actions">
+        <button class="btn" id="rollBtn" type="button">分配を1回振る</button>
+        <button class="btn ghost" id="roll100Btn" type="button">1000回振って平均を見る</button>
+        <span class="calc-msg" id="rollMsg">バーの濃い部分＝期待分配（最低保証込みの平均）、橙＝抽選結果（最低保証適用済み）。実際の変換方式はマトリクスで超兵器×項目ごとに指定する。ミサイル・ブランチの弾数項目は確定した対数式で表示し、それ以外は旧案の変換値 1+Floor(x/10) を表示する。</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="open">
+    <div class="sec-head"><h2>決定状況チェックリスト</h2><span class="badge b-base">U05〜U08＋共通ルール</span></div>
+    <p class="sec-note">2026-12-22の回答と変換式の提示、その後の確定を反映した現在地。<strong>U06・U07・U08は解決</strong>（U06は最低保証の確定で解決）。U05の変換式は超兵器ごとに指定済みで、<strong>xの定義と連接・上書き確率の%読みは確定</strong>し、検算の未確認は解消した。共通ルールも決定済みで、「キャパシティへ溜まる量は性能値あり」は廃止され、属性キャパシティへ溜まる量は属性ダメージ×反応係数のみになった。連接判定イベントと照準の各個指定も確定し、共通ルールの未決定は解消した。基礎威力・基礎規模は変換式の係数そのものが基礎値と確定し、旧い基礎値の帯は廃止してU05の基礎値未決定も解消した。ブラックホールの持続はヴォルテックスと同じ <span class="mono">5+1.5^(d/10)</span> 秒。</p>
+    <div class="open-list">
+      <div class="open-item almost"><div class="uid">U05</div><div>
+        <h3>変換式マトリクス・基礎値 <span class="badge b-decided">式・x・%読み・基礎値すべて確定</span></h3>
+        <p>決まったこと：<strong>性能値ポイントPはティアと到達ウェーブで決まる</strong>。振り分けは正規化配列値 s（抽選直後は合計1、平均0.25。最低保証適用後は合計最大1.15）で表し、変換式は<strong>超兵器ごと・項目ごとに指定</strong>された（ブランチ・斬波はCD型／連接型の2エントリ）。変数は <span class="mono">x=max(1,P×s)</span>、<span class="mono">d=x^(2/3)</span>（下限クランプ後のxで計算）、<span class="mono">r=10*(d/10)^2=d^2/10</span>（r自体を旧定義の10倍の二乗へ再定義）で統一して確定した。ブランチの分裂角度 <span class="mono">360*s</span> はCD型・連接型とも規模に含まれる。式の一覧は<a href="#matrix">変換式マトリクス</a>。</p>
+        <ul>
+          <li><strong>解消済み（検算）：</strong>連接確率・上書き確率は%読みで確定。イージスビットの回転枠は射程（タワー射程比）<span class="mono">1+s</span> へ変更され、発射間隔約162秒の未確認は解消（規模は周回半径 <span class="mono">s*0.2</span>（係数を1.2から0.2へ変更）と角速度 <span class="mono">45+180*s [°/s]</span>、射程との関係は未確認）。CD式は符号訂正済みで値はそのまま秒数（等分で約162秒／153秒／120秒／66秒）。ブラックホール吸引力は符号訂正済みで <span class="mono">4*2^(d/10)</span>、規模は吸引半径 <span class="mono">80+r*5</span> と持続 <span class="mono">5+1.5^(d/10)</span> 秒（ヴォルテックスと同式）の両方、ヴォルテックス判定回数/秒は <span class="mono">8*s</span> へ変更済み、規模の係数は10倍化済みでrは <span class="mono">d^2/10</span> へ再定義済み（等分r約0.90／1.47／5.43／25.6。すでに <span class="mono">r^2</span> だった吸引半径・斬撃の長さは指数解除済み）、ミサイル同時発射数 <span class="mono">min(32, 1+floor(log2(x)*3.7))</span>（上限32発・到達x≧334）・ブランチ分岐世代 <span class="mono">min(6, 1+floor(log10(x)*2))</span>（上限6・到達x≧316）・枝数 <span class="mono">min(8, 2+floor(log10(x)*2.4))</span>（上限8・到達x≧316）の対数式セットで確定し、斬波威力は <span class="mono">2.2^((x/10)^1.2)</span> で確定、xは最低1にクランプ（<span class="mono">x=max(1, P×s)</span>）</li>
+          <li><strong>解消済み：</strong>旧・武器別重み（主力2・標準1・弱0.5）は廃止し、正規化配列は一様抽選で確定</li>
+          <li><strong>解消済み：</strong>格倍率（参照ウェーブが50の倍数で1.3）は廃止し、分配Pは <span class="mono">P=10+10×(ティア+(参照ウェーブ/50)^(2/3))</span>。50W→51WでPが下がる段差はなくなった</li>
+          <li><strong>解消済み：</strong>基礎威力・基礎規模は<strong>変換式の係数そのものが基礎値</strong>。別途基礎値を掛けたり足したりはせず、旧い基礎値の帯（CD短3〜5秒・中8〜12秒・長20〜30秒、基礎弾数など）は廃止した</li>
+        </ul>
+      </div></div>
+      <div class="open-item resolved"><div class="uid">U06</div><div>
+        <h3>ドロップ抽選範囲 <span class="badge b-decided">解決</span></h3>
+        <p>決まったこと：抽選対象は<strong>ティア重み通り</strong>で、ブランチ・斬波は元の重みをCD型／連接型で半分ずつに分ける（T6以降の均等でも同様）。属性抽選は<strong>水・火・雷すべて同等</strong>。連接対象スロットは<strong>1〜5の一様乱数</strong>で、自己参照・循環になる場合は<strong>起点なしのため発動せず、起点がない旨の警告を表示</strong>する（連接対象を持つのは連接型だけなので、輪では全員が連接型となり起点が存在しない。A→B→C のような連鎖自体は許可）。</p>
+        <ul><li><strong>最低保証（確定）：</strong>正規化配列の最小項目 <span class="mono">s_min</span> が0.05未満のとき、全項目に <span class="mono">s'=1+0.95×(s-1)/(1-s_min)</span> を適用する。最小項目はちょうど0.05になり、他の項目も少しずつ持ち上がる。再正規化はせず、合計 <span class="mono">s'</span> は最大1.15まで増える（<span class="mono">s_min=0.05</span> では増分0で境界も滑らか）。例 <span class="mono">s=[0.02, 0.28, 0.30, 0.40] → s'≒[0.05, 0.302, 0.321, 0.418]</span>、合計約1.092。</li></ul>
+      </div></div>
+      <div class="open-item resolved"><div class="uid">U07</div><div>
+        <h3>イージスビット <span class="badge b-decided">解決</span></h3>
+        <p>弾は<strong>ベースショット扱い</strong>。属性は個体固定の例外として<strong>現在のベースショット属性に追従</strong>する。照準は<strong>優先ターゲット追従</strong>。アドショット・クリティカル等も<strong>適用あり</strong>。</p>
+      </div></div>
+      <div class="open-item resolved"><div class="uid">U08</div><div>
+        <h3>属性置換・統一 <span class="badge b-decided">解決</span></h3>
+        <p>統一先は<strong>現在のベースショット属性</strong>。上書き対象は<strong>既存飛翔体と持続中新規発射の両方</strong>。加速倍率は <span class="mono">1+log10(x)*4/10</span>、弾数項目は上書き確率 <span class="mono">10+log5(x)*8</span>。持続時間は<strong>タイムスケールで割られる</strong>。</p>
+      </div></div>
+      <div class="open-item resolved"><div class="uid">共通</div><div>
+        <h3>共通ルール <span class="badge b-decided">決定</span></h3>
+        <p>連接判定イベントと照準・座標指定は<strong>各個指定で確定</strong>した（<a href="#common">共通ルールの表</a>）。原則は連接判定が<strong>1回の発動につき1回</strong>で、属性置換・統一／ヴォルテックス／ブラックホールは効果発動時、レールガン／ミサイル（両型）／ブランチ（両型）／斬波（両型）は発射時、デュプリケーターは複製発動時、イージスビットは連接起点にならない。照準は全体指定なし・優先ターゲット追従／方向・自動照準・クリック座標指定・参照武器の複製を武器ごとに使い分ける。座標指定型は<strong>発射ボタン押下で座標指定状態に入り、再度押下で解除、ボタン以外の場所のクリックでその座標へ発射</strong>する。CD開始は<strong>ボタン押下時、ただし座標指定型は発射クリック時</strong>（座標指定状態に入った時点ではない）。ダメージ基準は<strong>基本ダメージ×威力倍率で統一</strong>。属性キャパシティへ溜まる量は<strong>属性ダメージ×反応係数のみ</strong>で、「キャパシティへ溜まる量は性能値あり」は廃止し、超兵器の性能値による別枠の充填量はない。</p>
+      </div></div>
+    </div>
+  </section>
+
+  <section id="template">
+    <div class="sec-head"><h2>詳細決定テンプレート</h2><span class="badge b-plain">コピーして埋め戻す用</span></div>
+    <div class="tpl-head">
+      <p>決定済みの欄と、提示された変換式（12エントリ×4項目）は埋めてある。基礎値は変換式の係数そのものとして確定済みで、残りの回答欄はイージスビットの射程と周回半径の関係など。埋めて返せばそのまま設計シートへ反映できる。</p>
+      <div>
+        <button class="btn" id="copyBtn" type="button">テンプレートをコピー</button>
+        <div class="copy-ok" id="copyOk" aria-live="polite"></div>
+      </div>
+    </div>
+    <pre class="tpl" id="tplText">反応TD 超兵器 詳細決定テンプレート
+================================
+
+【共通ルール】※決定済み
+連接判定イベント・照準: 各個指定で確定。原則は連接判定が1回の発動につき1回（弾数・判定tickごとではない）
+・属性置換・統一⇔加速: 効果発動時1回／指定なし（全体）
+・レールガン: 発射時1回／優先ターゲット追従、なければ自動照準
+・ミサイル・ミサイル（連接型）: 発射時1回／自動照準（弾ごとに分散、優先ターゲット優先）
+・ブランチ（CD型・連接型）: 発射時1回／優先ターゲット方向、なければ自動照準
+・ヴォルテックス: 効果発動時1回／クリック座標指定
+・ブラックホール: 効果発動時1回／クリック座標指定
+・デュプリケーター: 複製発動時1回／参照武器の対象・座標を複製
+・イージスビット: 連接起点にならない／優先ターゲット追従
+・斬波（CD型・連接型）: 発射時1回／優先ターゲット方向、なければ自動照準
+座標指定の操作: 超兵器発射ボタン押下で座標指定状態に入り、再度押下で解除。座標指定状態でボタン以外の場所をクリックするとその座標へ発射
+CD開始時点: ボタン押下時、ただし座標指定型は発射クリック時（座標指定状態に入った時点ではない）
+ダメージ基準: 基本ダメージ×威力倍率で統一
+属性ダメージの扱い: 属性キャパシティへ溜まる量は属性ダメージ×反応係数のみ。「キャパシティへ溜まる量は性能値あり」は廃止し、超兵器の性能値による別枠の充填量はない
+その他共通規則:
+
+【U05 変換式】※超兵器ごとに指定済み、xの定義と%読みは確定
+性能値ポイントPはティアと到達ウェーブで決まる。分配P = 10+10×(ティア+(参照ウェーブ/50)^(2/3))。格倍率（50の倍数ウェーブで1.3）は廃止済みで、段差はない。
+正規化配列値 s（抽選直後は4項目で合計1、平均0.25）。一様抽選で確定（旧・武器別重みは廃止）。
+最低保証: s_min<0.05 のとき全項目に s'=1+0.95×(s-1)/(1-s_min) を適用（最小項目はちょうど0.05、再正規化なし、合計は最大1.15。例 s=[0.02,0.28,0.30,0.40] → s'≒[0.05,0.302,0.321,0.418]、合計約1.092）。以後の s は保証適用後の s' を指す。
+変数の読み: x=max(1,P×s)（項目ごとの性能値、最低1にクランプ）、d=x^(2/3)（下限クランプ後のxで計算。P×s<1でもx=1、d=1、r=0.1）、r=10*(d/10)^2=d^2/10（r自体を旧定義 d/10 の10倍の二乗へ再定義。等分でr約0.90/1.47/5.43/25.6）
+※xの定義は確定（項目ごとの性能値、最低1クランプ x=max(1, P×s)、本人確認済み）
+目安: log2(350)は8〜9の間、log10(350)は2〜3の間
+
+1. 属性置換・統一⇔加速（CD型）
+・威力（加速倍率）: 1+log10(x)*4/10
+・回転（CD短縮）: 200*2^(-d/10)
+・規模（持続）: 10+r^1.3*5
+・弾数（上書き確率）: 10+log5(x)*8
+
+2. レールガン
+・威力（ダメージ）: 1.3^(x/10)*3
+・回転（CD短縮）: 200*2^(-d/10)
+・規模（射程・太さ）: 30+r*3
+・弾数（貫通数）: floorint(log10(x)*3)
+飛翔はレイキャスト判定、射程は無限（10000U程度）
+
+3. ミサイル
+・威力（ダメージ）: 1.5^(x/10)*3.4
+・回転（CD短縮）: 200*2^(-d/10)
+・規模（爆発半径）: 50+r*3
+・弾数（同時発射数）: min(32, 1+floor(log2(x)*3.7))
+
+4. ミサイル（連接型）
+・威力（ダメージ）: 1.5^(x/10)*3.4
+・回転（連接確率）: 1+log2(x)*5
+・規模（爆発半径）: 50+r*3
+・弾数（同時発射数）: min(32, 1+floor(log2(x)*3.7))
+
+5. ブランチ（CD型）
+・威力（ダメージ）: 2^(x/10)*4.2
+・回転（CD短縮）: 200*2^(-d/10)
+・規模（分岐の到達半径|分裂角度）: 60+r*4|360*s
+・弾数（分岐世代|枝数）: min(6, 1+floor(log10(x)*2))|min(8, 2+floor(log10(x)*2.4))
+
+5. ブランチ（連接型）
+・威力（ダメージ）: 2^(x/10)*4.2
+・回転（連接確率）: 1+log2(x)*5
+・規模（分岐の到達半径|分裂角度）: 60+r*4|360*s（CD型と同じ）
+・弾数（分岐世代）: min(6, 1+floor(log10(x)*2))
+生成規則: 第一世代は発射方向、以降は前の世代の方向を基準にする。
+奇数IDは到達半径を分裂角度だけ回転させたベクトルで生え、
+偶数IDは-分裂角度だけ回転させたベクトルで生える。
+
+6. ヴォルテックス
+・威力（判定ダメージ）: 2.1^(x/10)*5
+・回転（CD短縮）: 200*2^(-d/10)
+・規模（半径|持続）: 80+r*4 | 5+(1.5^(d/10))
+・弾数（判定回数/秒）: 8*s
+
+7. ブラックホール
+・威力（吸引力）: 4*2^(d/10)
+・回転（CD短縮）: 200*2^(-d/10)
+・規模（吸引半径|持続）: 80+r*5 | 5+1.5^(d/10)（持続はヴォルテックスと同じ秒数）
+・弾数（ビット数）: 1+floorint(log10(x)*6)
+
+8. デュプリケーター
+・威力（複製攻撃の威力比）: 1+s
+・回転（連接確率）: 1+log2(x)*5
+・規模（周回半径 タワー射程比|角速度）: s*1.2 | 45+180*s [°/s]
+・弾数（ビット数）: 1+floorint(log10(x)*5)
+
+9. イージスビット
+・威力（ダメージ ベースショット威力比）: 1+s
+・回転（射程 タワー射程比）: 1+s（等分s=0.25で1.25、s=0.5で1.5、s=0.06で1.06）
+・規模（周回半径 タワー射程比|角速度）: s*0.2 | 45+180*s [°/s]（周回半径の係数を1.2から0.2へ変更。角速度はデュプリケーターと共通。射程との関係は未確認）
+・弾数（ビット数）: 1+floorint(log10(x)*3.5)
+
+10. 斬波（連接型）
+・威力（ダメージ）: 2.2^((x/10)^1.2)
+・回転（連接確率）: 1+log2(x)*5
+・規模（斬撃の長さ|射程）: 80+r*20 | s*1.2
+・弾数（斬撃本数）: 1+floorint(log10(x)*3)
+
+10. 斬波（CD型）
+・威力（ダメージ）: 2.2^((x/10)^1.2)
+・回転（CD短縮）: 200*2^(-d/10)
+・規模（斬撃の長さ|射程）: 80+r*20 | s*1.2
+・弾数（斬撃本数）: 1+floorint(log10(x)*3)
+
+【検算メモへの回答】※未確認事項
+(0) xの定義は確定済み（x=max(1, P×s)、項目ごとの性能値・最低1クランプ、本人確認済み）
+(1) CD式 200*2^(-d/10) は符号訂正済みで、値はそのまま秒数（本人確認済み。等分で約162秒/153秒/120秒/66秒）。イージスビットの回転枠は射程（タワー射程比）1+s へ変更済みで、発射間隔約162秒の未確認は解消。規模は周回半径 s*0.2（係数を1.2から0.2へ変更）と角速度 45+180*s [°/s]（周回軌道系共通）、射程との関係は未確認:
+(2) ブラックホール吸引力 4*2^(d/10) は符号訂正済み（本人確認済み）。規模は吸引半径 80+r*5 と持続 5+1.5^(d/10) 秒の両方で、持続はヴォルテックスと同式（等分で約6.13/6.17/6.35/6.91秒）。吸引半径は指数解除で80+r*5となり等分で約84.5/87.3/107/208（二重の二乗を回避）
+(3) ヴォルテックス判定回数/秒は 8*s へ変更済み（本人指定。s=0.25で2回/秒、s=0.5で4回/秒、s=0.06で約0.48回/秒）
+(4) 規模の係数は10倍化済み（本人指定。爆発半径50+r*3、斬撃の長さ80+r*20 等）。r自体も10*(d/10)^2=d^2/10へ再定義済み（本人指定。等分で爆発半径約52.7/54.4/66.3/126.7、斬撃の長さ約97.9/109.4/189/591。すでにr^2だった吸引半径・斬撃の長さは指数解除済み（80+r*5／80+r*20）、属性統一の持続約14.3/18.2/55.1/348秒）
+(5) 早期クランプ項目は対数式セットで確定済み（本人指定。ミサイル数 min(32, 1+floor(log2(x)*3.7)) 上限32発・到達x≧334、ブランチ世代 min(6, 1+floor(log10(x)*2)) 上限6・到達x≧316、枝数 min(8, 2+floor(log10(x)*2.4)) 上限8・到達x≧316。等分推移 x=5.2/7.5/20/63.9/350 でミサイル9/11/16/23/32、世代2/2/3/4/6、枝数3/4/5/6/8）
+(6) 連接確率 1+log2(x)*5 と上書き確率 10+log5(x)*8 は%読みで確定済み（本人確認済み。等分で連接約13/16/23/31%、上書き約18/20/25/31%）
+(7) 斬波威力は 2.2^((x/10)^1.2) の読みで確定済み（本人確認済み。等分代表値 約1.43/1.75/6.12/1485）
+(8) xは最低1にクランプ済み（本人指定。x=max(1,P×s)、d=x^(2/3)は下限クランプ後のxで計算し、r=10*(d/10)^2=d^2/10。x=1ではd=1、r=0.1（旧定義と同値）、上書き確率10、連接確率1、貫通数0、ビット数・斬撃本数1）
+解消済み: 旧・武器別重み（主力2・標準1・弱0.5）は廃止し、正規化配列は一様抽選で確定。格倍率も廃止済み（分配P = 10+10×(ティア+(参照ウェーブ/50)^(2/3))、段差なし）
+基礎威力・基礎規模: 変換式の係数そのものが基礎値。別途の基礎値はなく、旧い基礎値の帯（CD短3〜5秒・中8〜12秒・長20〜30秒、基礎弾数など）は廃止
+
+【U06 ドロップ抽選範囲】※解決（最低保証も確定）
+抽選対象: ティア重み通り。ブランチ・斬波は元の重みをCD型／連接型で半分ずつ（例: ブランチ0.3→各0.15、斬波0.5→各0.25。T6以降の均等でも同様）
+属性抽選: 水・火・雷すべて同等
+連接対象スロット抽選: 1〜5の一様乱数。自己参照・循環は起点なしのため発動せず、起点がない旨の警告を表示する（連接対象を持つのは連接型だけなので、A→B→Aの輪は全員連接型で起点が存在しない。自己参照も同様。A→B→Cのような連鎖自体は許可）
+最低保証: s_min<0.05 のとき s'=1+0.95×(s-1)/(1-s_min) を全項目へ適用。最小項目はちょうど0.05、再正規化なし、合計は最大1.15
+
+【U07 イージスビット】※解決
+弾の扱い: ベースショット扱い
+属性: ベースショット追従（個体固定の例外）
+照準: 優先ターゲット追従
+アドショット・クリティカル等の適用: あり
+
+【U08 属性置換・統一】※解決
+統一先: 現在のベースショット属性
+上書き対象: 既存飛翔体・持続中新規発射の両方
+加速倍率: 1+log10(x)*4/10
+上書き確率: 10+log5(x)*8
+タイムスケールとの乗算関係: 持続時間はタイムスケールで割られる
+</pre>
+  </section>
+
+  <footer>
+    反応TD 設計シート群の一つ（構想／ボス設計／強化要素／超兵器設計）。出典：構想メモ、2026-12-22の回答、提示された変換式。U06・U07・U08は解決（U06は最低保証 s'=1+0.95×(s-1)/(1-s_min) の確定で解決）。U05の変換式は超兵器ごとに指定済み（ブランチ・斬波はCD型／連接型の2エントリ）で、x=max(1, P×s) の定義と連接・上書き確率の%読みは確定した。規模の係数は10倍化済みで、ミサイル同時発射数・ブランチ分岐世代・枝数は対数式セット（上限32発／6／8、上限到達はx=350付近：ミサイルx≧334、世代・枝数x≧316）で確定し、斬波威力は 2.2^((x/10)^1.2) で確定し、CD値はそのまま秒数と確定済み。イージスビットの回転枠は射程（タワー射程比）1+s に変更され（規模の周回半径 s*0.2（係数を1.2から0.2へ変更）、射程との関係は未確認）、ブランチ・斬波のドロップ重みはCD型／連接型で半分ずつに分け、武器別重みは廃止して正規化配列は一様抽選で確定した。属性キャパシティへ溜まる量は属性ダメージ×反応係数のみで、「性能値あり」は廃止した。連接判定イベントと照準・座標指定は各個指定で確定し（原則は1回の発動につき1回、イージスビットは連接起点にならない）、共通ルールの未決定は解消した。基礎威力・基礎規模は変換式の係数そのものが基礎値と確定し、旧い基礎値の帯は廃止してU05の基礎値未決定も解消した。ブラックホールの規模は吸引半径 80+r*5 と持続 5+1.5^(d/10) 秒（ヴォルテックスと同式）の両方で、すでにr^2だった吸引半径と斬撃の長さ（80+r*20）は指数を解除した。ブランチ連接型の規模にもCD型と同じ分裂角度 360*s が付き、変数は x=max(1,P×s)、d=x^(2/3)（下限クランプ後のxで計算）、r=10*(d/10)^2=d^2/10（r自体を旧定義の10倍の二乗へ再定義。等分r約0.90/1.47/5.43/25.6）で統一した。座標指定型は超兵器発射ボタン押下で座標指定状態に入り、再度押下で解除、ボタン以外の場所のクリックでその座標へ発射する。周回軌道系（デュプリケーター・イージスビット）の規模には周回半径に加えて角速度 45+180*s [°/s] が付く。
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var WEAPONS = [
+    {name:"属性置換・統一⇔加速", mode:"button", disp:"CD型",
+     labels:["加速倍率","CD短縮","持続","上書き確率"]},
+    {name:"レールガン", mode:"button", disp:"ボタン型",
+     labels:["ダメージ","CD短縮","射程・太さ","貫通数"]},
+    {name:"ミサイル", mode:"button", disp:"ボタン型",
+     labels:["ダメージ","CD短縮","爆発半径","同時発射数"]},
+    {name:"ミサイル（連接型）", mode:"link", disp:"連接型",
+     labels:["ダメージ","連接確率","爆発半径","同時発射数"]},
+    {name:"ブランチ", mode:"both", disp:"両用",
+     labels:["ダメージ","CD短縮／連接確率","到達半径・分裂角度","分岐世代（上限6）・枝数（上限8）"]},
+    {name:"ヴォルテックス", mode:"button", disp:"CD型",
+     labels:["判定ダメージ","CD短縮","半径と持続","判定回数/秒"]},
+    {name:"ブラックホール", mode:"button", disp:"CD型",
+     labels:["吸引力","CD短縮","吸引半径と持続","ビット数"]},
+    {name:"デュプリケーター", mode:"link", disp:"連接型",
+     labels:["複製攻撃の威力比","連接確率","周回半径・角速度","ビット数"]},
+    {name:"イージスビット", mode:"range", disp:"衛星軌道",
+     labels:["ダメージ（ベースショット比）","射程（タワー射程比）","周回半径・角速度","ビット数"]},
+    {name:"斬波", mode:"link", disp:"連接型",
+     labels:["ダメージ","連接確率／CD短縮","斬撃の長さ・射程","斬撃本数"]}
+  ];
+  var DROP = {
+    1:[0,1,1,0,0,0,0,0,0,0.5],
+    2:[0,0.6,0.6,0.05,0,0,0,0.05,0,0.2],
+    3:[0,0.6,0.6,0.05,0.3,0.3,0.3,0.05,0.1,0.5],
+    4:[0.2,0.6,0.6,0.1,0.3,0.3,0.3,0.1,0.1,0.5],
+    5:[0.4,0.6,0.6,0.3,0.3,0.3,0.3,0.3,0.3,0.5]
+  };
+  var ITEMS = ["威力","回転","規模","弾数"];
+
+  function dropWeights(tier){
+    if (tier >= 6) return WEAPONS.map(function(){ return 1; });
+    return DROP[tier];
+  }
+  function points(tier, wave){
+    /* 格倍率は廃止済み */
+    return 10 + 10 * (tier + Math.pow(wave / 50, 2/3));
+  }
+  function fmt(n, d){
+    if (!isFinite(n)) return "—";
+    if (Math.abs(n) >= 10000) return n.toExponential(2);
+    return n.toFixed(d == null ? 2 : d).replace(/\.?0+$/, "");
+  }
+
+  /* drop table (weapons as rows, tiers as columns) */
+  var table = document.getElementById("dropTable");
+  var headRow = table.tHead.rows[0];
+  [1,2,3,4,5,6].forEach(function(tier){
+    var th = document.createElement("th");
+    th.className = "num";
+    th.textContent = tier >= 6 ? "T6以降" : "T" + tier;
+    headRow.appendChild(th);
+  });
+  var tbody = table.tBodies[0];
+  WEAPONS.forEach(function(w, wi){
+    var tr = document.createElement("tr");
+    var th = document.createElement("th");
+    th.textContent = (wi + 1) + ". " + w.name;
+    tr.appendChild(th);
+    [1,2,3,4,5,6].forEach(function(tier){
+      var ws = dropWeights(tier);
+      var sum = ws.reduce(function(a,b){return a+b;},0);
+      var v = ws[wi];
+      var td = document.createElement("td");
+      td.className = "num mono" + (v === 0 ? " zero" : "");
+      var split = (wi === 4 || wi === 9); /* ブランチ・斬波はCD型／連接型で半分ずつ */
+      td.textContent = tier >= 6 ? "均等" : String(v);
+      if (v > 0) {
+        var sub = document.createElement("span");
+        sub.className = "sub";
+        sub.textContent = split
+          ? "CD " + fmt(v / 2, 3) + " / 連接 " + fmt(v / 2, 3) + "・各" + fmt(v / 2 / sum * 100, 1) + "%"
+          : fmt(v / sum * 100, 1) + "%";
+        td.appendChild(sub);
+      }
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+
+  /* calculator */
+  var tierSel = document.getElementById("tierSel");
+  for (var t = 1; t <= 10; t++){
+    var o = document.createElement("option");
+    o.value = t; o.textContent = "T" + t + (t === 6 ? "（MVP上限）" : t > 6 ? "（MVP外）" : "");
+    tierSel.appendChild(o);
+  }
+  tierSel.value = "3";
+  var weaponSel = document.getElementById("weaponSel");
+  WEAPONS.forEach(function(w, i){
+    var o = document.createElement("option");
+    o.value = i; o.textContent = (i + 1) + ". " + w.name;
+    weaponSel.appendChild(o);
+  });
+  weaponSel.value = "2";
+  var allocMode = document.getElementById("allocMode");
+  var waveRange = document.getElementById("waveRange");
+  var waveNum = document.getElementById("waveNum");
+  var allocEl = document.getElementById("alloc");
+  var rollResult = null; /* {values:[...], label:"..."} */
+
+  function conversion(weapon, idx, x, total){
+    if (idx === 0) return "×" + fmt(Math.pow(2, x / 10)) + " 倍率";
+    if (idx === 1){
+      if (weapon.mode === "link")
+        return "連接確率 " + fmt(100 / (1 + Math.pow(2, -(x - 8) / 5)), 1) + "%";
+      if (weapon.mode === "both")
+        return "CD ×" + fmt(Math.pow(2, -x / 10)) + " ／ 連接 " +
+               fmt(100 / (1 + Math.pow(2, -(x - 8) / 5)), 1) + "%";
+      if (weapon.mode === "range")
+        return "射程比 " + fmt(1 + (total > 0 ? x / total : 0), 3) + "（1+s）";
+      return "CD ×" + fmt(Math.pow(2, -x / 10));
+    }
+    if (idx === 2) return "半径等 ×" + fmt(Math.pow(2, x / 20));
+    var xc = Math.max(1, x);
+    if (weapon.name.indexOf("ミサイル") === 0)
+      return "同時発射数 " + Math.min(32, 1 + Math.floor(Math.log(xc) / Math.LN2 * 3.7)) + "発（上限32・到達x≧334）";
+    if (weapon.name === "ブランチ")
+      return "世代 " + Math.min(6, 1 + Math.floor(Math.log(xc) / Math.LN10 * 2)) + "（上限6）・枝数 " +
+             Math.min(8, 2 + Math.floor(Math.log(xc) / Math.LN10 * 2.4)) + "（上限8）・上限到達x≧316";
+    return "変換値 " + (1 + Math.floor(x / 10)) + "（1+Floor(x/10)）";
+  }
+
+  function render(){
+    var tier = parseInt(tierSel.value, 10);
+    var wave = Math.max(1, parseInt(waveNum.value, 10) || 1);
+    var weapon = WEAPONS[parseInt(weaponSel.value, 10)];
+    var P = points(tier, wave);
+
+    document.getElementById("outP").textContent = fmt(P, 1);
+    document.getElementById("outPsub").textContent =
+      "10 + 10×(" + tier + " + (" + wave + "/50)^(2/3))";
+    document.getElementById("outEqualX").textContent = fmt(P / 4, 1);
+    var ws = dropWeights(tier), sum = ws.reduce(function(a,b){return a+b;},0);
+    var dw = ws[parseInt(weaponSel.value, 10)];
+    document.getElementById("outDrop").textContent = fmt(dw / sum * 100, 1) + "%";
+    var wiSel = parseInt(weaponSel.value, 10);
+    document.getElementById("outDropSub").textContent =
+      (wiSel === 4 || wiSel === 9)
+        ? "CD型・連接型で半分ずつ：各型 " + fmt(dw / 2 / sum * 100, 1) + "%（重み各" + fmt(dw / 2, 3) + "）"
+        : (tier >= 6 ? "T6以降は全10種均等" : "重み " + dw + " / 合計 " + fmt(sum, 2));
+    document.getElementById("outSell").textContent = fmt(Math.pow(2, P / 10), 1);
+
+    var mode = allocMode.value;
+    /* 期待分配は最低保証込みの平均（合計 s'≒1.023 の概算を4項目で等分） */
+    var expectedS = 1.0227 / 4;
+    var expected = (mode === "normRaw")
+      ? [expectedS, expectedS, expectedS, expectedS]
+      : [P * expectedS, P * expectedS, P * expectedS, P * expectedS];
+    var totalX = (mode === "normRaw") ? 1 : P;
+    var maxX = Math.max.apply(null, expected.concat(rollResult ? rollResult.values : []));
+    allocEl.innerHTML = "";
+    ITEMS.forEach(function(item, i){
+      var row = document.createElement("div");
+      row.className = "alloc-row";
+      var name = document.createElement("div");
+      name.className = "name";
+      name.textContent = item;
+      var small = document.createElement("small");
+      small.textContent = weapon.labels[i] + "・一様抽選＋最低保証";
+      name.appendChild(small);
+      var bar = document.createElement("div");
+      bar.className = "bar";
+      var fill = document.createElement("i");
+      fill.style.width = (expected[i] / maxX * 100) + "%";
+      bar.appendChild(fill);
+      if (rollResult){
+        var rf = document.createElement("i");
+        rf.className = "roll";
+        rf.style.width = (rollResult.values[i] / maxX * 100) + "%";
+        rf.style.height = "6px";
+        rf.style.top = "auto"; rf.style.bottom = "0";
+        bar.appendChild(rf);
+      }
+      var val = document.createElement("div");
+      val.className = "val mono";
+      val.textContent = "期待 x=" + fmt(expected[i], 1) + " → " + conversion(weapon, i, expected[i], totalX);
+      if (rollResult){
+        var sub = document.createElement("span");
+        sub.className = "sub";
+        sub.textContent = rollResult.label + " x=" + fmt(rollResult.values[i], 1) +
+          " → " + conversion(weapon, i, rollResult.values[i], totalX);
+        val.appendChild(sub);
+      }
+      row.appendChild(name); row.appendChild(bar); row.appendChild(val);
+      allocEl.appendChild(row);
+    });
+  }
+
+  function rollOnce(P, weapon){
+    /* 一様抽選の正規化配列＋最低保証（旧・武器別重みは廃止済み） */
+    var raw = [Math.random(), Math.random(), Math.random(), Math.random()];
+    var sum = raw.reduce(function(a,b){return a+b;},0) || 1;
+    var s = raw.map(function(v){ return v / sum; });
+    var sMin = Math.min.apply(null, s);
+    var applied = sMin < 0.05;
+    if (applied){
+      /* s' = 1 + 0.95*(s-1)/(1-s_min)。再正規化はしない（合計は最大1.15） */
+      s = s.map(function(v){ return 1 + 0.95 * (v - 1) / (1 - sMin); });
+    }
+    var scale = (allocMode.value === "normRaw") ? 1 : P;
+    return {
+      values: s.map(function(v){ return v * scale; }),
+      applied: applied,
+      sMin: sMin,
+      sumS: s.reduce(function(a,b){return a+b;},0)
+    };
+  }
+  function current(){
+    return {
+      tier: parseInt(tierSel.value, 10),
+      wave: Math.max(1, parseInt(waveNum.value, 10) || 1),
+      weapon: WEAPONS[parseInt(weaponSel.value, 10)]
+    };
+  }
+  document.getElementById("rollBtn").addEventListener("click", function(){
+    var c = current();
+    var r = rollOnce(points(c.tier, c.wave), c.weapon);
+    rollResult = { values: r.values, label: "抽選1回" };
+    document.getElementById("rollMsg").textContent =
+      "抽選1回（" + allocMode.options[allocMode.selectedIndex].text + "）：合計 x=" +
+      fmt(rollResult.values.reduce(function(a,b){return a+b;},0), 2) + "。" +
+      (r.applied
+        ? "最低保証を適用（s_min=" + fmt(r.sMin, 3) + "→0.05、合計 s'=" + fmt(r.sumS, 3) + "）。"
+        : "最低保証は未適用（s_min=" + fmt(r.sMin, 3) + "≧0.05、合計 s'=1）。") +
+      "もう一度押すと振り直す。実際の変換はマトリクスで超兵器×項目ごとに指定する。";
+    render();
+  });
+  document.getElementById("roll100Btn").addEventListener("click", function(){
+    var c = current(), P = points(c.tier, c.wave);
+    var totals = [0,0,0,0], trials = 1000, appliedCount = 0, sumSTotal = 0;
+    for (var i = 0; i < trials; i++){
+      var r = rollOnce(P, c.weapon);
+      if (r.applied) appliedCount++;
+      sumSTotal += r.sumS;
+      for (var j = 0; j < 4; j++) totals[j] += r.values[j];
+    }
+    rollResult = { values: totals.map(function(v){ return v / trials; }), label: "1000回平均" };
+    document.getElementById("rollMsg").textContent =
+      "1000回中" + appliedCount + "回で最低保証が適用され、合計 s' の平均は" +
+      fmt(sumSTotal / trials, 3) + "。平均分配は最低保証込みの期待分配（1項目あたり s'≒0.256）にほぼ一致するはず。個体のばらつきは「1回振る」で見る。";
+    render();
+  });
+
+  tierSel.addEventListener("change", function(){ rollResult = null; render(); });
+  weaponSel.addEventListener("change", function(){ rollResult = null; render(); });
+  allocMode.addEventListener("change", function(){ rollResult = null; render(); });
+  waveRange.addEventListener("input", function(){
+    waveNum.value = waveRange.value; rollResult = null; render();
+  });
+  waveNum.addEventListener("input", function(){
+    var v = parseInt(waveNum.value, 10);
+    if (v >= 1 && v <= 300) waveRange.value = v;
+    rollResult = null; render();
+  });
+  render();
+
+  /* shared copy */
+  function copyText(text, okEl, okMsg){
+    function done(){ okEl.textContent = okMsg; }
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); }
+      catch (e) { okEl.textContent = "コピーできませんでした。テキストを選択してコピーしてください。"; }
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else fallback();
+  }
+
+  /* copy template */
+  var copyBtn = document.getElementById("copyBtn");
+  var copyOk = document.getElementById("copyOk");
+  copyBtn.addEventListener("click", function(){
+    copyText(document.getElementById("tplText").textContent, copyOk,
+      "コピーしました。そのまま貼って埋められます。");
+  });
+})();
+</script>
+</body>
+</html>
