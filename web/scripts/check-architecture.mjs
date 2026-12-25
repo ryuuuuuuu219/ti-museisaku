@@ -31,7 +31,7 @@ export function inspectSource(path, source, sourceRoot = root) {
     if (layer === 'sim') {
       if (ts.isIdentifier(node) && ['Date', 'performance', 'crypto', 'globalThis', 'window', 'document'].includes(node.text)) errors.push('ambient clock/random/DOM forbidden in sim');
       // Reject Math aliases/destructuring too: Math is allowed only as deterministic Math.imul().
-      if (ts.isIdentifier(node) && node.text === 'Math' && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name.text === 'imul' && node.parent.expression === node)) errors.push('Math access forbidden in sim (except imul)');
+      if (ts.isIdentifier(node) && node.text === 'Math' && !(ts.isPropertyAccessExpression(node.parent) && ['imul','floor','log10','sign','max','min','hypot','sqrt'].includes(node.parent.name.text) && node.parent.expression === node)) errors.push('Math access forbidden in sim (except approved deterministic functions)');
     }
     ts.forEachChild(node, visit);
   };

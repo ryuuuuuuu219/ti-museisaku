@@ -1,12 +1,12 @@
-import { createCanvasRenderer } from './render/canvas';
+import { createBattleRenderer } from './render/battle';
 import { mountShell } from './ui/overlay';
-import { startClock } from './platform/clock';
-import { createIdleInputSource } from './platform/input';
+import { createSession, downloadReplay } from './platform/session';
+import { bindBattleInput } from './platform/battle-input';
 import './style.css';
-
-const root = document.querySelector<HTMLElement>('#app');
-if (root === null) throw new Error('Missing app root');
-const shell = mountShell(root);
-const draw = createCanvasRenderer(shell.canvas);
-const stop = startClock(createIdleInputSource(), draw);
-if (import.meta.hot) import.meta.hot.dispose(() => { stop(); shell.dispose(); });
+const root=document.querySelector<HTMLElement>('#app');if(!root)throw new Error('Missing app root');
+const shell=mountShell(root,{start:c=>session.start(c),command:c=>session.enqueue(c),fixture:k=>session.fixture(k),restart:()=>session.restart(),prepare:()=>session.prepare(),exportReplay:()=>downloadReplay(session.replay())});
+const renderer=createBattleRenderer(shell.canvas);
+const session=createSession(state=>{renderer.draw(state);shell.update(state);});
+renderer.draw(null);shell.update(null);
+const unbind=bindBattleInput(shell.canvas,renderer.project,session.enqueue);
+if(import.meta.hot)import.meta.hot.dispose(()=>{unbind();session.dispose();shell.dispose();});

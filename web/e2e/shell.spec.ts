@@ -1,27 +1,33 @@
-import { expect, test } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
-
-test('boots, paints Canvas and captures a screenshot', async ({ page }, testInfo) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
-  await expect(page).toHaveTitle('反応TD — Webプレビュー');
-  await expect(page.getByRole('heading', { name: '反応TD', exact: true })).toBeVisible();
-  const canvas = page.locator('canvas');
-  await expect(canvas).toHaveAttribute('data-rendered', 'true');
-  const pixels = await canvas.evaluate((element) => {
-    if (!(element instanceof HTMLCanvasElement)) throw new Error('Not a canvas');
-    const c = element.getContext('2d'); if (!c) throw new Error('No 2D context');
-    return { background: Array.from(c.getImageData(0, 0, 1, 1).data), tower: Array.from(c.getImageData(element.width / 2 + 10, element.height / 2, 1, 1).data) };
-  });
-  expect(pixels.background).toEqual([16, 26, 35, 255]);
-  expect(pixels.tower).not.toEqual(pixels.background);
-  await expect.poll(async () => Number(await canvas.getAttribute('data-tick'))).toBeGreaterThan(0);
-  await mkdir('artifacts', { recursive: true });
-  await page.screenshot({ path: 'artifacts/battlefield.png', fullPage: true });
-  await testInfo.attach('battlefield', { path: 'artifacts/battlefield.png', contentType: 'image/png' });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(canvas).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(errors).toEqual([]);
+import { expect,test } from '@playwright/test';
+import { mkdir,readFile } from 'node:fs/promises';
+import { replayBattle,type Replay } from '../src/sim/replay';
+test('phase01 battle controls, recovery, failure, restart and screenshot',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ await expect(page.getByRole('heading',{name:'反応TD',exact:true})).toBeVisible();
+ const canvas=page.locator('canvas');await expect(canvas).toHaveAttribute('data-status','prepare');
+ await page.getByLabel('開始属性').selectOption('water');await page.getByRole('button',{name:'試験開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');await expect.poll(async()=>Number(await canvas.getAttribute('data-tick'))).toBeGreaterThan(0);
+ await page.getByRole('button',{name:'試験：静止□を2体配置',exact:true}).click();
+ await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/射撃 (\d+)/)?.[1])).toBeGreaterThan(0);
+ // Map world to the same orthographic CSS viewport. Click right enemy immediately.
+ const rect=await canvas.boundingBox();if(!rect)throw new Error('Canvas missing');const scale=Math.min(rect.width,rect.height)/1250;
+ await canvas.click({position:{x:rect.width/2+350*scale,y:rect.height/2-100*scale}});
+ await expect(page.locator('#priority')).toHaveText('優先対象 1');
+ await page.getByRole('button',{name:'火 [2]',exact:true}).click();await expect(page.locator('#element')).toHaveText('属性 火');
+ await expect(page.locator('#priority')).toHaveText('優先対象 1');
+ await canvas.click({position:{x:10,y:10}});await expect(page.locator('#priority')).toHaveText('優先対象 なし');
+ await mkdir('artifacts',{recursive:true});await page.screenshot({path:'artifacts/phase01-battle.png',fullPage:true});await testInfo.attach('phase01-battle',{path:'artifacts/phase01-battle.png',contentType:'image/png'});
+ await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/命中 (\d+)/)?.[1])).toBeGreaterThan(0);
+ await page.getByRole('button',{name:'再開始',exact:true}).click();
+ await page.getByRole('button',{name:'試験：現在HPの25%被弾',exact:true}).click();await expect(page.locator('#counts')).toContainText('被弾 1');
+ await expect(page.locator('#hp')).not.toHaveText('HP 1.000e0 / 1.000e0');await expect(page.locator('#hp')).toHaveText('HP 1.000e0 / 1.000e0');
+ await page.getByRole('button',{name:'試験：致死被弾',exact:true}).click();await expect(page.locator('#status')).toHaveText('失敗');
+ await page.getByRole('button',{name:'再開始',exact:true}).click();await expect(page.locator('#status')).toHaveText('戦闘中');
+ await page.getByRole('button',{name:'撤退',exact:true}).click();await expect(page.locator('#status')).toHaveText('撤退完了');
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'再現ログ保存'}).click();const downloaded=await download;expect(downloaded.suggestedFilename()).toContain('replay');const path=await downloaded.path();if(!path)throw new Error('No replay file');const replay=replayBattle(JSON.parse(await readFile(path,'utf8')) as Replay);expect(replay.status).toBe('withdrawn');
+ await page.getByRole('button',{name:'準備へ',exact:true}).click();await expect(page.locator('#status')).toHaveText('準備');
+ for(const size of [{width:1920,height:1080},{width:1280,height:720},{width:2560,height:1440},{width:390,height:844}]){
+  await page.setViewportSize(size);await expect(canvas).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+ const pixel=await canvas.evaluate(el=>{const c=(el as HTMLCanvasElement).getContext('2d')!;return Array.from(c.getImageData(0,0,1,1).data);});expect(pixel).toEqual([16,26,35,255]);expect(errors).toEqual([]);
 });

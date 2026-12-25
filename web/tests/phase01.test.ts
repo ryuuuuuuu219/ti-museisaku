@@ -1,0 +1,115 @@
+import { describe,it,expect } from 'vitest';
+import { advanceBattle,createBattle,intersect,selectTarget,type BattleConfig,type BattleState,type Command,type Enemy } from '../src/sim/battle';
+import { add,compare,decodeMagnitude,encodeMagnitude,formatMagnitude,magnitude,multiply,power10,subtract } from '../src/sim/numeric';
+import { additionalCount,bulletSpeed,categoryValues,criticalChance,criticalMultiplier,distribute,enemyBase,health,performanceValue,points,range,roundAdditionalCount,shotsPerSecond,upgradeCost } from '../src/sim/formulas';
+import { replayBattle } from '../src/sim/replay';
+import { ENEMY_RADIUS,glyphs,phase01Definitions,validateDefinitions,validateRequiredFields } from '../src/sim/definitions';
+const config:BattleConfig={mode:'test',seed:42,tier:1,element:'water',towerRadius:50,recoveryPeriodSeconds:1,firstShotDelaySeconds:0,healthLevel:0,recoveryLevel:0,damageLevel:0,rangeLevel:0,speedLevel:0,criticalLevel:0,criticalPowerLevel:0,shotA:0,shotB:0};
+const enemy=(id:number,x=300,y=0):Enemy=>({id,position:{x,y},hp:magnitude(100),damage:magnitude(.25),speed:0,glyph:'□',baseShotMultiplier:10});
+function advance(state:BattleState,ticks:number){for(let i=0;i<ticks;i++)state=advanceBattle(state,[]);return state;}
+const scalar=(n:{m:number;e:number})=>n.m*10**n.e;
+describe('K01 source formulas and definition validation',()=>{
+ it.each([1,2,3,4,5,6])('T%i HP/damage, W scaling and reward categories',(t)=>{
+  const base=enemyBase(t,0);expect(scalar(base)).toBeCloseTo(1+t**2.3*100**(t-1),2);
+  expect(scalar(enemyBase(t,50))/scalar(base)).toBeCloseTo(10,12);
+  const c=categoryValues(t,50,'projectile');expect(scalar(c.damage)/scalar(c.hp)).toBeCloseTo(2);expect(c.reward.m).toBe(0);
+  expect(scalar(categoryValues(t,0,'shape').increment)).toBeCloseTo(.01*10**t);
+ });
+ it('uses memo examples and caps without adding unbounded-level caps',()=>{
+  expect(scalar(health(0))).toBe(1);expect(scalar(health(10))).toBeCloseTo(12.258925,5);
+  expect(health(100000).e).toBeGreaterThan(1000);expect(upgradeCost(100000)).toEqual(magnitude(1,1002));
+  expect(range(300)).toBe(2000);expect(range(301)).toBe(2000);expect(bulletSpeed(0)).toBe(130);expect(bulletSpeed(100000)).toBe(1e8);
+  expect(criticalChance(5000)).toBe(1);expect(criticalMultiplier(224)).toBe(1000);expect(shotsPerSecond(0,0)).toBe(3);
+  expect(additionalCount(400,500)).toBe(8);expect(()=>shotsPerSecond(401,0)).toThrow();
+  expect(()=>enemyBase(0,1)).toThrow();expect(()=>health(-1)).toThrow();
+ });
+ it('rounds 2.4 at its fractional threshold, without selecting a probability formula',()=>{
+  expect(roundAdditionalCount(2.4,.399)).toBe(3);expect(roundAdditionalCount(2.4,.4)).toBe(2);
+  expect(Array.from({length:1000},(_,i)=>roundAdditionalCount(2.4,i/1000)).filter(x=>x===3)).toHaveLength(400);
+ });
+ it('preserves allocation minimum without renormalizing',()=>{
+  expect(points(1,50)).toBe(30);expect(points(6,50)).toBe(80);
+  const s=distribute([.02,.28,.30,.40]);expect(s[0]).toBeCloseTo(.05);expect(s.reduce((a,b)=>a+b,0)).toBeGreaterThan(1);
+  expect(performanceValue(1,.01)).toEqual({x:1,d:1,r:.1});expect(()=>distribute([0,0,0,0])).toThrow(/redrawn/);
+ });
+ it('detects duplicates, missing data and unresolved definitions',()=>{
+  expect(ENEMY_RADIUS).toBe(20);expect(glyphs.caloric).toBe('F');
+  expect(validateDefinitions(phase01Definitions)).toHaveLength(2);
+  expect(validateDefinitions([phase01Definitions[0]!,phase01Definitions[0]!])).toHaveLength(1);
+  expect(validateDefinitions([{id:'missing',source:'',kind:'weapon-type',status:'confirmed',data:null,missing:['speed']}])).toHaveLength(2);
+ });
+});
+describe('N61 numeric infrastructure (finite mantissa precision, not unlimited economy acceptance)',()=>{
+ it('round-trips the internal mantissa without display rounding',()=>{
+  const n=magnitude(1.234567890123456,10000);expect(decodeMagnitude(JSON.parse(JSON.stringify(encodeMagnitude(n))))).toEqual(n);
+  expect(formatMagnitude(n)).toBe('1.235e10000');expect(n.m).toBe(1.234567890123456);
+  expect(formatMagnitude(magnitude(9.9999,3))).toBe('1.000e4');expect(()=>decodeMagnitude({mantissa:'Infinity',exponent:0})).toThrow();
+ });
+ it('compares without a purchase epsilon and refuses unsupported exponents',()=>{
+  const cost=upgradeCost(100);expect(compare(magnitude(999.999999),cost)).toBe(-1);expect(compare(magnitude(1000),cost)).toBe(0);
+  expect(subtract(cost,cost).m).toBe(0);expect(compare(add(cost,cost),multiply(cost,magnitude(2)))).toBe(0);
+  expect(power10(10000).e).toBe(10000);expect(()=>power10(Infinity)).toThrow();expect(()=>magnitude(1,Number.MAX_SAFE_INTEGER+1)).toThrow();
+ });
+});
+describe('K02 deterministic battle',()=>{
+ it('includes range boundary; nearest then ID; priority persists outside range',()=>{
+  const a=enemy(2,500),b=enemy(1,-500),c=enemy(3,501);
+  expect(selectTarget([a,b,c],null,500)?.id).toBe(1);expect(selectTarget([a,b,c],2,500)?.id).toBe(2);
+  let s=createBattle(config);s=advanceBattle(s,[{type:'spawn-test',enemy:c},{type:'select',point:c.position}]);
+  expect(s.priority).toBe(3);expect(s.shots).toBe(0);s=advanceBattle(s,[{type:'select',point:{x:1000,y:1000}}]);expect(s.priority).toBeNull();
+ });
+ it('hits a 20U circle with a 1e8 U/s bullet and consumes it once',()=>{
+  const initial=createBattle({...config,speedLevel:1000});
+  const s=advanceBattle(initial,[{type:'spawn-test',enemy:{...enemy(1),hp:magnitude(1)}}]);
+  expect(s.hits).toBe(1);expect(s.kills).toBe(1);expect(s.bullets).toHaveLength(0);expect(initial.tick).toBe(0);
+ });
+ it('resolves moving-target relative segments and earliest hit before farther ID',()=>{
+  expect(intersect({x:0,y:0},{x:1000,y:0},{x:500,y:20},20)).toBe(.5);
+  expect(intersect({x:0,y:0},{x:1000,y:0},{x:500,y:21},20)).toBeNull();
+  let s=createBattle({...config,speedLevel:1000});s=advanceBattle(s,[{type:'spawn-test',enemy:enemy(1,400)},{type:'spawn-test',enemy:enemy(2,200)}]);
+  expect(s.enemies.find(e=>e.id===2)?.hp).toEqual(magnitude(90));expect(s.enemies.find(e=>e.id===1)?.hp).toEqual(magnitude(100));
+ });
+ it('clips bullet lifetime at range and never hits a target beyond its endpoint',()=>{
+  let s=createBattle({...config,speedLevel:1000});
+  s={...s,bullets:[{id:0,position:{x:0,y:0},velocity:{x:1e8,y:0},remaining:500,damage:magnitude(1),element:'water'}],nextShot:100};
+  s=advanceBattle(s,[{type:'spawn-test',enemy:enemy(1,521)}]);expect(s.hits).toBe(0);expect(s.bullets).toHaveLength(0);
+ });
+ it('switches only new bullets and does not reset cooldown',()=>{
+  let s=advanceBattle(createBattle(config),[{type:'spawn-test',enemy:enemy(1,500)}]);const next=s.nextShot;
+  s=advanceBattle(s,[{type:'element',element:'fire'}]);expect(s.nextShot).toBe(next);expect(s.shots).toBe(1);expect(s.bullets[0]?.element).toBe('water');
+  s=advance(s,25);expect(s.bullets.some(b=>b.element==='fire')).toBe(true);
+ });
+ it('can emit more than 60 shots/sec without changing fixed timestep',()=>{
+  let s=advanceBattle(createBattle({...config,shotA:400,shotB:500}),[{type:'spawn-test',enemy:{...enemy(1,500),hp:magnitude(1,100)}}]);
+  s=advance(s,59);expect(s.shots).toBeGreaterThan(60);expect(s.tick).toBe(60);
+ });
+ it('does not burst an idle shooting backlog when a target arrives',()=>{
+  let s=advance(createBattle(config),600);s=advanceBattle(s,[{type:'spawn-test',enemy:enemy(1)}]);expect(s.shots).toBe(1);
+ });
+ it('contacts once, heals per second, clamps and fails before recovery',()=>{
+  let s=advanceBattle(createBattle({...config,firstShotDelaySeconds:100}),[{type:'spawn-test',enemy:enemy(1,70)}]);
+  expect(s.contacts).toBe(1);expect(s.enemies).toHaveLength(0);expect(scalar(s.hp)).toBeCloseTo(.75+1/60);
+  s=advance(s,60);expect(s.hp).toEqual(magnitude(1));expect(s.contacts).toBe(1);
+  s=advanceBattle(s,[{type:'spawn-test',enemy:{...enemy(2,60),damage:magnitude(2)}}]);expect(s.status).toBe('failed');expect(s.hp.m).toBe(0);expect(advanceBattle(s,[])).toBe(s);
+  expect(createBattle(config).status).toBe('battle');
+ });
+ it('withdraws once and replays exact seed/config/command frames',()=>{
+  const commands:readonly Command[]=[{type:'spawn-test',enemy:enemy(1)},{type:'element',element:'lightning'}];
+  const replay=()=>advance(advanceBattle(createBattle({...config,criticalLevel:2500}),JSON.parse(JSON.stringify(commands))),240);
+  expect(replay()).toEqual(replay());const s=advanceBattle(replay(),[{type:'withdraw'}]);expect(s.status).toBe('withdrawn');expect(advanceBattle(s,commands)).toBe(s);
+  expect(Object.isFrozen(s.enemies)).toBe(true);
+ });
+});
+
+it('round-trips an active and a terminal developer replay',()=>{
+ const frames=[{tick:0,commands:[{type:'spawn-test' as const,enemy:enemy(1)}]}];
+ const active=advance(advanceBattle(createBattle(config),frames[0]!.commands),59);
+ expect(replayBattle({version:1,config,frames,finalTick:60})).toEqual(active);
+ expect(replayBattle({version:1,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:60}).status).toBe('withdrawn');
+ expect(()=>replayBattle({version:1,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
+ expect(magnitude(Number.MIN_VALUE).m).toBe(5);
+});
+
+it('reports required performance holes rather than inserting zero',()=>{
+ expect(validateRequiredFields({power:1,speed:null},['power','speed','interval'])).toEqual(['missing/invalid: speed','missing/invalid: interval']);
+});
