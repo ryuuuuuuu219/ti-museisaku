@@ -22,3 +22,12 @@
 /反応TD/sysinfo.txt
 .DS_Store
 Thumbs.db
+
+# Web tooling and generated artifacts
+node_modules/
+/web/dist/
+/web/coverage/
+/web/test-results/
+/web/playwright-report/
+/web/artifacts/
+*.tsbuildinfo
