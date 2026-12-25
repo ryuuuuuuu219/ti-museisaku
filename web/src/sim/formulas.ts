@@ -32,3 +32,28 @@ export function distribute(draws: readonly number[]):readonly number[] {
   return shares.map(s=>low<.05?1+.95*(s-1)/(1-low):s);
 }
 export function performanceValue(p:number,s:number) { if(!Number.isFinite(p)||p<0||!Number.isFinite(s)||s<0)throw new RangeError('Invalid allocation');const x=Math.max(1,p*s);const d=x**(2/3);return {x,d,r:d*d/10}; }
+
+/** User chose percent interpretation A; legacy expected-count interpretation is retired. */
+export function additionalChance(a:number,b:number):number {
+ level(a);level(b);if(a>500||b>500)throw new RangeError('Additional chance level cap');
+ return Math.min(1,(1+(a/50)**(.9+b*.0038))/100);
+}
+/** Adopted 2026-12-23 source-text amendment, degrees, not the superseded .027 formula. */
+export function spreadDegrees(a:number,b:number):number {
+ level(a);level(b);if(a>500||b>500)throw new RangeError('Spread level cap');
+ return Math.max(0,Math.min(90,90-(1+a/50)**(1+(b*.0027)*.5)));
+}
+export function additionalBurst(count:number,chance:number,draw:()=>number):number {
+ if(!Number.isFinite(count)||count<0||count>8||!Number.isFinite(chance)||chance<0||chance>1)throw new RangeError('Invalid burst inputs');
+ if(count===0)return 0;
+ if(draw()>=chance)return 0;
+ return roundAdditionalCount(count,draw());
+}
+export function speedMultiplier(t:number,w:number):number {tier(t);level(w);return Math.min(5,1+t*(1+w/100)*.1);}
+export function spawnLimit(t:number,w:number):number {tier(t);level(w);return Math.min(80,15+t*(4+w/100));}
+export function armyMultiplier(t:number,w:number):number {return Math.min(3,speedMultiplier(t,w));}
+export function reactionCoefficient(l:number):number {return Math.min(100,1+level(l)**1.5*.001);}
+export function reactionMultiplier(a:number,b:number):number {level(a);level(b);return Math.min(1e8,1+10**(1+10**(a/1000)*10**(b/1000)));}
+export function interferenceMultiplier(a:number,b:number):number {level(a);level(b);return 1-Math.min(.999,.0001*a**(1+.001*b));}
+export function enchantChance(a:number,b:number):number {level(a);level(b);return Math.min(.02,(.001+10**(-5+a/Math.max(1,100-b/50)))/100);}
+export function timeMultiplier(a:number,b:number):number {return Math.min(10,1+level(a)*level(b)*1e-5);}

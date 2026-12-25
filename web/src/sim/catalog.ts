@@ -1,0 +1,42 @@
+import { categoryValues, speedMultiplier } from './formulas';
+import { ENEMY_RADIUS, glyphs, type Definition } from './definitions';
+import type { Enemy, Point } from './battle';
+export const COMBAT_RULES = Object.freeze({ towerRadius: 50, recoveryPeriodSeconds: 1, bulletRadius: 0, initialShotDelay: 0 });
+const source = '01_基本構想/03_敵目録.txt';
+export const enemyCatalog = [
+ ['square',glyphs.square,'shape',200,10,2],
+ ['triangle',glyphs.triangle,'shape',400,1,2],
+ ['cross',glyphs.cross,'shape',80,1,2],
+ ['tesseract',glyphs.tesseract,'special',80,1,4],
+ ['adapter',glyphs.adapter,'special',80,1,4],
+ ['caloric',glyphs.caloric,'elemental',200,1,2],
+ ['fire',glyphs.fire,'elemental',200,1,2],
+ ['water',glyphs.water,'elemental',200,1,2],
+ ['lightning',glyphs.lightning,'elemental',200,1,2],
+ ['gold',glyphs.gold,'gold',-120,1,4],
+] as const;
+export const enemyDefinitions:readonly Definition<unknown>[]=enemyCatalog.map(([id,glyph,category,speed,baseShotMultiplier,runtimePhase])=>({
+ id:`enemy.${id}`,kind:'enemy',source,status:'confirmed',data:{glyph,radius:ENEMY_RADIUS,category,speed,baseShotMultiplier,runtimePhase,origin:'preset',tiers:[1,2,3,4,5,6]},missing:[],
+}));
+/** The Phase01 test host can explicitly introduce a basic enemy; no wave scheduler here. */
+export function basicEnemy(id:number,kind:'square'|'triangle'|'cross',tier:number,wave:number,position:Point):Enemy {
+ const row=enemyCatalog.find(e=>e[0]===kind)!;
+ const values=categoryValues(tier,wave,'shape');
+ return {id,position:{...position},glyph:row[1],hp:values.hp,damage:values.damage,speed:row[3]*speedMultiplier(tier,wave),baseShotMultiplier:row[4]};
+}
+export const upgradeCatalog = [
+ ['healthLevel','ヘルス',null,'health'],['recoveryLevel','回復力',null,'health'],['rangeLevel','射程',null,'range'],
+ ['damageLevel','基本ダメージ',null,'health'],['speedLevel','弾速',null,'bulletSpeed'],
+ ['criticalLevel','クリティカル率',null,'criticalChance'],['criticalPowerLevel','クリティカル威力',null,'criticalMultiplier'],
+ ['shotA','秒間ショット数 a',400,'shotsPerSecond'],['shotB','秒間ショット数 b',500,'shotsPerSecond'],
+ ['countA','追加弾数 a',400,'additionalCount'],['countB','追加弾数 b',500,'additionalCount'],
+ ['chanceA','追加弾確率 a',500,'additionalChance'],['chanceB','追加弾確率 b',500,'additionalChance'],
+ ['spreadA','散布角 a',500,'spreadDegrees'],['spreadB','散布角 b',500,'spreadDegrees'],
+] as const;
+export type UpgradeKey=typeof upgradeCatalog[number][0];
+export type CombatLevels=Readonly<Record<UpgradeKey,number>>;
+export const ZERO_LEVELS:CombatLevels=Object.freeze(Object.fromEntries(upgradeCatalog.map(([key])=>[key,0])) as Record<UpgradeKey,number>);
+export const upgradeDefinitions:readonly Definition<unknown>[]=upgradeCatalog.map(([key,name,cap,formula])=>({
+ id:`upgrade.${key}`,kind:'upgrade',source:`03_強化要素/${key==='healthLevel'||key==='recoveryLevel'||key==='rangeLevel'?'02_タワー.txt':'03_ベースショット.txt'}; latest chat / A01 adoption`,
+ status:key==='chanceA'||key==='chanceB'?'confirmed':'foundation',data:{name,cap,formula,cost:'100*10^(level/100)',independent:true},missing:[],
+}));

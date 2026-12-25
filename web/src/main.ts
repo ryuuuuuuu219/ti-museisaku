@@ -6,7 +6,7 @@ import './style.css';
 const root=document.querySelector<HTMLElement>('#app');if(!root)throw new Error('Missing app root');
 const shell=mountShell(root,{start:c=>session.start(c),command:c=>session.enqueue(c),fixture:k=>session.fixture(k),restart:()=>session.restart(),prepare:()=>session.prepare(),exportReplay:()=>downloadReplay(session.replay())});
 const renderer=createBattleRenderer(shell.canvas);
-const session=createSession(state=>{renderer.draw(state);shell.update(state);});
+const session=createSession(state=>{renderer.draw(state);shell.update(state);},shell.reportError);
 renderer.draw(null);shell.update(null);
 const unbind=bindBattleInput(shell.canvas,renderer.project,session.enqueue);
 if(import.meta.hot)import.meta.hot.dispose(()=>{unbind();session.dispose();shell.dispose();});

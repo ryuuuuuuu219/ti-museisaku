@@ -1,5 +1,6 @@
 import type { BattleState, Point } from '../sim/battle';
 import { range } from '../sim/formulas';
+import { COMBAT_RULES } from '../sim/catalog';
 import { ENEMY_RADIUS } from '../sim/definitions';
 const colors={water:'#60a5fa',fire:'#fb7185',lightning:'#facc15'};
 export function createBattleRenderer(canvas:HTMLCanvasElement){
@@ -14,7 +15,7 @@ export function createBattleRenderer(canvas:HTMLCanvasElement){
   c.setTransform(ratio,0,0,ratio,0,0);c.fillStyle='#101a23';c.fillRect(0,0,width,height);
   c.save();c.translate(width/2,height/2);c.scale(scale,-scale);
   c.strokeStyle='#2a414c';c.lineWidth=1/scale;c.beginPath();c.arc(0,0,radius,0,Math.PI*2);c.stroke();
-  c.fillStyle='#b5ded8';c.beginPath();c.arc(0,0,50,0,Math.PI*2);c.fill();
+  c.fillStyle='#b5ded8';c.beginPath();c.arc(0,0,COMBAT_RULES.towerRadius,0,Math.PI*2);c.fill();
   c.fillStyle='#101a23';c.fillRect(-10,-10,20,20);
   if(state){
    for(const enemy of state.enemies){

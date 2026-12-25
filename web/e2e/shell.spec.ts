@@ -1,5 +1,5 @@
 import { expect,test } from '@playwright/test';
-import { mkdir,readFile } from 'node:fs/promises';
+import { mkdir,readFile,writeFile } from 'node:fs/promises';
 import { replayBattle,type Replay } from '../src/sim/replay';
 test('phase01 battle controls, recovery, failure, restart and screenshot',async({page},testInfo)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
@@ -30,4 +30,36 @@ test('phase01 battle controls, recovery, failure, restart and screenshot',async(
   await page.setViewportSize(size);await expect(canvas).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
  const pixel=await canvas.evaluate(el=>{const c=(el as HTMLCanvasElement).getContext('2d')!;return Array.from(c.getImageData(0,0,1,1).data);});expect(pixel).toEqual([16,26,35,255]);expect(errors).toEqual([]);
+});
+
+
+test('upgraded additional shots, replay and short 150-enemy frame measurements',async({page},testInfo)=>{
+ test.setTimeout(60000);
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ await page.getByLabel('開始属性').selectOption('lightning');
+ await page.getByText('試験用の強化レベル（購入・保存は行いません）',{exact:true}).click();
+ for(const name of ['countA','countB','chanceA','chanceB'])await page.locator(`[name="${name}"]`).fill(name==='countA'?'400':'500');
+ await page.getByRole('button',{name:'試験開始',exact:true}).click();
+ await page.getByRole('button',{name:'試験：150体配置',exact:true}).click();
+ await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/追加弾 (\d+)/)?.[1])).toBeGreaterThan(0);
+ await expect(page.locator('#shot-stats')).toContainText('発生率 100.000%');
+ const canvas=page.locator('canvas');
+ await mkdir('artifacts',{recursive:true});
+ await page.screenshot({path:'artifacts/phase01-additional-shots.png',fullPage:true});
+ await testInfo.attach('additional-shots',{path:'artifacts/phase01-additional-shots.png',contentType:'image/png'});
+ const measurements=[];
+ for(const size of [{width:1920,height:1080},{width:1280,height:720},{width:2560,height:1440}]){
+  await page.setViewportSize(size);await expect(canvas).toBeVisible();
+  const ticksBefore=Number(await canvas.getAttribute('data-tick'));
+  const frames=await page.evaluate(()=>new Promise<number[]>(resolve=>{
+   let previous:number|null=null;const result:number[]=[];
+   const collect=(time:number)=>{if(previous!==null)result.push(time-previous);previous=time;if(result.length===120)resolve(result);else requestAnimationFrame(collect);};requestAnimationFrame(collect);
+  }));
+  frames.sort((a,b)=>a-b);measurements.push({...size,samples:frames.length,medianMs:frames[60],p99Ms:frames[118],ticksAdvanced:Number(await canvas.getAttribute('data-tick'))-ticksBefore});
+  expect(measurements.at(-1)!.ticksAdvanced).toBeGreaterThan(0);
+ }
+ await writeFile('artifacts/phase01-frame-measurements.json',JSON.stringify({scenario:'150 stationary fixture enemies, 3 base shots/s, 8 additional shots, chance 100%, headless Chromium; not target-device certification',measurements},null,2));
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'再現ログ保存'}).click();const path=await (await download).path();if(!path)throw new Error('Missing replay');
+ const replay=replayBattle(JSON.parse(await readFile(path,'utf8')) as Replay);expect(replay.additionalShots).toBe(replay.shots*8);expect(replay.enemies).toHaveLength(150);
+ await expect(page.getByRole('alert')).toBeHidden();expect(errors).toEqual([]);
 });

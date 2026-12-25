@@ -1,10 +1,11 @@
+import { ZERO_LEVELS } from '../src/sim/catalog';
 import { describe,it,expect } from 'vitest';
 import { advanceBattle,createBattle,intersect,selectTarget,type BattleConfig,type BattleState,type Command,type Enemy } from '../src/sim/battle';
 import { add,compare,decodeMagnitude,encodeMagnitude,formatMagnitude,magnitude,multiply,power10,subtract } from '../src/sim/numeric';
 import { additionalCount,bulletSpeed,categoryValues,criticalChance,criticalMultiplier,distribute,enemyBase,health,performanceValue,points,range,roundAdditionalCount,shotsPerSecond,upgradeCost } from '../src/sim/formulas';
 import { replayBattle } from '../src/sim/replay';
 import { ENEMY_RADIUS,glyphs,phase01Definitions,validateDefinitions,validateRequiredFields } from '../src/sim/definitions';
-const config:BattleConfig={mode:'test',seed:42,tier:1,element:'water',towerRadius:50,recoveryPeriodSeconds:1,firstShotDelaySeconds:0,healthLevel:0,recoveryLevel:0,damageLevel:0,rangeLevel:0,speedLevel:0,criticalLevel:0,criticalPowerLevel:0,shotA:0,shotB:0};
+const config:BattleConfig={...ZERO_LEVELS,mode:'test',seed:42,tier:1,element:'water',healthLevel:0,recoveryLevel:0,damageLevel:0,rangeLevel:0,speedLevel:0,criticalLevel:0,criticalPowerLevel:0,shotA:0,shotB:0};
 const enemy=(id:number,x=300,y=0):Enemy=>({id,position:{x,y},hp:magnitude(100),damage:magnitude(.25),speed:0,glyph:'□',baseShotMultiplier:10});
 function advance(state:BattleState,ticks:number){for(let i=0;i<ticks;i++)state=advanceBattle(state,[]);return state;}
 const scalar=(n:{m:number;e:number})=>n.m*10**n.e;
@@ -34,7 +35,7 @@ describe('K01 source formulas and definition validation',()=>{
  });
  it('detects duplicates, missing data and unresolved definitions',()=>{
   expect(ENEMY_RADIUS).toBe(20);expect(glyphs.caloric).toBe('F');
-  expect(validateDefinitions(phase01Definitions)).toHaveLength(2);
+  expect(validateDefinitions(phase01Definitions)).toHaveLength(1);
   expect(validateDefinitions([phase01Definitions[0]!,phase01Definitions[0]!])).toHaveLength(1);
   expect(validateDefinitions([{id:'missing',source:'',kind:'weapon-type',status:'confirmed',data:null,missing:['speed']}])).toHaveLength(2);
  });
@@ -71,7 +72,7 @@ describe('K02 deterministic battle',()=>{
  });
  it('clips bullet lifetime at range and never hits a target beyond its endpoint',()=>{
   let s=createBattle({...config,speedLevel:1000});
-  s={...s,bullets:[{id:0,position:{x:0,y:0},velocity:{x:1e8,y:0},remaining:500,damage:magnitude(1),element:'water'}],nextShot:100};
+  s={...s,bullets:[{id:0,shotId:0,branchId:0,critical:false,position:{x:0,y:0},velocity:{x:1e8,y:0},remaining:500,damage:magnitude(1),element:'water'}],nextShot:100};
   s=advanceBattle(s,[{type:'spawn-test',enemy:enemy(1,521)}]);expect(s.hits).toBe(0);expect(s.bullets).toHaveLength(0);
  });
  it('switches only new bullets and does not reset cooldown',()=>{
@@ -87,7 +88,7 @@ describe('K02 deterministic battle',()=>{
   let s=advance(createBattle(config),600);s=advanceBattle(s,[{type:'spawn-test',enemy:enemy(1)}]);expect(s.shots).toBe(1);
  });
  it('contacts once, heals per second, clamps and fails before recovery',()=>{
-  let s=advanceBattle(createBattle({...config,firstShotDelaySeconds:100}),[{type:'spawn-test',enemy:enemy(1,70)}]);
+  let s=advanceBattle(createBattle(config),[{type:'spawn-test',enemy:enemy(1,70)}]);
   expect(s.contacts).toBe(1);expect(s.enemies).toHaveLength(0);expect(scalar(s.hp)).toBeCloseTo(.75+1/60);
   s=advance(s,60);expect(s.hp).toEqual(magnitude(1));expect(s.contacts).toBe(1);
   s=advanceBattle(s,[{type:'spawn-test',enemy:{...enemy(2,60),damage:magnitude(2)}}]);expect(s.status).toBe('failed');expect(s.hp.m).toBe(0);expect(advanceBattle(s,[])).toBe(s);
@@ -104,9 +105,9 @@ describe('K02 deterministic battle',()=>{
 it('round-trips an active and a terminal developer replay',()=>{
  const frames=[{tick:0,commands:[{type:'spawn-test' as const,enemy:enemy(1)}]}];
  const active=advance(advanceBattle(createBattle(config),frames[0]!.commands),59);
- expect(replayBattle({version:1,config,frames,finalTick:60})).toEqual(active);
- expect(replayBattle({version:1,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:60}).status).toBe('withdrawn');
- expect(()=>replayBattle({version:1,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
+ expect(replayBattle({version:2,config,frames,finalTick:60})).toEqual(active);
+ expect(replayBattle({version:2,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:60}).status).toBe('withdrawn');
+ expect(()=>replayBattle({version:2,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
  expect(magnitude(Number.MIN_VALUE).m).toBe(5);
 });
 

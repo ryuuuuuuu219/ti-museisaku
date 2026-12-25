@@ -12,7 +12,7 @@ export const ENEMY_RADIUS=20;
 export const glyphs=Object.freeze({square:'□',triangle:'▽',cross:'×',tesseract:'⬔',adapter:'◐',caloric:'F',fire:'◎',water:'◆',lightning:'〜',gold:'Au20'});
 export const phase01Definitions: readonly Definition<unknown>[] = [
  {id:'enemy.square',kind:'enemy',source:'01_基本構想/03_敵目録.txt',status:'confirmed',data:{glyph:glyphs.square,radius:ENEMY_RADIUS,speed:200,baseShotMultiplier:10},missing:[]},
- {id:'shot.additional-probability',kind:'upgrade',source:'03_強化要素/03_ベースショット.txt A01',status:'undecided',data:null,missing:['unit','cap','formula connection']},
+ {id:'shot.additional-probability',kind:'upgrade',source:'03_強化要素/03_ベースショット.txt A01',status:'confirmed',data:{formula:'min(1,(1+(a/50)^(0.9+b*0.0038))/100)',unit:'probability',cap:1},missing:[]},
  {id:'boss.rna.graph',kind:'boss-graph',source:'02_ボス設計/09_RNA.txt N25/N26',status:'undecided',data:null,missing:['node IDs','coordinates','edges']},
 ];
 /** Templates enforce provenance without fabricating unavailable production data. */
