@@ -1,6 +1,7 @@
 # 反応TD Web
 
 フェーズ01の確定範囲を実装中です。開発用の戦闘試験画面で、射撃・対象選択・属性切替・被弾・回復・失敗・再開始を確認できます。フェーズ01全体の完了ではありません。
+直近の残件分類は [PHASE01_REMAINING.md](PHASE01_REMAINING.md)。
 実装範囲・出典・試験条件・残件は [PHASE01.md](PHASE01.md)。Unity凍結は [UNITY_FREEZE.md](UNITY_FREEZE.md)。
 
 ## 起動と検証（PowerShell）

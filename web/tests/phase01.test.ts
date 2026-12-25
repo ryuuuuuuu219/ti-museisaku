@@ -42,8 +42,8 @@ describe('K01 source formulas and definition validation',()=>{
 describe('N61 numeric infrastructure (finite mantissa precision, not unlimited economy acceptance)',()=>{
  it('round-trips the internal mantissa without display rounding',()=>{
   const n=magnitude(1.234567890123456,10000);expect(decodeMagnitude(JSON.parse(JSON.stringify(encodeMagnitude(n))))).toEqual(n);
-  expect(formatMagnitude(n)).toBe('1.235e10000');expect(n.m).toBe(1.234567890123456);
-  expect(formatMagnitude(magnitude(9.9999,3))).toBe('1.000e4');expect(()=>decodeMagnitude({mantissa:'Infinity',exponent:0})).toThrow();
+  expect(formatMagnitude(n)).toBe('012.346×10^9999');expect(n.m).toBe(1.234567890123456);
+  expect(formatMagnitude(magnitude(9.9999,3))).toBe('010.000×10^3');expect(()=>decodeMagnitude({mantissa:'Infinity',exponent:0})).toThrow();
  });
  it('compares without a purchase epsilon and refuses unsupported exponents',()=>{
   const cost=upgradeCost(100);expect(compare(magnitude(999.999999),cost)).toBe(-1);expect(compare(magnitude(1000),cost)).toBe(0);
@@ -112,4 +112,15 @@ it('round-trips an active and a terminal developer replay',()=>{
 
 it('reports required performance holes rather than inserting zero',()=>{
  expect(validateRequiredFields({power:1,speed:null},['power','speed','interval'])).toEqual(['missing/invalid: speed','missing/invalid: interval']);
+});
+
+it.each([
+ [0,0,'000.000×10^0'], [1,0,'001.000×10^0'],
+ [1.2345,4,'012.345×10^3'], [1.23456,8,'123.456×10^6'],
+ [1.2,-1,'120.000×10^-3'], [1,-3,'001.000×10^-3'],
+ [9.999994,2,'999.999×10^0'], [9.999996,2,'001.000×10^3'],
+ [9.999996,-1,'001.000×10^0'], [1,10000,'010.000×10^9999'],
+])('formats %s × 10^%s as %s without mutating stored data',(m,e,expected)=>{
+ const value=magnitude(m,e);const saved=encodeMagnitude(value);
+ expect(formatMagnitude(value)).toBe(expected);expect(encodeMagnitude(value)).toEqual(saved);
 });

@@ -31,11 +31,18 @@ export function subtract(a: Magnitude, b: Magnitude): Magnitude {
   return magnitude(a.m - b.m * 10 ** (b.e - a.e), a.e);
 }
 export function minimum(a: Magnitude, b: Magnitude): Magnitude { return compare(a,b) < 0 ? a : b; }
+/** Engineering notation: exponent in steps of 3, fixed 000.000 display. */
 export function formatMagnitude(a: Magnitude): string {
-  if (!a.m) return '0.000';
-  let m = Number(a.m.toPrecision(4)); let e = a.e;
-  if (m >= 10) { m /= 10; e++; }
-  return `${m.toFixed(3)}e${e}`;
+  if (!a.m) return '000.000×10^0';
+  // Use the remainder instead of multiplying a near-limit exponent by 1/3.
+  const remainder = ((a.e % 3) + 3) % 3;
+  let exponent = BigInt(a.e) - BigInt(remainder);
+  let displayed = (a.m * 10 ** remainder).toFixed(3);
+  if (Number(displayed) >= 1000) {
+    displayed = '1.000';
+    exponent += 3n;
+  }
+  return `${displayed.padStart(7, '0')}×10^${exponent}`;
 }
 export function encodeMagnitude(a: Magnitude): { mantissa: string; exponent: number } { return { mantissa: a.m.toString(), exponent: a.e }; }
 export function decodeMagnitude(a: { mantissa: string; exponent: number }): Magnitude {

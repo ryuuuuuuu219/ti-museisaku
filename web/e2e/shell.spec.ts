@@ -20,7 +20,7 @@ test('phase01 battle controls, recovery, failure, restart and screenshot',async(
  await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/命中 (\d+)/)?.[1])).toBeGreaterThan(0);
  await page.getByRole('button',{name:'再開始',exact:true}).click();
  await page.getByRole('button',{name:'試験：現在HPの25%被弾',exact:true}).click();await expect(page.locator('#counts')).toContainText('被弾 1');
- await expect(page.locator('#hp')).not.toHaveText('HP 1.000e0 / 1.000e0');await expect(page.locator('#hp')).toHaveText('HP 1.000e0 / 1.000e0');
+ await expect(page.locator('#hp')).not.toHaveText('HP 001.000×10^0 / 001.000×10^0');await expect(page.locator('#hp')).toHaveText('HP 001.000×10^0 / 001.000×10^0');
  await page.getByRole('button',{name:'試験：致死被弾',exact:true}).click();await expect(page.locator('#status')).toHaveText('失敗');
  await page.getByRole('button',{name:'再開始',exact:true}).click();await expect(page.locator('#status')).toHaveText('戦闘中');
  await page.getByRole('button',{name:'撤退',exact:true}).click();await expect(page.locator('#status')).toHaveText('撤退完了');
