@@ -172,6 +172,27 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         case 'tower-hit':
           towerFlashUntil = now + 200;
           break;
+        case 'weapon-fire': {
+          const { from, to, element } = event;
+          pushEffect({
+            startedAt: now, durationMs: 250,
+            draw: (ctx, progress, s) => {
+              ctx.save();
+              ctx.globalAlpha = 1 - progress;
+              ctx.strokeStyle = COLORS[element];
+              ctx.lineWidth = 3 / s;
+              ctx.beginPath();
+              ctx.moveTo(from.x, from.y);
+              ctx.lineTo(to.x, to.y);
+              ctx.stroke();
+              ctx.restore();
+            },
+          });
+          break;
+        }
+        case 'weapon-warning':
+        case 'settlement':
+          break;
         case 'element-change': {
           const color = COLORS[event.element];
           pushEffect({
@@ -259,6 +280,13 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           c.restore();
         }
       }
+      for (const missile of state.missiles) {
+        c.fillStyle = COLORS[missile.element];
+        c.beginPath(); c.arc(missile.position.x, missile.position.y, 6 / scale, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = COLORS[missile.element];
+        c.lineWidth = 1.5 / scale;
+        c.beginPath(); c.arc(missile.lastKnown.x, missile.lastKnown.y, missile.blastRadius, 0, Math.PI * 2); c.stroke();
+      }
       for (const b of state.bullets) {
         c.fillStyle = COLORS[b.element];
         c.beginPath(); c.arc(b.position.x, b.position.y, 4 / scale, 0, Math.PI * 2); c.fill();
@@ -288,6 +316,8 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     canvas.dataset.status = state?.status ?? 'prepare';
     canvas.dataset.effects = String(effects.length);
     canvas.dataset.popups = String(popups.length);
+    canvas.dataset.missiles = String(state?.missiles.length ?? 0);
+    canvas.dataset.aiming = state?.aimingSlot === null || state?.aimingSlot === undefined ? '' : String(state.aimingSlot);
   }
 
   return {

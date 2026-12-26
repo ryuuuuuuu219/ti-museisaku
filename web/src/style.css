@@ -13,3 +13,10 @@
 .gauge-ghost{position:absolute;inset:0 auto 0 0;width:100%;background:#f2f2f2;opacity:.85}
 .wave-fill{background:#4DA6FF}
 #basic-damage{font-variant-numeric:tabular-nums}
+
+.weapon-slots{display:flex;flex-wrap:wrap;gap:8px}
+.weapon-slots button{font-size:12px}
+.weapon-slots button.warning{border-color:#ca7780;color:#ffd0d0}
+.weapon-slots button.aiming{border-color:#FFD84D;color:#FFD84D}
+.settlement{border:1px solid #5a8b87;border-radius:8px;padding:12px;margin:12px 0;color:#d4e4e8;font-size:13px}
+.inventory-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}

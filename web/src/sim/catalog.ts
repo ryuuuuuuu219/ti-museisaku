@@ -24,7 +24,7 @@ export const enemyDefinitions:readonly Definition<unknown>[]=enemyCatalog.map(([
 export function basicEnemy(id:number,kind:'square'|'triangle'|'cross',tier:number,wave:number,position:Point):Enemy {
  const row=enemyCatalog.find(e=>e[0]===kind)!;
  const values=categoryValues(tier,wave,'shape');
- return {id,kind,position:{...position},glyph:row[1],hp:values.hp,maxHp:values.hp,damage:values.damage,speed:row[3]*speedMultiplier(tier,wave),baseShotMultiplier:row[4],spawnClass:1,capacity:{water:ZERO,fire:ZERO,lightning:ZERO}};
+ return {id,kind,position:{...position},glyph:row[1],hp:values.hp,maxHp:values.hp,damage:values.damage,speed:row[3]*speedMultiplier(tier,wave),baseShotMultiplier:row[4],spawnClass:1,rewardCategory:'shape',capacity:{water:ZERO,fire:ZERO,lightning:ZERO}};
 }
 const vulnerability:Partial<Record<NormalEnemyKind,'water'|'fire'|'lightning'>>={caloric:'fire',fire:'fire',water:'water',lightning:'lightning'};
 /** Normal enemy from the catalog. All 9 kinds are unlocked from the start (2026-12-25). */
@@ -33,6 +33,7 @@ export function normalEnemy(id:number,kind:NormalEnemyKind,tier:number,wave:numb
  const values=categoryValues(tier,wave,row[2] as keyof typeof categories);
  return {id,kind,position:{...position},glyph:row[1],hp:values.hp,maxHp:values.hp,damage:values.damage,
   speed:row[3]*speedMultiplier(tier,wave),baseShotMultiplier:row[4],spawnClass:1,
+  rewardCategory:row[2] as 'shape'|'special'|'elemental'|'gold',
   capacity:{water:ZERO,fire:ZERO,lightning:ZERO},
   ...(vulnerability[kind]?{vulnerableTo:vulnerability[kind]}:{}),
   ...(kind==='tesseract'?{barrierRadius:barrierRadius(tier)}:{}),

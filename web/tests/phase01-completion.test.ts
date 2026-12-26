@@ -45,12 +45,12 @@ describe('adopted A01 shooting',()=>{
   expect(changed.bullets.every(b=>b.element==='water')).toBe(true);
   const later=stepMany(changed,22);expect(later.bullets.filter(b=>b.shotId===1).every(b=>b.element==='fire')).toBe(true);
  });
- it('records deterministic critical and additional draws in replay v3',()=>{
+ it('records deterministic critical and additional draws in replay v4',()=>{
   const cfg={...config,countA:240,chanceA:100,chanceB:500,criticalLevel:2500};
   const frames=[{tick:0,commands:[spawn(enemy(1))]},{tick:30,commands:[{type:'element' as const,element:'lightning' as const}]}];
   let actual=createBattle(cfg);
   for(let tick=0;tick<240;tick++)actual=advanceBattle(actual,frames.find(f=>f.tick===tick)?.commands??[]);
-  const record=JSON.parse(JSON.stringify({version:3,config:cfg,frames,finalTick:240}));
+  const record=JSON.parse(JSON.stringify({version:4,config:cfg,frames,finalTick:240}));
   expect(replayBattle(record)).toEqual(actual);expect(()=>replayBattle({...record,version:1})).toThrow('Unsupported replay');
  });
 });

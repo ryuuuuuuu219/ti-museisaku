@@ -4,7 +4,12 @@ import { createSeededRandom } from './random';
 import { ENEMY_RADIUS } from './definitions';
 import { COMBAT_RULES, normalEnemy, upgradeCatalog, type CombatLevels } from './catalog';
 import { additionalBurst, additionalChance, additionalCount, barrierResistancePercent, baseDamage, bulletSpeed, criticalChance, criticalMultiplier, enchantChance, health, level, range, reactionCoefficient, reactionMultiplier, recovery, shotsPerSecond, spreadDegrees, tier } from './formulas';
-import { add, compare, magnitude, minimum, multiply, subtract, ZERO, type Magnitude } from './numeric';
+import { add, compare, magnitude, minimum, multiply, power10, subtract, ZERO, type Magnitude } from './numeric';
+import { categories } from './formulas';
+import {
+  drawWeaponInstance, PROVISIONAL_WEAPON_READINGS, SLOT_COUNT, validateEquipment,
+  weaponEntry, weaponPerformance, type WeaponEntryId, type WeaponInstance,
+} from './weapons';
 import { canSpawn, planWave, WAVE_TICKS, type PlannedSpawn, type SpawnClass } from './spawn';
 
 export interface Point { readonly x:number; readonly y:number }
@@ -15,6 +20,26 @@ export interface BattleConfig extends CombatLevels {
   readonly reactionCoefficientLevel?:number;
   readonly reactionLevels?:Readonly<Partial<Record<ReactionKind,readonly [number,number]>>>;
   readonly enchantA?:number; readonly enchantB?:number;
+  /** Equipped superweapons, up to 5 slots (null = empty). */
+  readonly weapons?:readonly (WeaponInstance|null)[];
+}
+export type RewardCategory = keyof typeof categories | 'none';
+export interface WeaponSlotState {
+  readonly instance:WeaponInstance|null;
+  readonly cooldownRemaining:number;
+}
+export interface MissileState {
+  readonly id:number; readonly slot:number; readonly element:Element;
+  readonly targetId:number; readonly position:Point;
+  readonly control1:Point; readonly control2:Point; readonly lastKnown:Point;
+  readonly elapsedTicks:number; readonly damage:Magnitude; readonly blastRadius:number;
+}
+/** Missile flight time is fixed at 0.8s (48 ticks at 60Hz). */
+export const MISSILE_FLIGHT_TICKS = 48;
+export interface Settlement {
+  readonly transactionId:string; readonly reason:'failed'|'withdrawn';
+  readonly reachedWave:number; readonly rewardMultiplier:Magnitude;
+  readonly currency:Magnitude; readonly weapon:WeaponInstance;
 }
 export interface Capacity { readonly water:Magnitude; readonly fire:Magnitude; readonly lightning:Magnitude }
 export interface Enemy {
@@ -23,13 +48,16 @@ export interface Enemy {
   readonly kind?:string; readonly maxHp?:Magnitude; readonly spawnClass?:SpawnClass;
   readonly capacity?:Capacity; readonly vulnerableTo?:Element;
   readonly barrierRadius?:number; readonly adaptedTo?:Element|null; readonly generation?:number;
+  readonly rewardCategory?:RewardCategory;
 }
 export interface Bullet {
   readonly id:number; readonly position:Point; readonly velocity:Point; readonly remaining:number;
   readonly damage:Magnitude; readonly element:Element; readonly shotId:number; readonly branchId:number; readonly critical:boolean;
 }
 export type Command = {readonly type:'element';readonly element:Element}
-  | {readonly type:'select';readonly point:Point} | {readonly type:'withdraw'} | {readonly type:'spawn-test';readonly enemy:Enemy};
+  | {readonly type:'select';readonly point:Point} | {readonly type:'withdraw'} | {readonly type:'spawn-test';readonly enemy:Enemy}
+  | {readonly type:'weapon';readonly slot:number}
+  | {readonly type:'equip';readonly slot:number;readonly instance:WeaponInstance|null};
 
 /** One determined attack inside a reaction generation. */
 export interface Attack {
@@ -38,6 +66,9 @@ export interface Attack {
   readonly amount:Magnitude; readonly position:Point; readonly critical?:boolean;
   /** Quench: damage = this fraction of current HP instead of amount. */
   readonly currentHpFraction?:number;
+  /** Set for superweapon attacks: direct-hit popup applies, base-shot
+   *  multipliers do not (AoE multipliers still apply to kind 'aoe'). */
+  readonly weaponSlot?:number;
 }
 interface PendingEffect { readonly tick:number; readonly attacks:readonly Attack[] }
 
@@ -56,7 +87,10 @@ export type BattleEvent =
   | { readonly type:'explosion'; readonly position:Point; readonly element:Element; readonly radius:number }
   | { readonly type:'spawn'; readonly position:Point; readonly spawnClass:SpawnClass }
   | { readonly type:'tower-hit'; readonly amount:Magnitude }
-  | { readonly type:'element-change'; readonly element:Element };
+  | { readonly type:'element-change'; readonly element:Element }
+  | { readonly type:'weapon-fire'; readonly slot:number; readonly entryId:WeaponEntryId; readonly element:Element; readonly from:Point; readonly to:Point }
+  | { readonly type:'weapon-warning'; readonly slot:number; readonly reason:string }
+  | { readonly type:'settlement'; readonly reason:'failed'|'withdrawn' };
 
 export interface BattleState {
   readonly config:BattleConfig; readonly tick:number; readonly status:'battle'|'failed'|'withdrawn';
@@ -72,6 +106,13 @@ export interface BattleState {
   readonly events:readonly BattleEvent[];
   /** Final spawn count planned for the current wave (Au20 probability display). */
   readonly waveSpawnCount:number;
+  readonly weaponSlots:readonly WeaponSlotState[];
+  readonly missiles:readonly MissileState[];
+  readonly aimingSlot:number|null;
+  /** Reward multiplier starts at 0 each run; currency is this run's total. */
+  readonly rewardMultiplier:Magnitude; readonly currency:Magnitude;
+  /** Set exactly once when the run ends (failure or withdrawal). */
+  readonly settlement:Settlement|null;
 }
 export function freeze<T>(value:T):T {
   if(value&&typeof value==='object'){Object.freeze(value);for(const child of Object.values(value))freeze(child);}
@@ -84,9 +125,15 @@ export function createBattle(config:BattleConfig):BattleState {
   for(const [key,,cap] of upgradeCatalog){level(config[key]);if(cap!==null&&config[key]>cap)throw new RangeError(`${key}: adopted level cap exceeded`);}
   level(config.reactionCoefficientLevel??0);level(config.enchantA??0);level(config.enchantB??0);
   for(const pair of Object.values(config.reactionLevels??{})){level(pair[0]);level(pair[1]);}
+  const equipped:readonly (WeaponInstance|null)[]=
+    Array.from({length:SLOT_COUNT},(_,i)=>config.weapons?.[i]??null);
+  const equipmentErrors=validateEquipment(equipped);
+  if(equipmentErrors.length)throw new Error(`Invalid equipment: ${equipmentErrors.join('; ')}`);
   const base:BattleState={config:{...config},tick:0,status:'battle',hp:health(config.healthLevel),element:config.element,
     priority:null,enemies:[],bullets:[],nextShot:COMBAT_RULES.initialShotDelay,shots:0,additionalShots:0,projectiles:0,hits:0,contacts:0,kills:0,rng:config.seed,
-    wave:1,waveTick:0,presetId:null,pendingSpawns:[],nextEnemyId:1,reactions:0,pendingEffects:[],pendingAttacks:[],events:[],waveSpawnCount:0};
+    wave:1,waveTick:0,presetId:null,pendingSpawns:[],nextEnemyId:1,reactions:0,pendingEffects:[],pendingAttacks:[],events:[],waveSpawnCount:0,
+    weaponSlots:equipped.map(instance=>({instance,cooldownRemaining:0})),
+    missiles:[],aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null};
   if(config.mode!=='normal')return freeze(base);
   let rng=config.seed;
   const draw=()=>{const value=createSeededRandom(rng)();rng=value*0x1_0000_0000;return value;};
@@ -117,12 +164,125 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   let state={...previous,
     enemies:previous.enemies.map(e=>({...e,position:{...e.position},capacity:e.capacity?{...e.capacity}:zeroCapacity(),maxHp:e.maxHp??e.hp})) as MutableEnemy[],
     bullets:previous.bullets.map(b=>({...b,position:{...b.position},velocity:{...b.velocity}})),
+    weaponSlots:previous.weaponSlots.map(w=>({...w})),
+    missiles:previous.missiles.map(m=>({...m,position:{...m.position},control1:{...m.control1},control2:{...m.control2},lastKnown:{...m.lastKnown}})),
     pendingSpawns:[...previous.pendingSpawns] as PlannedSpawn[],pendingEffects:[...previous.pendingEffects],pendingAttacks:[...previous.pendingAttacks]};
   const cfg=state.config;
   const events:BattleEvent[]=[];
   const draw=()=>{const value=createSeededRandom(state.rng)();state.rng=value*0x1_0000_0000;return value;};
+  const time=state.tick*DT,shotRange=range(cfg.rangeLevel),speed=bulletSpeed(cfg.speedLevel);
+  for(const slotState of state.weaponSlots)slotState.cooldownRemaining=Math.max(0,slotState.cooldownRemaining-DT);
+  // Attacks determined before the generation loop (weapon fire, missile impacts).
+  const weaponAttacks:Attack[]=[];
+  let pendingEnd:'withdrawn'|null=null;
+  let nextMissileId=state.missiles.reduce((max,m)=>Math.max(max,m.id+1),0);
+
+  const warn=(slot:number,reason:string)=>events.push({type:'weapon-warning',slot,reason});
+  const aliveEnemies=()=>state.enemies.filter(e=>e.hp.m>0);
+  const priorityOrNearest=():MutableEnemy|undefined=>{
+    const alive=aliveEnemies();
+    return alive.find(e=>e.id===state.priority)
+      ??[...alive].sort((a,b)=>distance(a.position)-distance(b.position)||a.id-b.id)[0];
+  };
+
+  // One activation = one link judgment. Linked weapons whose origin slot just
+  // fired each roll once; visited slots keep cycles finite (a cycle with no
+  // origin never starts, so it never fires - see linkWarnings).
+  const activate=(slot:number,origin:'manual'|'linked'|'coordinate',_pointArg:Point|null,visited:ReadonlySet<number>):boolean=>{
+    const slotState=state.weaponSlots[slot];
+    const instance=slotState?.instance;
+    if(!slotState||!instance){warn(slot,'empty-slot');return false;}
+    const entry=weaponEntry(instance.entryId);
+    if(origin==='manual'&&entry.activation!=='button'){warn(slot,entry.activation==='linked'?'linked-only':entry.activation==='passive'?'passive':'coordinate-aiming');return false;}
+    if(origin==='linked'&&entry.activation!=='linked')return false;
+    if(origin==='coordinate'&&entry.activation!=='coordinate')return false;
+    if(origin!=='linked'&&slotState.cooldownRemaining>0){warn(slot,'cooldown');return false;}
+    if(!entry.implemented){warn(slot,'not-implemented');return false;}
+    const perf=weaponPerformance(instance);
+    // Damage via log10 so huge P cannot overflow float64 before Magnitude.
+    const amount=multiply(baseDamage(cfg.damageLevel),power10(perf.damageLog10!));
+    let fired=false;
+    if(entry.kind==='railgun'){
+      const target=priorityOrNearest();
+      if(!target||distance(target.position)>PROVISIONAL_WEAPON_READINGS.railgunRange){warn(slot,'no-target');return false;}
+      const dir={x:target.position.x/distance(target.position),y:target.position.y/distance(target.position)};
+      const halfWidth=perf.scale!;
+      const hits=aliveEnemies().map(e=>{
+        const projection=e.position.x*dir.x+e.position.y*dir.y;
+        const cross=e.position.x*dir.y-e.position.y*dir.x;
+        const perpendicular=cross<0?-cross:cross;
+        return {enemy:e,projection,perpendicular};
+      }).filter(h=>h.projection>=0&&h.projection<=PROVISIONAL_WEAPON_READINGS.railgunRange&&h.perpendicular<=halfWidth+ENEMY_RADIUS)
+        .sort((a,b)=>a.projection-b.projection||a.enemy.id-b.enemy.id)
+        .slice(0,1+perf.pierce!);
+      hits.forEach((hit,i)=>weaponAttacks.push({sourceId:1_000_000_000+slot*1000,effect:i,targetId:hit.enemy.id,
+        element:instance.element,kind:'single',amount,position:{...hit.enemy.position},weaponSlot:slot}));
+      events.push({type:'weapon-fire',slot,entryId:entry.id,element:instance.element,from:{x:0,y:0},
+        to:{x:dir.x*PROVISIONAL_WEAPON_READINGS.railgunRange,y:dir.y*PROVISIONAL_WEAPON_READINGS.railgunRange}});
+      fired=hits.length>0;
+    }else if(entry.kind==='missile'||entry.kind==='missile-linked'){
+      const alive=aliveEnemies();
+      if(alive.length===0){warn(slot,'no-target');return false;}
+      const ordered=[...alive].sort((a,b)=>{
+        if(a.id===state.priority)return -1;
+        if(b.id===state.priority)return 1;
+        return distance(a.position)-distance(b.position)||a.id-b.id;
+      });
+      const count=perf.count!;
+      for(let i=0;i<count;i++){
+        const target=ordered[i%ordered.length]!;
+        const dist=Math.max(1,distance(target.position));
+        const dir={x:target.position.x/dist,y:target.position.y/dist};
+        const offset=(draw()*2-1)*dist*PROVISIONAL_WEAPON_READINGS.missileBezierOffsetRatio;
+        const perp={x:-dir.y*offset,y:dir.x*offset};
+        state.missiles.push({id:nextMissileId++,slot,element:instance.element,targetId:target.id,
+          position:{x:0,y:0},
+          control1:{x:dir.x*dist/3+perp.x,y:dir.y*dist/3+perp.y},
+          control2:{x:target.position.x-dir.x*dist/3+perp.x,y:target.position.y-dir.y*dist/3+perp.y},
+          lastKnown:{...target.position},elapsedTicks:0,damage:amount,blastRadius:perf.blastRadius!});
+      }
+      events.push({type:'weapon-fire',slot,entryId:entry.id,element:instance.element,from:{x:0,y:0},to:{...ordered[0]!.position}});
+      fired=true;
+    }else if(entry.kind==='zanpa'){
+      const target=priorityOrNearest();
+      if(!target){warn(slot,'no-target');return false;}
+      const baseAngle=Math.atan2(target.position.y,target.position.x);
+      const length=Math.min(perf.slashLength!,perf.rangeRatio!*shotRange);
+      const count=perf.count!;
+      const hitIds=new Set<number>();
+      for(let i=0;i<count;i++){
+        const angle=baseAngle+(i-(count-1)/2)*PROVISIONAL_WEAPON_READINGS.zanpaFanDegrees*Math.PI/180;
+        const end={x:Math.cos(angle)*length,y:Math.sin(angle)*length};
+        for(const enemy of aliveEnemies()){
+          if(hitIds.has(enemy.id))continue;
+          const t=Math.max(0,Math.min(1,(enemy.position.x*end.x+enemy.position.y*end.y)/(length*length)));
+          const closest={x:end.x*t,y:end.y*t};
+          if(Math.hypot(enemy.position.x-closest.x,enemy.position.y-closest.y)<=PROVISIONAL_WEAPON_READINGS.zanpaHalfWidth+ENEMY_RADIUS){
+            hitIds.add(enemy.id);
+            weaponAttacks.push({sourceId:1_000_000_000+slot*1000,effect:hitIds.size,targetId:enemy.id,
+              element:instance.element,kind:'aoe',amount,position:{...enemy.position},weaponSlot:slot});
+          }
+        }
+        events.push({type:'weapon-fire',slot,entryId:entry.id,element:instance.element,from:{x:0,y:0},to:end});
+      }
+      fired=true;
+    }
+    if(!fired)return false;
+    if(origin!=='linked'&&perf.cooldown!==undefined)slotState.cooldownRemaining=perf.cooldown;
+    const nextVisited=new Set(visited);nextVisited.add(slot);
+    state.weaponSlots.forEach((other,otherSlot)=>{
+      if(!other.instance||other.instance.linkedSlot!==slot+1||nextVisited.has(otherSlot))return;
+      const otherEntry=weaponEntry(other.instance.entryId);
+      if(otherEntry.activation!=='linked')return;
+      const probability=Math.min(PROVISIONAL_WEAPON_READINGS.linkProbabilityCap,
+        weaponPerformance(other.instance).linkProbability??0);
+      if(draw()<probability)activate(otherSlot,'linked',null,nextVisited);
+    });
+    return true;
+  };
+
   for(const cmd of commands){
-    if(cmd.type==='withdraw')return freeze({...state,events,status:'withdrawn' as const});
+    if(cmd.type==='withdraw')pendingEnd='withdrawn';
     if(cmd.type==='element'){
       if(!ELEMENTS.includes(cmd.element))throw new Error('Invalid element');
       if(state.element!==cmd.element)events.push({type:'element-change',element:cmd.element});
@@ -130,8 +290,32 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     }
     if(cmd.type==='select'){
       if(!point(cmd.point))throw new Error('Invalid selection');
-      const clickDistance=(e:Enemy)=>Math.hypot(e.position.x-cmd.point.x,e.position.y-cmd.point.y);
-      state.priority=[...state.enemies].filter(e=>clickDistance(e)<=ENEMY_RADIUS).sort((a,b)=>clickDistance(a)-clickDistance(b)||a.id-b.id)[0]?.id??null;
+      if(state.aimingSlot!==null){
+        const slot=state.aimingSlot;state.aimingSlot=null;
+        activate(slot,'coordinate',cmd.point,new Set());
+      }else{
+        const clickDistance=(e:Enemy)=>Math.hypot(e.position.x-cmd.point.x,e.position.y-cmd.point.y);
+        state.priority=[...state.enemies].filter(e=>clickDistance(e)<=ENEMY_RADIUS).sort((a,b)=>clickDistance(a)-clickDistance(b)||a.id-b.id)[0]?.id??null;
+      }
+    }
+    if(cmd.type==='weapon'){
+      if(!Number.isInteger(cmd.slot)||cmd.slot<0||cmd.slot>=SLOT_COUNT)throw new Error('Invalid weapon slot');
+      const instance=state.weaponSlots[cmd.slot]!.instance;
+      if(state.aimingSlot===cmd.slot)state.aimingSlot=null;
+      else if(instance&&weaponEntry(instance.entryId).activation==='coordinate'){
+        if(state.weaponSlots[cmd.slot]!.cooldownRemaining>0)warn(cmd.slot,'cooldown');
+        else state.aimingSlot=cmd.slot;
+      }else activate(cmd.slot,'manual',null,new Set());
+    }
+    if(cmd.type==='equip'){
+      if(!Number.isInteger(cmd.slot)||cmd.slot<0||cmd.slot>=SLOT_COUNT)throw new Error('Invalid weapon slot');
+      const next=state.weaponSlots.map((w,i)=>i===cmd.slot?cmd.instance:w.instance);
+      const errors=validateEquipment(next);
+      if(errors.length)warn(cmd.slot,`equip-rejected: ${errors.join('; ')}`);
+      else{
+        state.weaponSlots[cmd.slot]={instance:cmd.instance,cooldownRemaining:0};
+        if(state.aimingSlot===cmd.slot)state.aimingSlot=null;
+      }
     }
     if(cmd.type==='spawn-test'){
       const e=cmd.enemy;
@@ -141,7 +325,6 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       events.push({type:'spawn',position:{...e.position},spawnClass:e.spawnClass??1});
     }
   }
-  const time=state.tick*DT,shotRange=range(cfg.rangeLevel),speed=bulletSpeed(cfg.speedLevel);
   const target=selectTarget(state.enemies,state.priority,shotRange);
   if(!target)state.nextShot=Math.max(state.nextShot,time);
   while(target&&time>=state.nextShot){
@@ -164,7 +347,32 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     return {...e,position:n===0?e.position:{x:e.position.x*(1-travel/n),y:e.position.y*(1-travel/n)}};
   });
   // Bullet hits become the first determined attacks of this tick (class 4: never counted).
-  let attacks:Attack[]=[...state.pendingAttacks];state.pendingAttacks=[];
+  let attacks:Attack[]=[...state.pendingAttacks,...weaponAttacks];state.pendingAttacks=[];
+  // Missiles: cubic Bezier, fixed 0.8s flight, end point tracks the target
+  // (guaranteed hit). A target lost in flight leaves the last known position.
+  {
+    const remainingMissiles:MissileState[]=[];
+    for(const missile of state.missiles){
+      const target=state.enemies.find(e=>e.id===missile.targetId&&e.hp.m>0);
+      const end=target?{...target.position}:missile.lastKnown;
+      const elapsed=missile.elapsedTicks+1;
+      const t=Math.min(1,elapsed/MISSILE_FLIGHT_TICKS);
+      const u=1-t;
+      const position={
+        x:u*u*u*0+3*u*u*t*missile.control1.x+3*u*t*t*missile.control2.x+t*t*t*end.x,
+        y:u*u*u*0+3*u*u*t*missile.control1.y+3*u*t*t*missile.control2.y+t*t*t*end.y,
+      };
+      if(elapsed>=MISSILE_FLIGHT_TICKS){
+        events.push({type:'explosion',position:{...end},element:missile.element,radius:missile.blastRadius});
+        state.enemies.filter(e=>e.hp.m>0&&Math.hypot(e.position.x-end.x,e.position.y-end.y)<=missile.blastRadius)
+          .forEach((e,i)=>attacks.push({sourceId:1_000_000_000+missile.slot*1000,effect:100+i,targetId:e.id,
+            element:missile.element,kind:'aoe',amount:missile.damage,position:{...end},weaponSlot:missile.slot}));
+      }else{
+        remainingMissiles.push({...missile,position,lastKnown:end,elapsedTicks:elapsed});
+      }
+    }
+    state.missiles=remainingMissiles;
+  }
   for(const effect of state.pendingEffects.filter(e=>e.tick<=state.tick))attacks.push(...effect.attacks);
   state.pendingEffects=state.pendingEffects.filter(e=>e.tick>state.tick);
   const survivors:typeof state.bullets=[];
@@ -238,7 +446,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const lost=subtract(before,enemy.hp);
       if(lost.m>0){
         events.push({type:'enemy-hit',enemyId:enemy.id,position:{...enemy.position}});
-        if(attack.kind==='base'&&attack.element)events.push({type:'direct-hit',position:{...attack.position},amount:raw,critical:attack.critical??false,element:attack.element});
+        if(attack.element&&(attack.kind==='base'||attack.weaponSlot!==undefined))events.push({type:'direct-hit',position:{...attack.position},amount:raw,critical:attack.critical??false,element:attack.element});
       }
       if(attack.element&&enemy.kind==='adapter')enemy.adaptedTo=attack.element;
       if(!attack.element||lost.m===0||triggers.has(enemy.id))continue;
@@ -260,6 +468,14 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const aliveAfter=state.enemies.filter(e=>!deadIds.has(e.id));
       for(const enemy of dead){
         events.push({type:'enemy-death',position:{...enemy.position},glyph:enemy.glyph});
+        // Category reward: multiplier grows by base increment x 10^tier, then
+        // this kill pays reward base x the post-increment multiplier (U09).
+        const category=enemy.rewardCategory??'shape';
+        if(category!=='none'){
+          const [, , baseIncrement, rewardBase]=categories[category];
+          state.rewardMultiplier=add(state.rewardMultiplier,multiply(magnitude(baseIncrement),power10(cfg.tier)));
+          state.currency=add(state.currency,multiply(magnitude(rewardBase),state.rewardMultiplier));
+        }
         if(enemy.kind==='caloric'||enemy.kind==='water'){
           events.push({type:'explosion',position:{...enemy.position},element:enemy.kind==='caloric'?'fire':'water',radius:120});
           const element:Element=enemy.kind==='caloric'?'fire':'water';
@@ -286,7 +502,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
             state.enemies.push({id:state.nextEnemyId++,kind:'fire',generation:2,glyph:enemy.glyph,
               position:{x:enemy.position.x+tangent.x*40*side,y:enemy.position.y+tangent.y*40*side},
               hp:childMax,maxHp:childMax,damage:enemy.damage,speed:300,baseShotMultiplier:1,
-              spawnClass:2,vulnerableTo:'fire',capacity:{water:ZERO,fire:initial,lightning:ZERO}});
+              spawnClass:2,vulnerableTo:'fire',rewardCategory:'elemental',capacity:{water:ZERO,fire:initial,lightning:ZERO}});
             events.push({type:'spawn',position:{x:enemy.position.x+tangent.x*40*side,y:enemy.position.y+tangent.y*40*side},spawnClass:2});
           }
         }
@@ -363,7 +579,20 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   const contacting=state.enemies.filter(e=>distance(e.position)<=COMBAT_RULES.towerRadius+ENEMY_RADIUS).sort((a,b)=>a.id-b.id);
   for(const e of contacting){state.hp=subtract(state.hp,e.damage);state.contacts++;events.push({type:'tower-hit',amount:e.damage});state.enemies=state.enemies.filter(x=>x.id!==e.id);}
   if(state.priority!==null&&!state.enemies.some(e=>e.id===state.priority))state.priority=null;
-  if(compare(state.hp,magnitude(0))<=0)return freeze({...state,events,tick:state.tick+1,status:'failed' as const});
+  // Run end: failure and withdrawal share one settlement path, executed once.
+  // Kills determined in this tick (same reaction generation) are counted;
+  // next-generation reservations are discarded. Boss kills never end the run.
+  const settle=(reason:'failed'|'withdrawn'):BattleState=>{
+    if(!state.settlement){
+      const weapon=drawWeaponInstance(cfg.tier,state.wave,draw,state.tick);
+      state.settlement={transactionId:`run-${cfg.seed}-${cfg.tier}-${state.tick}`,reason,
+        reachedWave:state.wave,rewardMultiplier:state.rewardMultiplier,currency:state.currency,weapon};
+      events.push({type:'settlement',reason});
+    }
+    return freeze({...state,events,tick:state.tick+1,status:reason,pendingAttacks:[],pendingEffects:[],aimingSlot:null});
+  };
+  if(compare(state.hp,magnitude(0))<=0)return settle('failed');
   state.hp=minimum(health(cfg.healthLevel),add(state.hp,multiply(recovery(cfg.recoveryLevel),magnitude(DT/COMBAT_RULES.recoveryPeriodSeconds))));
+  if(pendingEnd)return settle(pendingEnd);
   return freeze({...state,events,tick:state.tick+1});
 }
