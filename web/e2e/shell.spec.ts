@@ -143,3 +143,40 @@ test('phase04 import, buy upgrade, sell weapon, reload restores profile',async({
  await expect(page.locator('#settlement')).toContainText('取得：');
  expect(errors).toEqual([]);
 });
+
+test('phase05 all-weapon equipment, coordinate weapons, aegis bits and unify timescale',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ const {createProfile}=await import('../src/sim/profile');
+ const {serializeProfile}=await import('../src/platform/save');
+ const entries=['vortex','blackhole','aegis','branch-cd','unify-accelerate'] as const;
+ const profile={...createProfile(),
+  inventory:entries.map((entryId,i)=>({id:i+1,entryId,element:'fire' as const,points:400,
+   shares:[0.25,0.25,0.25,0.25] as const,linkedSlot:null,decoration:null})),
+  equipment:[1,2,3,4,5],nextInstanceId:6};
+ await page.getByText('保存データ（エクスポート／インポート）',{exact:true}).click();
+ await page.locator('#save-import').setInputFiles({name:'save.json',mimeType:'application/json',buffer:Buffer.from(serializeProfile(profile))});
+ await expect(page.locator('#save-status')).toContainText('インポートしました');
+ await page.getByLabel('開始属性').selectOption('fire');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ const canvas=page.locator('canvas');
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-orbit-bits'))).toBeGreaterThan(0);
+ await expect(page.locator('#weapon-slot-2')).toContainText('イージスビット');
+ const rect=await canvas.boundingBox();if(!rect)throw new Error('Canvas missing');
+ await page.locator('#weapon-slot-0').click();
+ await expect(page.locator('#aiming')).toContainText('座標指定中');
+ await canvas.click({position:{x:rect.width/2+80,y:rect.height/2-40}});
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-vortexes'))).toBe(1);
+ await page.locator('#weapon-slot-1').click();
+ await canvas.click({position:{x:rect.width/2-80,y:rect.height/2+40}});
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-blackholes'))).toBe(1);
+ await page.locator('#weapon-slot-4').click();
+ await expect(page.locator('#timescale')).toContainText('時間倍率');
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-time-scale'))).toBeGreaterThan(1);
+ await mkdir('artifacts',{recursive:true});
+ await page.screenshot({path:'artifacts/phase05-weapons.png',fullPage:true});
+ await testInfo.attach('phase05-weapons',{path:'artifacts/phase05-weapons.png',contentType:'image/png'});
+ await page.getByRole('button',{name:'撤退',exact:true}).click();
+ await expect(page.locator('#settlement')).toContainText('取得：');
+ expect(errors).toEqual([]);
+});

@@ -194,6 +194,50 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         case 'settlement':
         case 'enemy-escape':
           break;
+        case 'branch': {
+          const { segments, element } = event;
+          pushEffect({
+            startedAt: now, durationMs: 300,
+            draw: (ctx, progress, sc) => {
+              ctx.save();
+              ctx.globalAlpha = 1 - progress;
+              ctx.strokeStyle = COLORS[element];
+              ctx.lineWidth = 2 / sc;
+              ctx.beginPath();
+              for (const segment of segments) {
+                ctx.moveTo(segment.from.x, segment.from.y);
+                ctx.lineTo(segment.to.x, segment.to.y);
+              }
+              ctx.stroke();
+              ctx.restore();
+            },
+          });
+          break;
+        }
+        case 'vortex': {
+          const { position, radius, element } = event;
+          pushEffect({
+            startedAt: now, durationMs: 300,
+            draw: (ctx, progress, sc) => ring(ctx, position, radius * progress, COLORS[element], 1 - progress, 2.5, sc),
+          });
+          break;
+        }
+        case 'blackhole': {
+          const { center, element } = event;
+          pushEffect({
+            startedAt: now, durationMs: 300,
+            draw: (ctx, progress, sc) => ring(ctx, center, 60 * progress, COLORS[element], 1 - progress, 2.5, sc),
+          });
+          break;
+        }
+        case 'unify': {
+          const color = COLORS[event.element];
+          pushEffect({
+            startedAt: now, durationMs: 400,
+            draw: (ctx, progress, sc) => ring(ctx, { x: 0, y: 0 }, COMBAT_RULES.towerRadius * (1 + progress * 2), color, 1 - progress, 3, sc),
+          });
+          break;
+        }
         case 'element-change': {
           const color = COLORS[event.element];
           pushEffect({
@@ -316,6 +360,40 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           c.restore();
         }
       }
+      for (const vortex of state.vortexes) {
+        c.save();
+        c.globalAlpha = 0.12;
+        c.fillStyle = COLORS[vortex.element];
+        c.beginPath(); c.arc(vortex.position.x, vortex.position.y, vortex.radius, 0, Math.PI * 2); c.fill();
+        c.globalAlpha = 0.7;
+        c.strokeStyle = COLORS[vortex.element];
+        c.lineWidth = 2 / scale;
+        c.beginPath(); c.arc(vortex.position.x, vortex.position.y, vortex.radius, 0, Math.PI * 2); c.stroke();
+        c.restore();
+      }
+      for (const blackhole of state.blackholes) {
+        c.save();
+        c.strokeStyle = COLORS[blackhole.element];
+        c.lineWidth = 1.5 / scale;
+        c.beginPath(); c.arc(blackhole.center.x, blackhole.center.y, 12 / scale, 0, Math.PI * 2); c.stroke();
+        for (const bit of blackhole.bits) {
+          c.globalAlpha = 0.05;
+          c.fillStyle = COLORS[blackhole.element];
+          c.beginPath(); c.arc(bit.x, bit.y, blackhole.radius, 0, Math.PI * 2); c.fill();
+          c.globalAlpha = 0.9;
+          c.beginPath(); c.arc(bit.x, bit.y, 8 / scale, 0, Math.PI * 2); c.fill();
+        }
+        c.restore();
+      }
+      for (const bit of state.orbitBits) {
+        c.save();
+        c.fillStyle = COLORS[bit.element];
+        c.beginPath(); c.arc(bit.position.x, bit.position.y, 7 / scale, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = TEXT_COLOR;
+        c.lineWidth = 1 / scale;
+        c.beginPath(); c.arc(bit.position.x, bit.position.y, 7 / scale, 0, Math.PI * 2); c.stroke();
+        c.restore();
+      }
       for (const missile of state.missiles) {
         c.fillStyle = COLORS[missile.element];
         c.beginPath(); c.arc(missile.position.x, missile.position.y, 6 / scale, 0, Math.PI * 2); c.fill();
@@ -356,6 +434,10 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     canvas.dataset.enemies = String(state?.enemies.length ?? 0);
     canvas.dataset.gold = String(state?.enemies.filter(e => e.kind === 'gold').length ?? 0);
     canvas.dataset.aiming = state?.aimingSlot === null || state?.aimingSlot === undefined ? '' : String(state.aimingSlot);
+    canvas.dataset.vortexes = String(state?.vortexes.length ?? 0);
+    canvas.dataset.blackholes = String(state?.blackholes.length ?? 0);
+    canvas.dataset.orbitBits = String(state?.orbitBits.length ?? 0);
+    canvas.dataset.timeScale = String(state?.timeScale ?? 1);
   }
 
   return {

@@ -35,7 +35,7 @@ function weaponLabel(instance:WeaponInstance):string{
 }
 export function mountShell(root:HTMLElement,actions:Actions){
   root.innerHTML=`<main class="shell">
-  <header class="topbar"><div class="identity"><span class="mark">反</span><div><p class="eyebrow">REACTION TOWER DEFENSE</p><h1>反応TD</h1></div></div><span class="badge">フェーズ04 / 保存・永続強化・周回</span></header>
+  <header class="topbar"><div class="identity"><span class="mark">反</span><div><p class="eyebrow">REACTION TOWER DEFENSE</p><h1>反応TD</h1></div></div><span class="badge">フェーズ05 / 超兵器10種の統合</span></header>
   <section class="workspace"><div class="section-heading"><div><p class="eyebrow">01 / COMBAT LAB</p><h2>中央タワー戦闘</h2></div><span id="status" role="status">準備</span></div>
   <form id="setup"><div class="controls"><label>モード<select name="mode"><option value="normal">通常（ウェーブ）</option><option value="test">戦闘試験</option></select></label>
   <label>ティア<select name="tier">${[1,2,3,4,5,6].map(x=>`<option value="${x}">T${x}</option>`).join('')}</select></label>
@@ -48,7 +48,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
     <div class="tower-hp"><div class="gauge" id="tower-hp-gauge" role="img" aria-label="タワーHPゲージ"><div class="gauge-ghost" id="tower-hp-ghost"></div><div class="gauge-fill" id="tower-hp-fill"></div></div><span id="hp">HP —</span></div>
     <div class="hud-row"><span id="basic-damage">基本ダメージ（1ヒット） —</span></div>
     <div class="wave-progress"><div class="gauge" id="wave-progress-bar" role="img" aria-label="ウェーブプログレスバー"><div class="gauge-fill wave-fill" id="wave-progress-fill"></div></div><span id="wave">W —</span></div>
-    <div class="hud-row"><span id="reward">報酬倍率 — · 獲得通貨 — · 所持通貨 —</span><span id="aiming"></span></div>
+    <div class="hud-row"><span id="reward">報酬倍率 — · 獲得通貨 — · 所持通貨 —</span><span id="aiming"></span><span id="timescale"></span></div>
     <div class="weapon-slots" id="weapon-slots" aria-label="超兵器スロット">${Array.from({length:SLOT_COUNT},(_,i)=>`<button type="button" id="weapon-slot-${i}" data-weapon-slot="${i}">${i+1} 空き</button>`).join('')}</div>
   </div>
   <div id="settlement" class="settlement" hidden></div>
@@ -71,7 +71,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
   <div class="controls"><button type="button" data-fixture="targets">試験：静止□を2体配置</button><button type="button" data-fixture="approach">試験：接近□を2体配置</button><button type="button" data-fixture="contact">試験：現在HPの25%被弾</button><button type="button" data-fixture="failure">試験：致死被弾</button><button type="button" data-fixture="swarm">試験：150体配置</button><button type="button" id="replay">再現ログ保存</button></div>
   <p>敵クリックで優先、空白クリックで解除。水・火・雷は次弾から。敵の被弾円は20U、タワーは${COMBAT_RULES.towerRadius}U、回復は毎秒。静止・被弾・150体は専用データです。被弾/150体試験の敵HPは1e100。接近□には確定したT/W速度補正を適用します。</p>
   <p>追加弾は発射ごとに判定し、奇数IDは＋散布角・偶数IDは－散布角。同方向の弾は重なります。通常モードは18秒ウェーブ・13プリセット・化学反応が接続済みです。超兵器はラン終了時の抽選で取得し、装備して次のランで使えます。</p></details>
-  </section><footer class="page-footer">Web / K00–K10 · フェーズ04の検証画面（ボス未実装の周回試作）</footer></main>`;
+  </section><footer class="page-footer">Web / K00–K11 · フェーズ05の検証画面（ボス未実装の周回試作）</footer></main>`;
   const find=<T extends HTMLElement>(selector:string)=>{const el=root.querySelector<T>(selector);if(!el)throw new Error(selector);return el;};
   const canvas=find<HTMLCanvasElement>('canvas'),form=find<HTMLFormElement>('#setup');
   const reportError=(message:string)=>{const el=find('#error');el.textContent=message?`実装上の制限により進行を停止しました。値は切り捨てていません。${message}`:'';el.hidden=!message;};
@@ -190,6 +190,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
     set('#shot-stats',cfg?`${shotsPerSecond(cfg.shotA,cfg.shotB).toFixed(3)}発/秒 · 追加弾 ${additionalCount(cfg.countA,cfg.countB).toFixed(3)}発 · 発生率 ${(additionalChance(cfg.chanceA,cfg.chanceB)*100).toFixed(3)}% · 散布角 ${spreadDegrees(cfg.spreadA,cfg.spreadB).toFixed(3)}°`:'');
     set('#reward',state?`報酬倍率 ${formatMagnitude(state.rewardMultiplier)} · 獲得通貨 ${formatMagnitude(state.currency)} · 所持通貨 ${formatMagnitude(meta.profile.currency)}`:`所持通貨 ${formatMagnitude(meta.profile.currency)}`);
     set('#aiming',state?.aimingSlot!==null&&state?.aimingSlot!==undefined?`座標指定中（スロット${state.aimingSlot+1}）`:'');
+    set('#timescale',state&&state.unify?`時間倍率 ×${state.timeScale.toFixed(2)}（統一 ${ELEMENT_NAME[state.unify.element]} · 残り${(state.unify.remainingTicks/60).toFixed(1)}s）`:'');
     const warnings=new Map(linkWarnings((state?.weaponSlots.map(w=>w.instance)??profileEquipment(meta.profile))).map(w=>[w.slot,w.reason]));
     for(let i=0;i<SLOT_COUNT;i++){
       const button=find<HTMLButtonElement>(`#weapon-slot-${i}`);
@@ -203,6 +204,8 @@ export function mountShell(root:HTMLElement,actions:Actions){
         if(slotState&&entry.activation!=='linked'&&entry.activation!=='passive'){
           text+=slotState.cooldownRemaining>0?` CD ${slotState.cooldownRemaining.toFixed(1)}s`:' 発射可';
         }
+        if(entry.activation==='passive')text+=' 常時';
+        if(entry.activation==='linked')text+=' 連接';
         if(warnings.has(i))text+=' ⚠起点なし';
         if(state?.aimingSlot===i)text+=' 座標指定中';
       }

@@ -153,7 +153,7 @@ describe('T1 weapons in battle (K07)', () => {
     expect(s.missiles).toHaveLength(0);
   });
   it('coordinate aiming path arms, cancels and dispatches on click', () => {
-    const weapons = [instance('vortex'), null, null, null, null];
+    const weapons = [instance('vortex', { points: 400 }), null, null, null, null];
     let s = createBattle({ ...config, weapons });
     s = advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
     expect(s.aimingSlot).toBe(0);
@@ -162,8 +162,10 @@ describe('T1 weapons in battle (K07)', () => {
     s = advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
     s = advanceBattle(s, [{ type: 'select', point: { x: 100, y: 50 } }]);
     expect(s.aimingSlot).toBeNull();
-    expect(s.events.some(e => e.type === 'weapon-warning' && e.reason === 'not-implemented')).toBe(true);
-    expect(s.weaponSlots[0]!.cooldownRemaining).toBe(0); // CD starts only on actual fire
+    // Phase05: vortex is implemented; the click places it and starts CD.
+    expect(s.events.some(e => e.type === 'vortex')).toBe(true);
+    expect(s.vortexes).toHaveLength(1);
+    expect(s.weaponSlots[0]!.cooldownRemaining).toBeGreaterThan(0); // CD starts on fire click
   });
   it('equip command changes slots and rejects duplicate kinds', () => {
     let s = createBattle(config);

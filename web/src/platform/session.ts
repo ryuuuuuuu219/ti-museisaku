@@ -126,7 +126,7 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
  const reset=()=>{previous=null;elapsed=0;};
  function frame(now:number){
   if(document.hidden)reset();
-  else {if(previous!==null&&state?.status==='battle'&&!fault)elapsed+=(now-previous)/1000;previous=now;
+  else {if(previous!==null&&state?.status==='battle'&&!fault)elapsed+=(now-previous)/1000*(state.timeScale||1);previous=now;
    while(elapsed>=FIXED_STEP_SECONDS&&state?.status==='battle'&&!fault){
     const commands=queue;queue=[];const tick=state.tick;
     try {const next=advanceBattle(state,commands);if(commands.length)frames.push({tick,commands:structuredClone(commands)});state=next;elapsed-=FIXED_STEP_SECONDS;} catch(error){fault=true;elapsed=0;onError(error instanceof Error?error.message:String(error));}
@@ -140,7 +140,7 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
  return {start,enqueue,fixture,equip,unequip,buy,sell,retrySave,exportSave,importSave,resetSave,
   restart:()=>{if(lastStart)start(lastStart);},
   prepare:()=>{fault=false;onError('');state=null;queue=[];frames=[];reset();onFrame(null,meta());},
-  replay:():Replay|null=>state?{version:5,config:state.config,frames,finalTick:state.tick}:null,
+  replay:():Replay|null=>state?{version:6,config:state.config,frames,finalTick:state.tick}:null,
   meta,
   dispose:()=>{cancelAnimationFrame(frameId);document.removeEventListener('visibilitychange',reset);},
  };

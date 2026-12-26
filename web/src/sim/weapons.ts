@@ -31,22 +31,22 @@ export interface WeaponEntry {
   readonly linkEvent: 'fire' | 'effect' | 'duplicate' | null;
   /** Drop weights T1..T5 for this entry; T6 is uniform per kind (see below). */
   readonly weights: readonly [number, number, number, number, number];
-  /** Whether phase03 implements the effect itself (T1 three kinds only). */
+  /** Whether the effect itself is implemented (all 12 entries since phase05). */
   readonly implemented: boolean;
 }
 
 /** 10 kinds / 12 entries. Branch and zanpa split their kind weight half/half. */
 export const WEAPON_ENTRIES: readonly WeaponEntry[] = Object.freeze([
-  { id: 'unify-accelerate', kind: 'unify-accelerate', name: '属性置換・統一⇔加速', activation: 'button', linkEvent: 'effect', weights: [0, 0, 0, 0.2, 0.4], implemented: false },
+  { id: 'unify-accelerate', kind: 'unify-accelerate', name: '属性置換・統一⇔加速', activation: 'button', linkEvent: 'effect', weights: [0, 0, 0, 0.2, 0.4], implemented: true },
   { id: 'railgun', kind: 'railgun', name: 'レールガン', activation: 'button', linkEvent: 'fire', weights: [1, 0.6, 0.6, 0.6, 0.6], implemented: true },
   { id: 'missile', kind: 'missile', name: 'ミサイル', activation: 'button', linkEvent: 'fire', weights: [1, 0.6, 0.6, 0.6, 0.6], implemented: true },
   { id: 'missile-linked', kind: 'missile-linked', name: 'ミサイル（連接型）', activation: 'linked', linkEvent: 'fire', weights: [0, 0.05, 0.05, 0.1, 0.3], implemented: true },
-  { id: 'branch-cd', kind: 'branch', name: 'ブランチ（CD型）', activation: 'button', linkEvent: 'fire', weights: [0, 0, 0.15, 0.15, 0.15], implemented: false },
-  { id: 'branch-linked', kind: 'branch', name: 'ブランチ（連接型）', activation: 'linked', linkEvent: 'fire', weights: [0, 0, 0.15, 0.15, 0.15], implemented: false },
-  { id: 'vortex', kind: 'vortex', name: 'ヴォルテックス', activation: 'coordinate', linkEvent: 'effect', weights: [0, 0, 0.3, 0.3, 0.3], implemented: false },
-  { id: 'blackhole', kind: 'blackhole', name: 'ブラックホール', activation: 'coordinate', linkEvent: 'effect', weights: [0, 0, 0.3, 0.3, 0.3], implemented: false },
-  { id: 'duplicator', kind: 'duplicator', name: 'デュプリケーター', activation: 'linked', linkEvent: 'duplicate', weights: [0, 0.05, 0.05, 0.1, 0.3], implemented: false },
-  { id: 'aegis', kind: 'aegis', name: 'イージスビット', activation: 'passive', linkEvent: null, weights: [0, 0, 0.1, 0.1, 0.3], implemented: false },
+  { id: 'branch-cd', kind: 'branch', name: 'ブランチ（CD型）', activation: 'button', linkEvent: 'fire', weights: [0, 0, 0.15, 0.15, 0.15], implemented: true },
+  { id: 'branch-linked', kind: 'branch', name: 'ブランチ（連接型）', activation: 'linked', linkEvent: 'fire', weights: [0, 0, 0.15, 0.15, 0.15], implemented: true },
+  { id: 'vortex', kind: 'vortex', name: 'ヴォルテックス', activation: 'coordinate', linkEvent: 'effect', weights: [0, 0, 0.3, 0.3, 0.3], implemented: true },
+  { id: 'blackhole', kind: 'blackhole', name: 'ブラックホール', activation: 'coordinate', linkEvent: 'effect', weights: [0, 0, 0.3, 0.3, 0.3], implemented: true },
+  { id: 'duplicator', kind: 'duplicator', name: 'デュプリケーター', activation: 'linked', linkEvent: 'duplicate', weights: [0, 0.05, 0.05, 0.1, 0.3], implemented: true },
+  { id: 'aegis', kind: 'aegis', name: 'イージスビット', activation: 'passive', linkEvent: null, weights: [0, 0, 0.1, 0.1, 0.3], implemented: true },
   { id: 'zanpa-cd', kind: 'zanpa', name: '斬波（CD型）', activation: 'button', linkEvent: 'fire', weights: [0.25, 0.1, 0.25, 0.25, 0.25], implemented: true },
   { id: 'zanpa-linked', kind: 'zanpa', name: '斬波（連接型）', activation: 'linked', linkEvent: 'fire', weights: [0.25, 0.1, 0.25, 0.25, 0.25], implemented: true },
 ]);
@@ -141,7 +141,7 @@ const linkProbability = (rotation: PerformanceItem): number => (1 + log2(rotatio
 /**
  * Per-entry translation formulas from 07a (all 12 entries registered).
  * Values whose unit/target is still undecided are returned as raw formula
- * results only; battle execution uses the T1 entries (railgun/missile/zanpa).
+ * results; battle execution reads them through PROVISIONAL_WEAPON_READINGS.
  */
 export function weaponPerformance(instance: WeaponInstance): Readonly<Record<string, number>> {
   const [power, rotation, scale, count] = performanceItems(instance);
@@ -159,16 +159,19 @@ export function weaponPerformance(instance: WeaponInstance): Readonly<Record<str
       damageMultiplier: 1.5 ** (power.x / 10) * 3.4, damageLog10: (power.x / 10) * Math.log10(1.5) + Math.log10(3.4), linkProbability: linkProbability(rotation),
       blastRadius: 50 + scale.r * 3, count: Math.min(32, 1 + Math.floor(log2(count.x) * 3.7)) };
     case 'branch-cd': return {
-      damageMultiplier: 2 ** (power.x / 10) * 4.2, cooldown: cooldownSeconds(rotation),
+      damageMultiplier: 2 ** (power.x / 10) * 4.2, damageLog10: (power.x / 10) * Math.log10(2) + Math.log10(4.2), cooldown: cooldownSeconds(rotation),
       reachRadius: 60 + scale.r * 4, splitAngleDegrees: 360 * scale.s,
       generations: Math.min(6, 1 + Math.floor(Math.log10(count.x) * 2)),
       branches: Math.min(8, 2 + Math.floor(Math.log10(count.x) * 2.4)) };
     case 'branch-linked': return {
-      damageMultiplier: 2 ** (power.x / 10) * 4.2, linkProbability: linkProbability(rotation),
+      damageMultiplier: 2 ** (power.x / 10) * 4.2, damageLog10: (power.x / 10) * Math.log10(2) + Math.log10(4.2), linkProbability: linkProbability(rotation),
       reachRadius: 60 + scale.r * 4, splitAngleDegrees: 360 * scale.s,
-      generations: Math.min(6, 1 + Math.floor(Math.log10(count.x) * 2)) };
+      generations: Math.min(6, 1 + Math.floor(Math.log10(count.x) * 2)),
+      // Provisional: the linked entry has no branch-count field in the memo;
+      // the CD formula is applied until the definition table decides it.
+      branches: Math.min(8, 2 + Math.floor(Math.log10(count.x) * 2.4)) };
     case 'vortex': return {
-      damageMultiplier: 2.1 ** (power.x / 10) * 5, cooldown: cooldownSeconds(rotation),
+      damageMultiplier: 2.1 ** (power.x / 10) * 5, damageLog10: (power.x / 10) * Math.log10(2.1) + Math.log10(5), cooldown: cooldownSeconds(rotation),
       radius: 80 + scale.r * 4, duration: 5 + 1.5 ** (scale.d / 10), ticksPerSecond: 8 * count.s };
     case 'blackhole': return {
       attraction: 4 * 2 ** (power.d / 10), cooldown: cooldownSeconds(rotation),
@@ -209,7 +212,9 @@ export const PROVISIONAL_WEAPON_READINGS = Object.freeze({
   missileTargetAssignment: 'priority-then-nearest-round-robin',
   /** Missile whose target dies in flight explodes at the last known position. */
   missileLostTarget: 'explode-at-last-known-position',
-  /** Bezier control point offset as a fraction of start-target distance. */
+  /** Bezier control point offset as a fraction of start-target distance.
+   *  Fixed sign/magnitude: decoration has no fluctuation (N13), so the
+   *  offset is not drawn from the RNG. */
   missileBezierOffsetRatio: 0.35,
   /** Zanpa slash fan angle between adjacent slashes, degrees. */
   zanpaFanDegrees: 15,
@@ -227,6 +232,55 @@ export const PROVISIONAL_WEAPON_READINGS = Object.freeze({
   equipLimitLevel: 'kind',
   /** No target: manual activation does not fire and does not consume CD. */
   noTargetConsumesCooldown: false,
+  // --- phase05 readings (all provisional, reported for confirmation) ---
+  /** Branch segment length = reachRadius / generations, so the fractal's
+   *  maximum reach is about the reach radius. */
+  branchSegmentLength: 'reach-radius-divided-by-generations',
+  /** Branch hit half-width around each segment, U (same reading as zanpa). */
+  branchHalfWidth: 10,
+  /** One enemy is hit at most once per branch activation (overlap of
+   *  branch IDs 3+ at the same +/- split angle does not stack damage). */
+  branchOncePerEnemy: true,
+  /** Safety cap on fractal segments per activation (8 branches ^ 5 levels
+   *  would otherwise exceed 30k segments). */
+  branchSegmentCap: 512,
+  /** Branch-linked branch count uses the CD formula (field missing, U05). */
+  branchLinkedBranches: 'cd-formula',
+  /** Vortex first damage tick is immediate at activation, then every
+   *  1/ticksPerSecond. */
+  vortexFirstTickImmediate: true,
+  /** Blackhole bit orbit radius = current tower range x 1.0 (2026-12-24
+   *  user note); phase is redrawn uniform 0..360deg per activation and the
+   *  bits do not rotate. Attraction radius/force formulas are per bit. */
+  blackholeOrbitRadiusRatio: 1.0,
+  /** Blackhole pull speed = attraction value x this, U/s (unit undecided). */
+  blackholePullSpeedPerAttraction: 10,
+  /** Blackhole does not pull Au20 shared-core individuals (special-action
+   *  correspondence table is still open, N42). */
+  blackholePullsAu20: false,
+  /** Duplicator: every bit performs one copy attack per duplicate
+   *  activation; the copy keeps the origin weapon's element and target /
+   *  coordinate, scaled by the power ratio. Aegis and duplicator itself
+   *  cannot be copied. */
+  duplicatorCopyPerBit: true,
+  duplicatorCopyElement: 'origin-weapon',
+  /** Copying unify-accelerate replaces the shared acceleration frame with
+   *  acceleration x power ratio (never stacks, N09). */
+  duplicatorUnifyAcceleration: 'origin-acceleration-times-power-ratio',
+  /** Aegis range ratio is measured from each bit; fire interval equals the
+   *  base shot interval; with no priority target each bit aims at the
+   *  nearest enemy in its range. Orbit initial phase is fixed at 0deg and
+   *  bits are equally angled (no decoration fluctuation, N13). */
+  aegisRangeOrigin: 'bit',
+  aegisFireInterval: 'base-shot-interval',
+  aegisNoPriorityTarget: 'nearest-in-bit-range',
+  orbitInitialPhaseDegrees: 0,
+  /** Unify element is the base-shot element at activation (snapshot);
+   *  overwrite is rolled per projectile, existing and newly fired, capped
+   *  at 100%. Duration in game seconds is duration / acceleration. */
+  unifyElementSnapshot: true,
+  unifyOverwriteUnit: 'per-projectile',
+  overwriteChanceCapPercent: 100,
 });
 
 export const SLOT_COUNT = 5;
@@ -257,7 +311,7 @@ export function validateEquipment(slots: readonly (WeaponInstance | null)[]): re
   return errors;
 }
 
-export type LinkWarningReason = 'empty-origin' | 'self-reference' | 'cycle-no-origin';
+export type LinkWarningReason = 'empty-origin' | 'self-reference' | 'cycle-no-origin' | 'passive-origin';
 export interface LinkWarning { readonly slot: number; readonly reason: LinkWarningReason }
 
 /**
@@ -284,6 +338,9 @@ export function linkWarnings(slots: readonly (WeaponInstance | null)[]): readonl
       visited.add(cursor);
       const origin: WeaponInstance = slots[cursor]!;
       const originEntry = weaponEntry(origin.entryId);
+      // Aegis never starts a chain (連接起点にならない), so a chain ending
+      // there has no origin either.
+      if (originEntry.activation === 'passive') { warnings.push({ slot: index, reason: 'passive-origin' }); return; }
       if (originEntry.activation !== 'linked') return; // reaches an origin: fine
       cursor = origin.linkedSlot === null ? null : origin.linkedSlot - 1;
     }
