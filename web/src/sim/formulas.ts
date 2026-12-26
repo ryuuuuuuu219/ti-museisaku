@@ -5,7 +5,8 @@ export function health(l: number): Magnitude { level(l); return add(magnitude(1+
 export const baseDamage = health;
 export const recovery = health;
 export function range(l: number): number { return Math.min(2000,500*(1+level(l)*.01)); }
-export function bulletSpeed(l: number): number { return Math.min(1e8,120+10**(1+level(l)*.01)); }
+/** 2026-12-25: whole formula x10. Lv0 = 1,300 U/s, cap 10^9. */
+export function bulletSpeed(l: number): number { return Math.min(1e9,10*(120+10**(1+level(l)*.01))); }
 export function criticalChance(l: number): number { return Math.min(1,level(l)*.0002); }
 export function criticalMultiplier(l: number): number { return Math.min(1000,1.2+.02*level(l)**2); }
 export function shotsPerSecond(a: number,b: number): number { level(a);level(b);if(a>400||b>500)throw new RangeError('Shot level cap');return 3+(a/20)**(1+b*.001); }
@@ -57,3 +58,6 @@ export function reactionMultiplier(a:number,b:number):number {level(a);level(b);
 export function interferenceMultiplier(a:number,b:number):number {level(a);level(b);return 1-Math.min(.999,.0001*a**(1+.001*b));}
 export function enchantChance(a:number,b:number):number {level(a);level(b);return Math.min(.02,(.001+10**(-5+a/Math.max(1,100-b/50)))/100);}
 export function timeMultiplier(a:number,b:number):number {return Math.min(10,1+level(a)*level(b)*1e-5);}
+/** Tesseract barrier (08_数値の土台): radius and per-hit shrink percent. */
+export function barrierRadius(t:number):number {tier(t);return 300+1.02**t*10**(1+(t-1)/10);}
+export function barrierResistancePercent(t:number):number {tier(t);return 7.5/10**(1+(t-1)/10);}

@@ -9,22 +9,23 @@ export interface Actions {
 }
 export function mountShell(root:HTMLElement,actions:Actions){
   root.innerHTML=`<main class="shell">
-  <header class="topbar"><div class="identity"><span class="mark">反</span><div><p class="eyebrow">REACTION TOWER DEFENSE</p><h1>反応TD</h1></div></div><span class="badge">フェーズ01 / 戦闘試験</span></header>
-  <section class="workspace"><div class="section-heading"><div><p class="eyebrow">01 / COMBAT LAB</p><h2>中央タワー戦闘試験</h2></div><span id="status" role="status">準備</span></div>
-  <form id="setup"><div class="controls"><label>ティア<select name="tier">${[1,2,3,4,5,6].map(x=>`<option value="${x}">T${x}</option>`).join('')}</select></label>
+  <header class="topbar"><div class="identity"><span class="mark">反</span><div><p class="eyebrow">REACTION TOWER DEFENSE</p><h1>反応TD</h1></div></div><span class="badge">フェーズ02 / 通常戦闘・化学反応・ウェーブ</span></header>
+  <section class="workspace"><div class="section-heading"><div><p class="eyebrow">01 / COMBAT LAB</p><h2>中央タワー戦闘</h2></div><span id="status" role="status">準備</span></div>
+  <form id="setup"><div class="controls"><label>モード<select name="mode"><option value="normal">通常（ウェーブ）</option><option value="test">戦闘試験</option></select></label>
+  <label>ティア<select name="tier">${[1,2,3,4,5,6].map(x=>`<option value="${x}">T${x}</option>`).join('')}</select></label>
   <label>再現シード<input name="seed" type="number" min="0" max="4294967295" step="1" value="1" required></label>
-  <label>開始属性<select name="element" required><option value="">選択してください</option><option value="water">水</option><option value="fire">火</option><option value="lightning">雷</option></select></label><button type="submit">試験開始</button></div>
+  <label>開始属性<select name="element" required><option value="">選択してください</option><option value="water">水</option><option value="fire">火</option><option value="lightning">雷</option></select></label><button type="submit">開始</button></div>
   <details><summary>試験用の強化レベル（購入・保存は行いません）</summary><div class="level-grid">${upgradeCatalog.map(([key,name,cap])=>`<label>${name}<input name="${key}" type="number" min="0" ${cap===null?'':`max="${cap}"`} step="1" value="0" required></label>`).join('')}</div></details></form>
   <p id="error" role="alert" hidden></p>
-  <div class="hud"><span id="hp">HP —</span><span id="element">属性 —</span><span>W1（固定試験）</span><span id="priority">優先対象 なし</span></div>
+  <div class="hud"><span id="hp">HP —</span><span id="element">属性 —</span><span id="wave">W —</span><span id="priority">優先対象 なし</span></div>
   <div class="field"><canvas aria-label="射撃・優先対象選択の戦場"></canvas><div class="field-label">60 Hz / XY PLANE</div></div>
   <div class="controls" id="battle-controls"><button type="button" data-element="water">水 [1]</button><button type="button" data-element="fire">火 [2]</button><button type="button" data-element="lightning">雷 [3]</button><button type="button" id="withdraw">撤退</button><button type="button" id="restart">再開始</button><button type="button" id="prepare">準備へ</button></div>
   <p id="counts" class="hint">射撃 0 · 追加弾 0 · 命中 0 · 撃破 0 · 被弾 0</p><p id="shot-stats" class="hint"></p>
   <details open><summary>開発用の試験条件</summary><p>W1固定・自動スポーンなし。初弾は対象取得時、通常弾は点状。命中・撃破 → 接触 → 回復の順で処理します。</p>
   <div class="controls"><button type="button" data-fixture="targets">試験：静止□を2体配置</button><button type="button" data-fixture="approach">試験：接近□を2体配置</button><button type="button" data-fixture="contact">試験：現在HPの25%被弾</button><button type="button" data-fixture="failure">試験：致死被弾</button><button type="button" data-fixture="swarm">試験：150体配置</button><button type="button" id="replay">再現ログ保存</button></div>
   <p>敵クリックで優先、空白クリックで解除。水・火・雷は次弾から。敵の被弾円は20U、タワーは${COMBAT_RULES.towerRadius}U、回復は毎秒。静止・被弾・150体は専用データです。被弾/150体試験の敵HPは1e100。接近□には確定したT/W速度補正を適用します。</p>
-  <p>追加弾は発射ごとに判定し、奇数IDは＋散布角・偶数IDは－散布角。同方向の弾は重なります。化学反応・報酬・ウェーブ進行は後続フェーズです。</p></details>
-  </section><footer class="page-footer">Web / K00–K02 · フェーズ01の検証画面</footer></main>`;
+  <p>追加弾は発射ごとに判定し、奇数IDは＋散布角・偶数IDは－散布角。同方向の弾は重なります。通常モードは18秒ウェーブ・13プリセット・化学反応が接続済みです。報酬・超兵器は後続フェーズです。</p></details>
+  </section><footer class="page-footer">Web / K00–K05 · フェーズ02の検証画面</footer></main>`;
   const find=<T extends HTMLElement>(selector:string)=>{const el=root.querySelector<T>(selector);if(!el)throw new Error(selector);return el;};
   const canvas=find<HTMLCanvasElement>('canvas'),form=find<HTMLFormElement>('#setup');
   const reportError=(message:string)=>{const el=find('#error');el.textContent=message?`実装上の制限により進行を停止しました。値は切り捨てていません。${message}`:'';el.hidden=!message;};
@@ -33,7 +34,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
     const data=new FormData(form),element=data.get('element');
     if(element!=='water'&&element!=='fire'&&element!=='lightning')return;
     const levels=Object.fromEntries(upgradeCatalog.map(([key])=>[key,Number(data.get(key))])) as Record<UpgradeKey,number>;
-    try{actions.start({...levels as CombatLevels,mode:'test',seed:Number(data.get('seed')),tier:Number(data.get('tier')),element});}catch(error){reportError(error instanceof Error?error.message:String(error));}
+    try{actions.start({...levels as CombatLevels,mode:data.get('mode')==='test'?'test':'normal',seed:Number(data.get('seed')),tier:Number(data.get('tier')),element});}catch(error){reportError(error instanceof Error?error.message:String(error));}
   });
   root.querySelectorAll<HTMLButtonElement>('[data-element]').forEach(button=>button.addEventListener('click',()=>{
     const element=button.dataset.element;if(element==='water'||element==='fire'||element==='lightning')actions.command({type:'element',element});
@@ -50,6 +51,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
     set('#hp',state?`HP ${formatMagnitude(state.hp)} / ${formatMagnitude(health(state.config.healthLevel))}`:'HP —');
     set('#element',state?`属性 ${state.element==='water'?'水':state.element==='fire'?'火':'雷'}`:'属性 —');
     set('#priority',`優先対象 ${state?.priority??'なし'}`);
+    set('#wave',state?(state.config.mode==='normal'?`W${state.wave} · ${state.presetId??''} · 敵${state.enemies.length} · 反応${state.reactions}`:'W1（固定試験）'):'W —');
     set('#counts',state?`射撃 ${state.shots} · 追加弾 ${state.additionalShots} · 命中 ${state.hits} · 撃破 ${state.kills} · 被弾 ${state.contacts}`:'射撃 0 · 追加弾 0 · 命中 0 · 撃破 0 · 被弾 0');
     const cfg=state?.config;
     set('#shot-stats',cfg?`${shotsPerSecond(cfg.shotA,cfg.shotB).toFixed(3)}発/秒 · 追加弾 ${additionalCount(cfg.countA,cfg.countB).toFixed(3)}発 · 発生率 ${(additionalChance(cfg.chanceA,cfg.chanceB)*100).toFixed(3)}% · 散布角 ${spreadDegrees(cfg.spreadA,cfg.spreadB).toFixed(3)}°`:'');

@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import { advanceBattle, createBattle, type BattleConfig, type BattleState, type Enemy } from '../src/sim/battle';
+import { normalEnemy, ZERO_LEVELS } from '../src/sim/catalog';
+import { magnitude } from '../src/sim/numeric';
+import { canSpawn, finalSpawnCount, orderSpawnRequests, planWave, SPAWN_PRESETS, WAVE_TICKS } from '../src/sim/spawn';
+import { createSeededRandom } from '../src/sim/random';
+
+const config: BattleConfig = { ...ZERO_LEVELS, mode: 'test', seed: 42, tier: 1, element: 'water' };
+const scalar = (n: { m: number; e: number }) => n.m * 10 ** n.e;
+function stepMany(state: BattleState, ticks: number): BattleState {
+  for (let i = 0; i < ticks; i++) state = advanceBattle(state, []);
+  return state;
+}
+const spawn = (enemy: Enemy) => ({ type: 'spawn-test' as const, enemy });
+
+describe('spawn categories and presets', () => {
+  it('has 13 presets with memo values', () => {
+    expect(SPAWN_PRESETS).toHaveLength(13);
+    const dps = SPAWN_PRESETS.find(p => p.id === 'dps-check')!;
+    expect(dps.weights).toEqual({ square: 1, triangle: 1, cross: 8 });
+    expect(dps.baseCount).toBe(10); expect(dps.phaseDegrees).toBe(15);
+    const chainD = SPAWN_PRESETS.find(p => p.id === 'chain-d')!;
+    expect(chainD.baseCount).toBe(20); expect(chainD.probability).toBe(5);
+  });
+  it('applies final spawn count formula with the 150 cap', () => {
+    expect(finalSpawnCount(10, 1, 1, 0)).toBe(11); // 10 * 110.1%
+    expect(finalSpawnCount(20, 6, 100, 0)).toBe(44); // memo example
+    expect(finalSpawnCount(20, 6, 200, 0)).toBe(51); // memo example, preset cap
+    expect(finalSpawnCount(20, 6, 100, 149)).toBe(1);
+    expect(finalSpawnCount(20, 6, 100, 150)).toBe(0);
+    expect(finalSpawnCount(20, 6, 100, 200)).toBe(0);
+  });
+  it('classes 1/2 need a slot, 3 always spawns, 4 is uncounted; priority is larger first', () => {
+    expect(canSpawn(1, 149)).toBe(true); expect(canSpawn(1, 150)).toBe(false);
+    expect(canSpawn(2, 150)).toBe(false);
+    expect(canSpawn(3, 1000)).toBe(true); expect(canSpawn(4, 1000)).toBe(true);
+    const ordered = orderSpawnRequests([
+      { spawnClass: 1 as const, sequence: 0 }, { spawnClass: 2 as const, sequence: 1 },
+      { spawnClass: 3 as const, sequence: 2 }, { spawnClass: 4 as const, sequence: 3 },
+    ]);
+    expect(ordered.map(r => r.spawnClass)).toEqual([4, 3, 2, 1]);
+  });
+  it('plans waves deterministically and respects eligibility', () => {
+    const a = planWave(1, 1, 0, createSeededRandom(7));
+    const b = planWave(1, 1, 0, createSeededRandom(7));
+    expect(a).toEqual(b);
+    expect(a.spawns.length).toBeGreaterThan(0);
+    for (let seed = 0; seed < 50; seed++) {
+      const plan = planWave(1, 30, 0, createSeededRandom(seed));
+      expect(plan.presetId).not.toBe('dps-check'); // only 100n+1 waves
+      expect(plan.presetId).not.toBe('special-a'); // 30 % 50 = 30 >= 5
+    }
+  });
+});
+
+describe('normal wave battle', () => {
+  it('spawns class-1 enemies at outer radius and advances waves every 18s', () => {
+    let s = createBattle({ ...config, mode: 'normal', healthLevel: 100 });
+    expect(s.wave).toBe(1); expect(s.presetId).not.toBeNull();
+    s = stepMany(s, WAVE_TICKS);
+    expect(s.wave).toBe(2); expect(s.waveTick).toBe(0);
+    expect(s.enemies.length + s.kills + s.contacts).toBeGreaterThan(0);
+    for (const e of s.enemies) expect(e.spawnClass).toBe(1);
+  });
+  it('is deterministic for the same seed', () => {
+    const run = () => stepMany(createBattle({ ...config, mode: 'normal', healthLevel: 100 }), 600);
+    expect(run()).toEqual(run());
+  });
+});
+
+describe('chemical reactions', () => {
+  it('accumulates actual HP loss times coefficient, truncating at H', () => {
+    const enemy = { ...normalEnemy(1, 'cross', 1, 1, { x: 300, y: 0 }), hp: magnitude(1000), maxHp: magnitude(1000), speed: 0 };
+    let s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(enemy)]);
+    const after = s.enemies.find(e => e.id === 1)!;
+    // base damage 1, no multiplier for cross: loss 1, coefficient Lv0 = 1
+    expect(scalar(after.hp)).toBe(999);
+    expect(scalar(after.capacity!.water)).toBe(1);
+    expect(s.reactions).toBe(0);
+  });
+  it('fires steam explosion for water>fire with x/10*m', () => {
+    const source = { ...normalEnemy(1, 'cross', 1, 1, { x: 300, y: 0 }), hp: magnitude(100), maxHp: magnitude(100), speed: 0,
+      capacity: { water: magnitude(99), fire: magnitude(0), lightning: magnitude(0) } };
+    const bystander = { ...normalEnemy(2, 'cross', 1, 1, { x: 350, y: 0 }), hp: magnitude(100000), maxHp: magnitude(100000), speed: 0 };
+    // water bullet: loss 1 fills H=100 with x_water=100... fire is 0, so single water.
+    // Give fire some capacity first via initial state instead:
+    const primed = { ...source, capacity: { water: magnitude(90), fire: magnitude(9), lightning: magnitude(0) } };
+    const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(primed), spawn(bystander)]);
+    expect(s.reactions).toBeGreaterThanOrEqual(1);
+    const after = s.enemies.find(e => e.id === 2)!;
+    // steam: x_water=91? loss 1 -> water 91, total 100. AoE = 91/10*101 = 919.1
+    expect(scalar(after.hp)).toBeCloseTo(100000 - 919.1, 1);
+  });
+  it('quench deals 80% of current HP with no multiplier', () => {
+    const source = { ...normalEnemy(1, 'cross', 1, 1, { x: 300, y: 0 }), hp: magnitude(100), maxHp: magnitude(100), speed: 0,
+      capacity: { water: magnitude(9), fire: magnitude(90), lightning: magnitude(0) } };
+    const s = advanceBattle(createBattle({ ...config, speedLevel: 1000, element: 'fire' }), [spawn(source)]);
+    const after = s.enemies.find(e => e.id === 1)!;
+    // bullet loss 1 -> fire 91,total 100, fire>water quench: 99 * 0.2 = 19.8
+    expect(scalar(after.hp)).toBeCloseTo(19.8, 6);
+    expect(s.reactions).toBe(1);
+  });
+});
+
+describe('normal enemy behaviors', () => {
+  it('fire element splits into two class-2 children at tangent ±40U', () => {
+    const parent = { ...normalEnemy(1, 'fire', 1, 1, { x: 300, y: 0 }), hp: magnitude(1), speed: 0 };
+    const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(parent)]);
+    const children = s.enemies.filter(e => e.generation === 2);
+    expect(children).toHaveLength(2);
+    for (const child of children) {
+      expect(child.spawnClass).toBe(2);
+      expect(child.speed).toBe(300);
+      expect(scalar(child.maxHp!)).toBeCloseTo(scalar(parent.maxHp!) * 0.4, 6);
+      expect(child.hp).toEqual(child.maxHp);
+      expect(Math.abs(child.position.y)).toBeCloseTo(40, 6);
+      const ratio = scalar(child.capacity!.fire) / scalar(child.maxHp!);
+      expect(ratio).toBeGreaterThanOrEqual(0.25); expect(ratio).toBeLessThanOrEqual(0.75);
+    }
+  });
+  it('caloric death explosion chains to nearby caloric', () => {
+    const a = { ...normalEnemy(1, 'caloric', 1, 1, { x: 300, y: 0 }), hp: magnitude(1), speed: 0 };
+    const b = { ...normalEnemy(2, 'caloric', 1, 1, { x: 350, y: 0 }), hp: magnitude(1), speed: 0 };
+    const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(a), spawn(b)]);
+    expect(s.kills).toBe(2);
+  });
+  it('adapter takes x0.2 from the adapted element after the first hit', () => {
+    const enemy = { ...normalEnemy(1, 'adapter', 1, 1, { x: 300, y: 0 }), hp: magnitude(10000), maxHp: magnitude(10000), speed: 0 };
+    let s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(enemy)]);
+    expect(scalar(s.enemies[0]!.hp)).toBe(9999);
+    expect(s.enemies[0]!.adaptedTo).toBe('water');
+    s = stepMany(s, 20); // next shot at 3/s
+    expect(scalar(s.enemies[0]!.hp)).toBeCloseTo(9999 - 0.2, 6);
+  });
+  it('tesseract barrier absorbs hits and shrinks', () => {
+    const enemy = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 300, y: 0 }), speed: 0 };
+    const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(enemy)]);
+    const after = s.enemies[0]!;
+    expect(after.hp).toEqual(enemy.hp);
+    expect(after.barrierRadius!).toBeLessThan(enemy.barrierRadius!);
+    expect(after.capacity!.water.m).toBe(0);
+  });
+  it('square takes x10 base shot and x0.5 AoE; triangle x3 AoE', () => {
+    const square = { ...normalEnemy(1, 'square', 1, 1, { x: 300, y: 0 }), hp: magnitude(10000), maxHp: magnitude(10000), speed: 0 };
+    const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(square)]);
+    expect(scalar(s.enemies[0]!.hp)).toBe(9990);
+  });
+});

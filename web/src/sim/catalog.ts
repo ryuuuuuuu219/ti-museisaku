@@ -1,4 +1,6 @@
-import { categoryValues, speedMultiplier } from './formulas';
+import { barrierRadius, categoryValues, speedMultiplier, type categories } from './formulas';
+import { ZERO } from './numeric';
+import type { NormalEnemyKind } from './spawn';
 import { ENEMY_RADIUS, glyphs, type Definition } from './definitions';
 import type { Enemy, Point } from './battle';
 export const COMBAT_RULES = Object.freeze({ towerRadius: 50, recoveryPeriodSeconds: 1, bulletRadius: 0, initialShotDelay: 0 });
@@ -18,11 +20,23 @@ export const enemyCatalog = [
 export const enemyDefinitions:readonly Definition<unknown>[]=enemyCatalog.map(([id,glyph,category,speed,baseShotMultiplier,runtimePhase])=>({
  id:`enemy.${id}`,kind:'enemy',source,status:'confirmed',data:{glyph,radius:ENEMY_RADIUS,category,speed,baseShotMultiplier,runtimePhase,origin:'preset',tiers:[1,2,3,4,5,6]},missing:[],
 }));
-/** The Phase01 test host can explicitly introduce a basic enemy; no wave scheduler here. */
+/** The Phase01 test host can explicitly introduce a basic enemy. */
 export function basicEnemy(id:number,kind:'square'|'triangle'|'cross',tier:number,wave:number,position:Point):Enemy {
  const row=enemyCatalog.find(e=>e[0]===kind)!;
  const values=categoryValues(tier,wave,'shape');
- return {id,position:{...position},glyph:row[1],hp:values.hp,damage:values.damage,speed:row[3]*speedMultiplier(tier,wave),baseShotMultiplier:row[4]};
+ return {id,kind,position:{...position},glyph:row[1],hp:values.hp,maxHp:values.hp,damage:values.damage,speed:row[3]*speedMultiplier(tier,wave),baseShotMultiplier:row[4],spawnClass:1,capacity:{water:ZERO,fire:ZERO,lightning:ZERO}};
+}
+const vulnerability:Partial<Record<NormalEnemyKind,'water'|'fire'|'lightning'>>={caloric:'fire',fire:'fire',water:'water',lightning:'lightning'};
+/** Normal enemy from the catalog. All 9 kinds are unlocked from the start (2026-12-25). */
+export function normalEnemy(id:number,kind:NormalEnemyKind,tier:number,wave:number,position:Point):Enemy {
+ const row=enemyCatalog.find(e=>e[0]===kind)!;
+ const values=categoryValues(tier,wave,row[2] as keyof typeof categories);
+ return {id,kind,position:{...position},glyph:row[1],hp:values.hp,maxHp:values.hp,damage:values.damage,
+  speed:row[3]*speedMultiplier(tier,wave),baseShotMultiplier:row[4],spawnClass:1,
+  capacity:{water:ZERO,fire:ZERO,lightning:ZERO},
+  ...(vulnerability[kind]?{vulnerableTo:vulnerability[kind]}:{}),
+  ...(kind==='tesseract'?{barrierRadius:barrierRadius(tier)}:{}),
+  ...(kind==='adapter'?{adaptedTo:null}:{})};
 }
 export const upgradeCatalog = [
  ['healthLevel','ヘルス',null,'health'],['recoveryLevel','回復力',null,'health'],['rangeLevel','射程',null,'range'],

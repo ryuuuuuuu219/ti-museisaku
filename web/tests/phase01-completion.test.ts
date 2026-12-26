@@ -45,12 +45,12 @@ describe('adopted A01 shooting',()=>{
   expect(changed.bullets.every(b=>b.element==='water')).toBe(true);
   const later=stepMany(changed,22);expect(later.bullets.filter(b=>b.shotId===1).every(b=>b.element==='fire')).toBe(true);
  });
- it('records deterministic critical and additional draws in replay v2',()=>{
+ it('records deterministic critical and additional draws in replay v3',()=>{
   const cfg={...config,countA:240,chanceA:100,chanceB:500,criticalLevel:2500};
   const frames=[{tick:0,commands:[spawn(enemy(1))]},{tick:30,commands:[{type:'element' as const,element:'lightning' as const}]}];
   let actual=createBattle(cfg);
   for(let tick=0;tick<240;tick++)actual=advanceBattle(actual,frames.find(f=>f.tick===tick)?.commands??[]);
-  const record=JSON.parse(JSON.stringify({version:2,config:cfg,frames,finalTick:240}));
+  const record=JSON.parse(JSON.stringify({version:3,config:cfg,frames,finalTick:240}));
   expect(replayBattle(record)).toEqual(actual);expect(()=>replayBattle({...record,version:1})).toThrow('Unsupported replay');
  });
 });
@@ -78,8 +78,10 @@ describe('adopted ordering and state boundaries',()=>{
  });
  it('resolves overlap by fixed ID and clears the killed priority',()=>{
   let s=advanceBattle(createBattle({...config,speedLevel:1000}),[spawn({...enemy(2,300),hp:magnitude(1)}),spawn({...enemy(1,300),hp:magnitude(1)}),{type:'select',point:{x:300,y:0}}]);
-  expect(s.priority).toBeNull();expect(s.enemies.map(e=>e.id)).toEqual([2]);
-  s=stepMany(s,25);expect(s.kills).toBe(2);
+  // Phase02: the killed enemy's capacity fills (H=1) and its single-element
+  // reaction AoE also kills the overlapping enemy in the same tick.
+  expect(s.priority).toBeNull();expect(s.enemies.map(e=>e.id)).toEqual([]);
+  expect(s.kills).toBe(2);expect(s.reactions).toBe(2);
  });
  it('restarting constructs fresh bullets/priority/counters/random state',()=>{
   const used=advanceBattle(createBattle(config),[spawn(enemy(1)),{type:'select',point:{x:400,y:0}}]);

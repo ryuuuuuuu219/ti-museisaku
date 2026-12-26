@@ -28,11 +28,11 @@ export function createSession(onFrame:(state:BattleState|null)=>void,onError:(me
  document.addEventListener('visibilitychange',reset);frameId=requestAnimationFrame(frame);
  return {start,enqueue,fixture,restart:()=>{if(state)start(state.config);},
   prepare:()=>{fault=false;onError('');state=null;queue=[];frames=[];reset();onFrame(null);},
-  replay:():Replay|null=>state?{version:2,config:state.config,frames,finalTick:state.tick}:null,
+  replay:():Replay|null=>state?{version:3,config:state.config,frames,finalTick:state.tick}:null,
   dispose:()=>{cancelAnimationFrame(frameId);document.removeEventListener('visibilitychange',reset);},
  };
 }
 export function downloadReplay(replay:Replay|null):void {
  if(!replay)return;const url=URL.createObjectURL(new Blob([JSON.stringify(replay,null,2)],{type:'application/json'}));
- const a=document.createElement('a');a.href=url;a.download='reaction-td-phase01-replay.json';a.click();URL.revokeObjectURL(url);
+ const a=document.createElement('a');a.href=url;a.download='reaction-td-replay.json';a.click();URL.revokeObjectURL(url);
 }

@@ -5,14 +5,14 @@ test('phase01 battle controls, recovery, failure, restart and screenshot',async(
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
  await expect(page.getByRole('heading',{name:'反応TD',exact:true})).toBeVisible();
  const canvas=page.locator('canvas');await expect(canvas).toHaveAttribute('data-status','prepare');
- await page.getByLabel('開始属性').selectOption('water');await page.getByRole('button',{name:'試験開始',exact:true}).click();
+ await page.getByLabel('モード').selectOption('test');await page.getByLabel('ティア').selectOption('6');await page.getByLabel('開始属性').selectOption('water');await page.getByRole('button',{name:'開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');await expect.poll(async()=>Number(await canvas.getAttribute('data-tick'))).toBeGreaterThan(0);
  await page.getByRole('button',{name:'試験：静止□を2体配置',exact:true}).click();
- await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/射撃 (\d+)/)?.[1])).toBeGreaterThan(0);
- // Map world to the same orthographic CSS viewport. Click right enemy immediately.
+ // Bullet speed is 1,300 U/s since phase02, so click before the first hit lands.
  const rect=await canvas.boundingBox();if(!rect)throw new Error('Canvas missing');const scale=Math.min(rect.width,rect.height)/1250;
  await canvas.click({position:{x:rect.width/2+350*scale,y:rect.height/2-100*scale}});
  await expect(page.locator('#priority')).toHaveText('優先対象 1');
+ await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/射撃 (\d+)/)?.[1])).toBeGreaterThan(0);
  await page.getByRole('button',{name:'火 [2]',exact:true}).click();await expect(page.locator('#element')).toHaveText('属性 火');
  await expect(page.locator('#priority')).toHaveText('優先対象 1');
  await canvas.click({position:{x:10,y:10}});await expect(page.locator('#priority')).toHaveText('優先対象 なし');
@@ -36,10 +36,10 @@ test('phase01 battle controls, recovery, failure, restart and screenshot',async(
 test('upgraded additional shots, replay and short 150-enemy frame measurements',async({page},testInfo)=>{
  test.setTimeout(60000);
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
- await page.getByLabel('開始属性').selectOption('lightning');
+ await page.getByLabel('モード').selectOption('test');await page.getByLabel('開始属性').selectOption('lightning');
  await page.getByText('試験用の強化レベル（購入・保存は行いません）',{exact:true}).click();
  for(const name of ['countA','countB','chanceA','chanceB'])await page.locator(`[name="${name}"]`).fill(name==='countA'?'400':'500');
- await page.getByRole('button',{name:'試験開始',exact:true}).click();
+ await page.getByRole('button',{name:'開始',exact:true}).click();
  await page.getByRole('button',{name:'試験：150体配置',exact:true}).click();
  await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/追加弾 (\d+)/)?.[1])).toBeGreaterThan(0);
  await expect(page.locator('#shot-stats')).toContainText('発生率 100.000%');
@@ -62,4 +62,15 @@ test('upgraded additional shots, replay and short 150-enemy frame measurements',
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'再現ログ保存'}).click();const path=await (await download).path();if(!path)throw new Error('Missing replay');
  const replay=replayBattle(JSON.parse(await readFile(path,'utf8')) as Replay);expect(replay.additionalShots).toBe(replay.shots*8);expect(replay.enemies).toHaveLength(150);
  await expect(page.getByRole('alert')).toBeHidden();expect(errors).toEqual([]);
+});
+
+test('phase02 normal wave mode spawns enemies and shows wave',async({page})=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ await page.getByLabel('開始属性').selectOption('fire');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ await expect(page.locator('#wave')).toContainText('W1');
+ await expect.poll(async()=>Number((await page.locator('#wave').innerText()).match(/敵(\d+)/)?.[1]),{timeout:15000}).toBeGreaterThan(0);
+ await page.screenshot({path:'artifacts/phase02-wave.png',fullPage:true});
+ expect(errors).toEqual([]);
 });

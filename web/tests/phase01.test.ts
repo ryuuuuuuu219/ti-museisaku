@@ -19,7 +19,7 @@ describe('K01 source formulas and definition validation',()=>{
  it('uses memo examples and caps without adding unbounded-level caps',()=>{
   expect(scalar(health(0))).toBe(1);expect(scalar(health(10))).toBeCloseTo(12.258925,5);
   expect(health(100000).e).toBeGreaterThan(1000);expect(upgradeCost(100000)).toEqual(magnitude(1,1002));
-  expect(range(300)).toBe(2000);expect(range(301)).toBe(2000);expect(bulletSpeed(0)).toBe(130);expect(bulletSpeed(100000)).toBe(1e8);
+  expect(range(300)).toBe(2000);expect(range(301)).toBe(2000);expect(bulletSpeed(0)).toBe(1300);expect(bulletSpeed(100000)).toBe(1e9);
   expect(criticalChance(5000)).toBe(1);expect(criticalMultiplier(224)).toBe(1000);expect(shotsPerSecond(0,0)).toBe(3);
   expect(additionalCount(400,500)).toBe(8);expect(()=>shotsPerSecond(401,0)).toThrow();
   expect(()=>enemyBase(0,1)).toThrow();expect(()=>health(-1)).toThrow();
@@ -105,9 +105,9 @@ describe('K02 deterministic battle',()=>{
 it('round-trips an active and a terminal developer replay',()=>{
  const frames=[{tick:0,commands:[{type:'spawn-test' as const,enemy:enemy(1)}]}];
  const active=advance(advanceBattle(createBattle(config),frames[0]!.commands),59);
- expect(replayBattle({version:2,config,frames,finalTick:60})).toEqual(active);
- expect(replayBattle({version:2,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:60}).status).toBe('withdrawn');
- expect(()=>replayBattle({version:2,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
+ expect(replayBattle({version:3,config,frames,finalTick:60})).toEqual(active);
+ expect(replayBattle({version:3,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:60}).status).toBe('withdrawn');
+ expect(()=>replayBattle({version:3,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
  expect(magnitude(Number.MIN_VALUE).m).toBe(5);
 });
 
