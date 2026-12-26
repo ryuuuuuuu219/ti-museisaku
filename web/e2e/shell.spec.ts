@@ -70,6 +70,13 @@ test('phase02 normal wave mode spawns enemies and shows wave',async({page})=>{
  await page.getByRole('button',{name:'開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');
  await expect(page.locator('#wave')).toContainText('W1');
+ await expect(page.locator('#tier-wave')).toHaveText('T1 · W1');
+ await expect(page.locator('#enemy-base')).toContainText('敵基本HP');
+ await expect(page.locator('#au20')).toContainText('Au20置換');
+ await expect(page.locator('#tower-hp-gauge')).toBeVisible();
+ await expect(page.locator('#basic-damage')).toContainText('基本ダメージ（1ヒット）');
+ await expect(page.locator('#wave-progress-bar')).toBeVisible();
+ await expect.poll(async()=>Number(await page.locator('canvas').getAttribute('data-popups'))).toBeGreaterThanOrEqual(0);
  await expect.poll(async()=>Number((await page.locator('#wave').innerText()).match(/敵(\d+)/)?.[1]),{timeout:15000}).toBeGreaterThan(0);
  await page.screenshot({path:'artifacts/phase02-wave.png',fullPage:true});
  expect(errors).toEqual([]);

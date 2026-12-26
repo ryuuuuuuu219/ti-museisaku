@@ -1,7 +1,7 @@
 # 反応TD Web
 
 フェーズ02の確定範囲（通常戦闘・化学反応・18秒ウェーブ・13プリセット・スポーン四区分・弾速10倍）を接続しました。通常（ウェーブ）モードと開発用の戦闘試験モードを確認できます。正式配布や後続コンテンツの受け入れは別です。
-実装範囲・出典・残件は [PHASE02.md](PHASE02.md)。フェーズ01の記録は [PHASE01.md](PHASE01.md) と [PHASE01_REMAINING.md](PHASE01_REMAINING.md)。Unity凍結は [UNITY_FREEZE.md](UNITY_FREEZE.md)。
+実装範囲・出典・残件は [PHASE02.md](PHASE02.md)。エフェクト・HUDの前倒し実装は [EFFECTS_HUD.md](EFFECTS_HUD.md)。フェーズ01の記録は [PHASE01.md](PHASE01.md) と [PHASE01_REMAINING.md](PHASE01_REMAINING.md)。Unity凍結は [UNITY_FREEZE.md](UNITY_FREEZE.md)。
 
 ## 起動と検証（PowerShell）
 

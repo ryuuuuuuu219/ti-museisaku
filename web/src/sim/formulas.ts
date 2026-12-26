@@ -61,3 +61,9 @@ export function timeMultiplier(a:number,b:number):number {return Math.min(10,1+l
 /** Tesseract barrier (08_数値の土台): radius and per-hit shrink percent. */
 export function barrierRadius(t:number):number {tier(t);return 300+1.02**t*10**(1+(t-1)/10);}
 export function barrierResistancePercent(t:number):number {tier(t);return 7.5/10**(1+(t-1)/10);}
+
+/** U10: probability at least one spawn this wave is replaced by Au20. */
+export function au20ReplacementChance(a:number,b:number,finalSpawnCount:number):number {
+  level(finalSpawnCount);
+  return 1-(1-enchantChance(a,b))**finalSpawnCount;
+}

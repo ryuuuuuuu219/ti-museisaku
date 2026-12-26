@@ -35,11 +35,28 @@ export type Command = {readonly type:'element';readonly element:Element}
 export interface Attack {
   readonly sourceId:number; readonly effect:number; readonly targetId:number;
   readonly element:Element|null; readonly kind:'base'|'aoe'|'single';
-  readonly amount:Magnitude; readonly position:Point;
+  readonly amount:Magnitude; readonly position:Point; readonly critical?:boolean;
   /** Quench: damage = this fraction of current HP instead of amount. */
   readonly currentHpFraction?:number;
 }
 interface PendingEffect { readonly tick:number; readonly attacks:readonly Attack[] }
+
+/**
+ * Facts that happened during one tick, for presentation only. Effects and
+ * popups read these; they never feed back into the simulation or its RNG.
+ * Direct-hit events are base shots only: capacity reactions, death
+ * reactions and chain reactions produce no direct-hit event.
+ */
+export type BattleEvent =
+  | { readonly type:'direct-hit'; readonly position:Point; readonly amount:Magnitude; readonly critical:boolean; readonly element:Element }
+  | { readonly type:'enemy-hit'; readonly enemyId:number; readonly position:Point }
+  | { readonly type:'enemy-death'; readonly position:Point; readonly glyph:string }
+  | { readonly type:'reaction'; readonly kind:ReactionKind; readonly origin:Point; readonly targets:readonly Point[] }
+  | { readonly type:'conduction'; readonly from:Point; readonly targets:readonly Point[] }
+  | { readonly type:'explosion'; readonly position:Point; readonly element:Element; readonly radius:number }
+  | { readonly type:'spawn'; readonly position:Point; readonly spawnClass:SpawnClass }
+  | { readonly type:'tower-hit'; readonly amount:Magnitude }
+  | { readonly type:'element-change'; readonly element:Element };
 
 export interface BattleState {
   readonly config:BattleConfig; readonly tick:number; readonly status:'battle'|'failed'|'withdrawn';
@@ -51,6 +68,10 @@ export interface BattleState {
   readonly pendingSpawns:readonly PlannedSpawn[]; readonly nextEnemyId:number;
   readonly reactions:number; readonly pendingEffects:readonly PendingEffect[];
   readonly pendingAttacks:readonly Attack[];
+  /** Events of the most recent tick only; empty before the first advance. */
+  readonly events:readonly BattleEvent[];
+  /** Final spawn count planned for the current wave (Au20 probability display). */
+  readonly waveSpawnCount:number;
 }
 export function freeze<T>(value:T):T {
   if(value&&typeof value==='object'){Object.freeze(value);for(const child of Object.values(value))freeze(child);}
@@ -65,12 +86,12 @@ export function createBattle(config:BattleConfig):BattleState {
   for(const pair of Object.values(config.reactionLevels??{})){level(pair[0]);level(pair[1]);}
   const base:BattleState={config:{...config},tick:0,status:'battle',hp:health(config.healthLevel),element:config.element,
     priority:null,enemies:[],bullets:[],nextShot:COMBAT_RULES.initialShotDelay,shots:0,additionalShots:0,projectiles:0,hits:0,contacts:0,kills:0,rng:config.seed,
-    wave:1,waveTick:0,presetId:null,pendingSpawns:[],nextEnemyId:1,reactions:0,pendingEffects:[],pendingAttacks:[]};
+    wave:1,waveTick:0,presetId:null,pendingSpawns:[],nextEnemyId:1,reactions:0,pendingEffects:[],pendingAttacks:[],events:[],waveSpawnCount:0};
   if(config.mode!=='normal')return freeze(base);
   let rng=config.seed;
   const draw=()=>{const value=createSeededRandom(rng)();rng=value*0x1_0000_0000;return value;};
   const plan=planWave(config.tier,1,0,draw);
-  return freeze({...base,rng,presetId:plan.presetId,pendingSpawns:plan.spawns});
+  return freeze({...base,rng,presetId:plan.presetId,pendingSpawns:plan.spawns,waveSpawnCount:plan.spawns.length});
 }
 function distance(p:Point):number { return Math.hypot(p.x,p.y); }
 export function selectTarget(enemies:readonly Enemy[],priority:number|null,radius:number):Enemy|undefined {
@@ -98,11 +119,13 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     bullets:previous.bullets.map(b=>({...b,position:{...b.position},velocity:{...b.velocity}})),
     pendingSpawns:[...previous.pendingSpawns] as PlannedSpawn[],pendingEffects:[...previous.pendingEffects],pendingAttacks:[...previous.pendingAttacks]};
   const cfg=state.config;
+  const events:BattleEvent[]=[];
   const draw=()=>{const value=createSeededRandom(state.rng)();state.rng=value*0x1_0000_0000;return value;};
   for(const cmd of commands){
-    if(cmd.type==='withdraw')return freeze({...state,status:'withdrawn' as const});
+    if(cmd.type==='withdraw')return freeze({...state,events,status:'withdrawn' as const});
     if(cmd.type==='element'){
       if(!ELEMENTS.includes(cmd.element))throw new Error('Invalid element');
+      if(state.element!==cmd.element)events.push({type:'element-change',element:cmd.element});
       state.element=cmd.element;
     }
     if(cmd.type==='select'){
@@ -115,6 +138,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       if(!Number.isSafeInteger(e.id)||e.id<0||state.enemies.some(x=>x.id===e.id)||!point(e.position)||!Number.isFinite(e.speed)||e.speed<0||!Number.isFinite(e.baseShotMultiplier)||e.baseShotMultiplier<=0||e.hp.m<=0)throw new Error('Invalid test enemy');
       state.enemies.push({...e,position:{...e.position},capacity:e.capacity?{...e.capacity}:zeroCapacity(),maxHp:e.maxHp??e.hp} as MutableEnemy);
       state.nextEnemyId=Math.max(state.nextEnemyId,e.id+1);
+      events.push({type:'spawn',position:{...e.position},spawnClass:e.spawnClass??1});
     }
   }
   const time=state.tick*DT,shotRange=range(cfg.rangeLevel),speed=bulletSpeed(cfg.speedLevel);
@@ -157,7 +181,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     if(hit){
       state.hits++;
       const at={x:bullet.position.x+(end.x-bullet.position.x)*hit.t,y:bullet.position.y+(end.y-bullet.position.y)*hit.t};
-      attacks.push({sourceId:bullet.shotId,effect:bullet.branchId,targetId:hit.enemy.id,element:bullet.element,kind:'base',amount:bullet.damage,position:at});
+      attacks.push({sourceId:bullet.shotId,effect:bullet.branchId,targetId:hit.enemy.id,element:bullet.element,kind:'base',amount:bullet.damage,position:at,critical:bullet.critical});
     }else if(bullet.remaining>travel)survivors.push({...bullet,position:end,remaining:bullet.remaining-travel});
   }
   state.bullets=survivors;
@@ -197,6 +221,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         const shrunk=enemy.barrierRadius*(1-barrierResistancePercent(cfg.tier)/100);
         enemy.barrierRadius=shrunk;
         if(attack.element&&enemy.kind==='adapter')enemy.adaptedTo=attack.element;
+        events.push({type:'enemy-hit',enemyId:enemy.id,position:{...enemy.position}});
         continue; // barrier absorbs the hit; no HP loss, no accumulation
       }
       let factor=1;
@@ -211,6 +236,10 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const before=enemy.hp;
       enemy.hp=subtract(enemy.hp,raw);
       const lost=subtract(before,enemy.hp);
+      if(lost.m>0){
+        events.push({type:'enemy-hit',enemyId:enemy.id,position:{...enemy.position}});
+        if(attack.kind==='base'&&attack.element)events.push({type:'direct-hit',position:{...attack.position},amount:raw,critical:attack.critical??false,element:attack.element});
+      }
       if(attack.element&&enemy.kind==='adapter')enemy.adaptedTo=attack.element;
       if(!attack.element||lost.m===0||triggers.has(enemy.id))continue;
       const capacity=enemy.capacity??zeroCapacity();
@@ -230,7 +259,9 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const deadIds=new Set(dead.map(e=>e.id));
       const aliveAfter=state.enemies.filter(e=>!deadIds.has(e.id));
       for(const enemy of dead){
+        events.push({type:'enemy-death',position:{...enemy.position},glyph:enemy.glyph});
         if(enemy.kind==='caloric'||enemy.kind==='water'){
+          events.push({type:'explosion',position:{...enemy.position},element:enemy.kind==='caloric'?'fire':'water',radius:120});
           const element:Element=enemy.kind==='caloric'?'fire':'water';
           const amount=multiply(baseDamage(cfg.damageLevel),magnitude(multiplierFor(element)));
           attacks.push(...aliveAfter
@@ -240,6 +271,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
           const amount=multiply(baseDamage(cfg.damageLevel),magnitude(multiplierFor('lightning')));
           const frames=chainFrames(enemy).filter(e=>!deadIds.has(e.id));
           const chainAttacks=frames.map((e,i)=>({sourceId:enemy.id,effect:i,targetId:e.id,element:'lightning' as Element,kind:'single' as const,amount,position:{...e.position}}));
+          if(frames.length>0)events.push({type:'conduction',from:{...enemy.position},targets:frames.map(e=>({...e.position}))});
           // A chain triggered by another lightning death is delayed 0.2s (12 ticks).
           if(generation>0)state.pendingEffects.push({tick:state.tick+12,attacks:chainAttacks});
           else attacks.push(...chainAttacks);
@@ -255,6 +287,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
               position:{x:enemy.position.x+tangent.x*40*side,y:enemy.position.y+tangent.y*40*side},
               hp:childMax,maxHp:childMax,damage:enemy.damage,speed:300,baseShotMultiplier:1,
               spawnClass:2,vulnerableTo:'fire',capacity:{water:ZERO,fire:initial,lightning:ZERO}});
+            events.push({type:'spawn',position:{x:enemy.position.x+tangent.x*40*side,y:enemy.position.y+tangent.y*40*side},spawnClass:2});
           }
         }
       }
@@ -274,6 +307,9 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const live=state.enemies.find(e=>e.id===enemy.id);
       if(live)live.capacity=zeroCapacity();
       state.reactions++;
+      events.push({type:'reaction',kind,origin:{...origin},
+        targets:kind==='fire>water'||kind==='lightning>water'?[{...enemy.position}]
+          :state.enemies.filter(e=>Math.hypot(e.position.x-origin.x,e.position.y-origin.y)<=100).map(e=>({...e.position}))});
       const fifth=(value:Magnitude,divisor:number)=>multiply(value,magnitude(m/divisor));
       if(kind==='water'||kind==='fire'||kind==='lightning'){
         attacks.push(...aoe(enemy,0,origin,100,kind,fifth(H,5)));
@@ -289,6 +325,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         attacks.push(...aoe(enemy,1,origin,100,'lightning',fifth(x.lightning,10)));
       }else if(kind==='lightning>water'){
         const frames=chainFrames(enemy);
+        if(frames.length>0)events.push({type:'conduction',from:{...origin},targets:frames.map(e=>({...e.position}))});
         frames.forEach((e,i)=>attacks.push({sourceId:enemy.id,effect:i,targetId:e.id,element:'lightning',kind:'single',amount:fifth(x.lightning,5),position:{...e.position}}));
       }else if(kind==='water>lightning'){
         ELEMENTS.forEach((element,i)=>attacks.push(...aoe(enemy,i,origin,100,element,fifth(x.water,15))));
@@ -312,20 +349,21 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         enemy.capacity={...zeroCapacity(),[element]:initial};
       }
       state.enemies.push(enemy as MutableEnemy);
+      events.push({type:'spawn',position:{...enemy.position},spawnClass:1});
     }
     state.waveTick++;
     if(state.waveTick>=WAVE_TICKS){
       state.wave++;state.waveTick=0;
       const plan=planWave(cfg.tier,state.wave,state.enemies.length,draw);
-      state.presetId=plan.presetId;state.pendingSpawns=[...plan.spawns];
+      state.presetId=plan.presetId;state.pendingSpawns=[...plan.spawns];state.waveSpawnCount=plan.spawns.length;
     }
   }
 
   // Adopted order: hit/death -> contact -> recovery. Dead enemies cannot contact.
   const contacting=state.enemies.filter(e=>distance(e.position)<=COMBAT_RULES.towerRadius+ENEMY_RADIUS).sort((a,b)=>a.id-b.id);
-  for(const e of contacting){state.hp=subtract(state.hp,e.damage);state.contacts++;state.enemies=state.enemies.filter(x=>x.id!==e.id);}
+  for(const e of contacting){state.hp=subtract(state.hp,e.damage);state.contacts++;events.push({type:'tower-hit',amount:e.damage});state.enemies=state.enemies.filter(x=>x.id!==e.id);}
   if(state.priority!==null&&!state.enemies.some(e=>e.id===state.priority))state.priority=null;
-  if(compare(state.hp,magnitude(0))<=0)return freeze({...state,tick:state.tick+1,status:'failed' as const});
+  if(compare(state.hp,magnitude(0))<=0)return freeze({...state,events,tick:state.tick+1,status:'failed' as const});
   state.hp=minimum(health(cfg.healthLevel),add(state.hp,multiply(recovery(cfg.recoveryLevel),magnitude(DT/COMBAT_RULES.recoveryPeriodSeconds))));
-  return freeze({...state,tick:state.tick+1});
+  return freeze({...state,events,tick:state.tick+1});
 }
