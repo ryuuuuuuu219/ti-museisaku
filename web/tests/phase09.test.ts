@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { advanceBattle, createBattle, type BattleConfig, type BattleState, type Enemy } from '../src/sim/battle';
 import { normalEnemy, ZERO_LEVELS } from '../src/sim/catalog';
 import { glyphs } from '../src/sim/definitions';
-import { enemyBase, interferenceMultiplier } from '../src/sim/formulas';
+import { enemyBase, interferenceMultiplier, reactionDamageReference } from '../src/sim/formulas';
 import { graphDefinition, type GraphKind } from '../src/sim/graph';
 import { encodeMagnitude, formatMagnitude, magnitude, ZERO } from '../src/sim/numeric';
 import { battleConfigFromProfile, buyUpgrade, createProfile, type Profile } from '../src/sim/profile';
@@ -94,26 +94,30 @@ describe('enemy interference and QoL upgrades (K17)', () => {
     expect(scalar(node.capacityLimit!) / scalar(node.maxHp!)).toBeCloseTo(0.99);
   });
 
-  it('capacity correction lowers the reaction threshold; damage bases on max HP', () => {
+  it('capacity correction lowers the reaction threshold; damage bases on wave reference R', () => {
     const source: Enemy = {
       id: 1, kind: 'cross', position: { x: 200, y: 0 }, glyph: '×', speed: 0,
       hp: magnitude(1000), maxHp: magnitude(1000), damage: magnitude(1),
       baseShotMultiplier: 1, spawnClass: 1, rewardCategory: 'shape',
-      capacity: { water: ZERO, fire: ZERO, lightning: ZERO },
-      capacityLimit: magnitude(0.5),
+      capacity: { water: magnitude(49.5), fire: ZERO, lightning: ZERO },
+      capacityLimit: magnitude(50),
     };
     const neighbor: Enemy = {
       ...source, id: 2, position: { x: 250, y: 0 },
       hp: magnitude(500), maxHp: magnitude(500), capacityLimit: magnitude(1, 50),
     };
-    let state = advanceBattle(createBattle(baseConfig), [
+    const state = advanceBattle(createBattle({ ...baseConfig, speedLevel: 1000 }), [
       { type: 'spawn-test', enemy: source }, { type: 'spawn-test', enemy: neighbor },
     ]);
-    state = stepMany(state, 300);
-    // One water hit (accumulation 1) fills the lowered limit 0.5 and fires;
-    // single-water AoE is maxHp/5*m = 1000/5*101, killing the neighbor.
-    expect(state.reactions).toBeGreaterThanOrEqual(1);
-    expect(state.enemies.some(e => e.id === 2)).toBe(false);
+    // One water hit (accumulation 1) fills the lowered limit 50 and fires
+    // (the AoE re-accumulation stays below 50, so it fires exactly once).
+    // Since 2026-12-26 single-water AoE is R/5*m (wave enemy base HP),
+    // not maxHp/5*m, so the neighbor survives with only that much loss
+    // despite the source max HP of 1000.
+    expect(state.reactions).toBe(1);
+    const reference = scalar(reactionDamageReference(1, 1));
+    const after = state.enemies.find(e => e.id === 2)!;
+    expect(scalar(after.hp)).toBeCloseTo(500 - reference / 5 * 101, 6);
   });
 
   it('initial enchant accumulation is 25-75% of the corrected capacity limit', () => {
@@ -147,14 +151,14 @@ describe('time control (K17 / S02 / U08)', () => {
     expect(effectiveTimeScale('fast', 1.1, 1)).toBeCloseTo(1.1);
   });
 
-  it('time levels do not change the tick sequence; replay v10 reproduces it', () => {
+  it('time levels do not change the tick sequence; replay v11 reproduces it', () => {
     const cfg: BattleConfig = {
       ...ZERO_LEVELS, mode: 'normal', seed: 11, tier: 1, element: 'fire',
       timeA: 1000, timeB: 1000,
     };
     const direct = stepMany(createBattle(cfg), 240);
     const replayed = replayBattle({
-      version: 10, config: cfg,
+      version: 11, config: cfg,
       frames: [{ tick: 10, commands: [{ type: 'element', element: 'water' }] }],
       finalTick: 240,
     });
@@ -169,7 +173,7 @@ describe('time control (K17 / S02 / U08)', () => {
     expect(replayed.enemies).toEqual(withCommand.enemies);
     expect(replayed.hp).toEqual(withCommand.hp);
     expect(direct.tick).toBe(240);
-    expect(() => replayBattle({ version: 9 as never, config: cfg, frames: [], finalTick: 0 })).toThrow();
+    expect(() => replayBattle({ version: 10 as never, config: cfg, frames: [], finalTick: 0 })).toThrow();
   });
 });
 

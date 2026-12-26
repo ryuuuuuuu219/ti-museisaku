@@ -168,7 +168,7 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
  return {start,enqueue,setTimeMode,fixture,equip,unequip,buy,sell,retrySave,exportSave,importSave,resetSave,
   restart:()=>{if(lastStart)start(lastStart);},
   prepare:()=>{fault=false;onError('');state=null;queue=[];frames=[];timeMode='normal';reset();onFrame(null,meta());},
-  replay:():Replay|null=>state?{version:10,config:state.config,frames,finalTick:state.tick}:null,
+  replay:():Replay|null=>state?{version:11,config:state.config,frames,finalTick:state.tick}:null,
   meta,
   dispose:()=>{cancelAnimationFrame(frameId);document.removeEventListener('visibilitychange',reset);},
  };

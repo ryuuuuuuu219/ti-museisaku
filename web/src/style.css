@@ -23,3 +23,48 @@
 
 button.active{border-color:#FFD84D;color:#FFD84D;background:#2a2a1a}
 #time-controls{margin:0}
+
+/* Full-viewport battle layout (2026-12-26): the stage fills the window so
+   weapon slots, element switch and withdraw stay on screen; management
+   panels move to a scrollable side column. */
+html,body{height:100%}
+body{overflow:hidden}
+.shell{max-width:none;height:100dvh;margin:0;padding:10px 14px;display:flex;flex-direction:column}
+.topbar{padding-bottom:8px;gap:16px}
+.identity{gap:10px}.mark{width:34px;height:34px;font-size:16px;border-radius:8px}
+.eyebrow{margin:0 0 2px}h1{font-size:20px}
+#status{margin-left:auto}
+.workspace{flex:1;min-height:0;padding-top:10px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;height:100%;min-height:0}
+.stage{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+.stage .controls{margin:0}
+.hud{margin:0;gap:4px;font-size:12.5px}
+.hud-row{gap:16px}
+.gauge{max-width:none}
+.basic-damage-row{font-size:12px;color:#a8bec5}
+.field{flex:1;min-height:160px}
+.field canvas{width:100%;height:100%}
+.battle-bar{display:flex;flex-direction:column;gap:6px}
+.weapon-slots{flex-wrap:nowrap}
+.weapon-slots button{flex:1 1 0;min-width:0;padding:10px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.battle-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
+.battle-actions .controls{gap:6px}
+.battle-actions button{padding:9px 14px}
+#withdraw{border-color:#ca7780;color:#ffd0d0}
+.stage-stats{margin:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side{display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;padding-right:2px}
+.side .settlement{margin:0}
+.side .page-footer{margin-top:auto}
+@media(max-width:1100px){
+  .layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .side{max-height:32dvh}
+  .badge{display:none}
+}
+@media(max-height:760px){
+  .shell{padding:8px 12px}
+  .topbar{padding-bottom:6px}.mark{width:28px;height:28px}h1{font-size:17px}.eyebrow{display:none}
+  .workspace{padding-top:6px}
+  .hud{font-size:12px;gap:3px}
+  .battle-actions button{padding:7px 12px}
+  .weapon-slots button{padding:8px 4px}
+}

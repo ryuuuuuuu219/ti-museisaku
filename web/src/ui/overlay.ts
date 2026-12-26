@@ -41,8 +41,8 @@ function weaponLabel(instance:WeaponInstance):string{
 }
 export function mountShell(root:HTMLElement,actions:Actions){
   root.innerHTML=`<main class="shell">
-  <header class="topbar"><div class="identity"><span class="mark">反</span><div><p class="eyebrow">REACTION TOWER DEFENSE</p><h1>反応TD</h1></div></div><span class="badge">フェーズ09 / 全強化・時間制御・正式UI</span></header>
-  <section class="workspace"><div class="section-heading"><div><p class="eyebrow">01 / COMBAT LAB</p><h2>中央タワー戦闘</h2></div><span id="status" role="status">準備</span></div>
+  <header class="topbar"><div class="identity"><span class="mark">反</span><div><p class="eyebrow">REACTION TOWER DEFENSE</p><h1>反応TD</h1></div></div><span id="status" role="status">準備</span><span class="badge">フェーズ09 / 全強化・時間制御・正式UI</span></header>
+  <section class="workspace"><div class="layout"><div class="stage">
   <form id="setup"><div class="controls"><label>モード<select name="mode"><option value="normal">通常（ウェーブ）</option><option value="test">戦闘試験</option></select></label>
   <label>ティア<select name="tier">${[1,2,3,4,5,6].map(x=>`<option value="${x}">T${x}</option>`).join('')}</select></label>
   <label>再現シード<input name="seed" type="number" min="0" max="4294967295" step="1" value="1" required></label>
@@ -52,13 +52,21 @@ export function mountShell(root:HTMLElement,actions:Actions){
   <div class="hud">
     <div class="hud-row"><span id="tier-wave">T— · W—</span><span id="enemy-base">敵基本HP — · 基本ダメージ —</span><span id="au20">Au20置換 —</span><span id="element">属性 —</span><span id="priority">優先対象 なし</span></div>
     <div class="tower-hp"><div class="gauge" id="tower-hp-gauge" role="img" aria-label="タワーHPゲージ"><div class="gauge-ghost" id="tower-hp-ghost"></div><div class="gauge-fill" id="tower-hp-fill"></div></div><span id="hp">HP —</span></div>
-    <div class="hud-row"><span id="basic-damage">基本ダメージ（1ヒット） —</span></div>
+    <div class="hud-row basic-damage-row"><span id="basic-damage">基本ダメージ（1ヒット） —</span></div>
     <div class="wave-progress"><div class="gauge" id="wave-progress-bar" role="img" aria-label="ウェーブプログレスバー"><div class="gauge-fill wave-fill" id="wave-progress-fill"></div></div><span id="wave">W —</span></div>
-    <div class="hud-row"><span id="boss">ボス —</span></div>
-    <div class="hud-row"><span id="reward">報酬倍率 — · 獲得通貨 — · 所持通貨 —</span><span id="aiming"></span><span id="timescale"></span></div>
-    <div class="controls" id="time-controls" aria-label="時間操作"><button type="button" data-time-mode="pause" aria-pressed="false">一時停止</button><button type="button" data-time-mode="normal" aria-pressed="true">等速</button><button type="button" data-time-mode="fast" aria-pressed="false">強化倍速</button></div>
-    <div class="weapon-slots" id="weapon-slots" aria-label="超兵器スロット">${Array.from({length:SLOT_COUNT},(_,i)=>`<button type="button" id="weapon-slot-${i}" data-weapon-slot="${i}">${i+1} 空き</button>`).join('')}</div>
+    <div class="hud-row"><span id="boss">ボス —</span><span id="reward">報酬倍率 — · 獲得通貨 — · 所持通貨 —</span><span id="aiming"></span><span id="timescale"></span></div>
   </div>
+  <div class="field"><canvas aria-label="射撃・優先対象選択の戦場"></canvas><div class="field-label">60 Hz / XY PLANE</div></div>
+  <div class="battle-bar">
+    <div class="weapon-slots" id="weapon-slots" aria-label="超兵器スロット">${Array.from({length:SLOT_COUNT},(_,i)=>`<button type="button" id="weapon-slot-${i}" data-weapon-slot="${i}">${i+1} 空き</button>`).join('')}</div>
+    <div class="battle-actions">
+      <div class="controls" id="battle-controls"><button type="button" data-element="water">水 [1]</button><button type="button" data-element="fire">火 [2]</button><button type="button" data-element="lightning">雷 [3]</button><button type="button" id="withdraw">撤退</button><button type="button" id="restart">再開始</button><button type="button" id="prepare">準備へ</button></div>
+      <div class="controls" id="time-controls" aria-label="時間操作"><button type="button" data-time-mode="pause" aria-pressed="false">一時停止</button><button type="button" data-time-mode="normal" aria-pressed="true">等速</button><button type="button" data-time-mode="fast" aria-pressed="false">強化倍速</button></div>
+    </div>
+  </div>
+  <p class="stage-stats"><span id="counts" class="hint">射撃 0 · 追加弾 0 · 命中 0 · 撃破 0 · 被弾 0</span> <span id="shot-stats" class="hint"></span></p>
+  </div>
+  <aside class="side">
   <div id="settlement" class="settlement" hidden></div>
   <details id="upgrade-box"><summary>永続強化（ラン外のみ・次のランへ反映）</summary>
     <p class="hint" id="upgrade-currency"></p><div id="upgrades"></div></details>
@@ -72,14 +80,12 @@ export function mountShell(root:HTMLElement,actions:Actions){
       <button type="button" id="save-reset">保存データを初期化</button>
     </div>
     <p class="hint">保存はlocalStorage（本体＋直前の正常バックアップ）。破損時はバックアップから復旧し、黙って初期化しません。</p></details>
-  <div class="field"><canvas aria-label="射撃・優先対象選択の戦場"></canvas><div class="field-label">60 Hz / XY PLANE</div></div>
-  <div class="controls" id="battle-controls"><button type="button" data-element="water">水 [1]</button><button type="button" data-element="fire">火 [2]</button><button type="button" data-element="lightning">雷 [3]</button><button type="button" id="withdraw">撤退</button><button type="button" id="restart">再開始</button><button type="button" id="prepare">準備へ</button></div>
-  <p id="counts" class="hint">射撃 0 · 追加弾 0 · 命中 0 · 撃破 0 · 被弾 0</p><p id="shot-stats" class="hint"></p>
   <details open><summary>開発用の試験条件</summary><p>W1固定・自動スポーンなし。初弾は対象取得時、通常弾は点状。命中・撃破 → 接触 → 回復の順で処理します。</p>
   <div class="controls"><button type="button" data-fixture="targets">試験：静止□を2体配置</button><button type="button" data-fixture="approach">試験：接近□を2体配置</button><button type="button" data-fixture="contact">試験：現在HPの25%被弾</button><button type="button" data-fixture="failure">試験：致死被弾</button><button type="button" data-fixture="swarm">試験：150体配置</button><button type="button" id="spawn-methyl">試験：メチルオレンジ出現</button><button type="button" id="spawn-heme">試験：ヘム出現</button><button type="button" id="spawn-polyethylene">試験：ポリエチレン出現</button><button type="button" id="spawn-rna">試験：RNA出現</button><button type="button" id="spawn-fullerene">試験：(C59N)2出現</button><button type="button" id="spawn-dna">試験：DNA出現</button><button type="button" id="spawn-unknown">試験：Unknown出現</button><button type="button" id="replay">再現ログ保存</button></div>
   <p>敵クリックで優先、空白クリックで解除。水・火・雷は次弾から。敵の被弾円は20U、タワーは${COMBAT_RULES.towerRadius}U、回復は毎秒。静止・被弾・150体は専用データです。被弾/150体試験の敵HPは1e100。接近□には確定したT/W速度補正を適用します。</p>
   <p>追加弾は発射ごとに判定し、奇数IDは＋散布角・偶数IDは－散布角。同方向の弾は重なります。通常モードは18秒ウェーブ・13プリセット・化学反応が接続済みです。超兵器はラン終了時の抽選で取得し、装備して次のランで使えます。</p></details>
-  </section><footer class="page-footer">Web / K00–K18 · フェーズ09の検証画面（エリート実体は白金以外）</footer></main>`;
+  <footer class="page-footer">Web / K00–K18 · フェーズ09の検証画面（エリート実体は白金以外）</footer>
+  </aside></div></section></main>`;
   const find=<T extends HTMLElement>(selector:string)=>{const el=root.querySelector<T>(selector);if(!el)throw new Error(selector);return el;};
   const canvas=find<HTMLCanvasElement>('canvas'),form=find<HTMLFormElement>('#setup');
   let lastMeta:SessionMetaView|null=null;

@@ -3,7 +3,7 @@ import { FIXED_STEP_SECONDS as DT } from './step';
 import { createSeededRandom } from './random';
 import { ENEMY_RADIUS } from './definitions';
 import { au20NodePositions, COMBAT_RULES, goldEnemy, normalEnemy, upgradeCatalog, type Au20Node, type CombatLevels } from './catalog';
-import { additionalBurst, additionalChance, additionalCount, barrierResistancePercent, baseDamage, bulletSpeed, criticalChance, criticalMultiplier, enchantChance, health, interferenceMultiplier, level, range, reactionCoefficient, reactionMultiplier, recovery, shotsPerSecond, spreadDegrees, tier } from './formulas';
+import { additionalBurst, additionalChance, additionalCount, barrierResistancePercent, baseDamage, bulletSpeed, criticalChance, criticalMultiplier, enchantChance, health, interferenceMultiplier, level, range, reactionCoefficient, reactionDamageReference, reactionMultiplier, recovery, shotsPerSecond, spreadDegrees, tier } from './formulas';
 import { add, compare, magnitude, minimum, multiply, power10, subtract, ZERO, type Magnitude } from './numeric';
 import { categories } from './formulas';
 import {
@@ -86,9 +86,10 @@ export interface Enemy {
   readonly speed:number; readonly glyph:string; readonly baseShotMultiplier:number;
   readonly kind?:string; readonly maxHp?:Magnitude; readonly spawnClass?:SpawnClass;
   readonly capacity?:Capacity; readonly vulnerableTo?:Element|undefined;
-  /** Capacity threshold H after interference (K17). Defaults to maxHp.
-   *  Capacity correction lowers only this threshold; reaction damage
-   *  still bases on maxHp (provisional reading, phase09). */
+  /** Capacity threshold H after interference (K17). Defaults to maxHp
+   *  (shared core group: pool max HP). Capacity correction lowers only
+   *  this threshold. Reaction damage bases on the wave reference R and
+   *  the accumulation ratio x/H (2026-12-26 owner decision). */
   readonly capacityLimit?:Magnitude;
   readonly barrierRadius?:number; readonly adaptedTo?:Element|null; readonly generation?:number;
   readonly rewardCategory?:RewardCategory;
@@ -368,8 +369,8 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   // wave, summoned, Au20 and graph-node spawns. Explicit test fixtures
   // (spawn-test) keep their stated values. Provisional readings: graph
   // total HP scales as a whole, enemy projectiles take HP correction
-  // only (they have no capacity), and reaction damage bases on the
-  // corrected maxHp, not on the lowered threshold.
+  // only (they have no capacity). Reaction damage bases on the wave
+  // reference R with x converted by the ratio x/H (2026-12-26).
   const hpInterference=interferenceMultiplier(cfg.interferenceHpA??0,cfg.interferenceHpB??0);
   const capacityInterference=interferenceMultiplier(
     cfg.interferenceCapacityA??0,cfg.interferenceCapacityB??0);
@@ -1287,7 +1288,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     if(generation>=100){state.pendingAttacks=attacks;break;}
     const ordered=[...attacks].sort((a,b)=>a.sourceId-b.sourceId||a.effect-b.effect||a.targetId-b.targetId);
     attacks=[];
-    interface Trigger{enemy:Enemy;capacity:Capacity;origin:Point}
+    interface Trigger{enemy:Enemy;capacity:Capacity;origin:Point;limit:Magnitude}
     const triggers=new Map<string,Trigger>();
     const coefficient=reactionCoefficient(cfg.reactionCoefficientLevel??0);
     const syncSharedGroup=(enemy:MutableEnemy):void=>{
@@ -1360,7 +1361,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       enemy.capacity=next;
       syncSharedGroup(enemy);
       if(compare(capacityTotal(next),limit)>=0){
-        triggers.set(triggerKey,{enemy,capacity:next,origin:{...attack.position}});
+        triggers.set(triggerKey,{enemy,capacity:next,origin:{...attack.position},limit});
       }
     }
     // Deaths: kill once, queue death effects for the next generation.
@@ -1483,7 +1484,17 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const primary=ranked[0]!,secondary=ranked[1]!;
       const kind:ReactionKind=x[secondary].m===0?primary:`${primary}>${secondary}` as ReactionKind;
       const m=multiplierFor(kind);
-      const H=enemy.maxHp??enemy.hp;
+      // Reaction damage reference (2026-12-26 owner decision): R is the
+      // current wave's enemy base HP (no category multiplier), so a boss
+      // source and a normal-enemy source hit equally hard. Each x in the
+      // power formulas converts by accumulation ratio, R*(x/H), with H
+      // the source capacity limit (own HP basis, unchanged). Quench
+      // (current HP 80%), canister explosion (own max HP x1) and death
+      // explosions (base damage) are outside this change.
+      const H=trigger.limit;
+      const reference=reactionDamageReference(cfg.tier,state.wave);
+      const scaled=(value:Magnitude):Magnitude=>value.m===0||H.m===0?ZERO
+        :multiply(reference,magnitude((value.m/H.m)*10**(value.e-H.e)));
       const live=state.enemies.find(e=>e.id===enemy.id);
       if(live){live.capacity=zeroCapacity();
         if(live.sharedGroupId)for(const other of state.enemies){
@@ -1495,23 +1506,23 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
           :state.enemies.filter(e=>enemyDistance(e,origin,time)<=100).map(e=>({...e.position}))});
       const fifth=(value:Magnitude,divisor:number)=>multiply(value,magnitude(m/divisor));
       if(kind==='water'||kind==='fire'||kind==='lightning'){
-        attacks.push(...aoe(enemy,0,origin,100,kind,fifth(H,5)));
+        attacks.push(...aoe(enemy,0,origin,100,kind,fifth(reference,5)));
       }else if(kind==='water>fire'){
-        attacks.push(...aoe(enemy,0,origin,100,'water',fifth(x.water,10)));
+        attacks.push(...aoe(enemy,0,origin,100,'water',fifth(scaled(x.water),10)));
       }else if(kind==='fire>water'){
         if(live)attacks.push({sourceId:enemy.id,effect:0,targetId:enemy.id,element:null,kind:'single',amount:ZERO,currentHpFraction:0.8,position:{...origin}});
       }else if(kind==='fire>lightning'){
-        attacks.push(...aoe(enemy,0,origin,100,'fire',fifth(x.fire,10)));
-        attacks.push(...aoe(enemy,1,origin,100,'lightning',fifth(x.fire,10)));
+        attacks.push(...aoe(enemy,0,origin,100,'fire',fifth(scaled(x.fire),10)));
+        attacks.push(...aoe(enemy,1,origin,100,'lightning',fifth(scaled(x.fire),10)));
       }else if(kind==='lightning>fire'){
-        attacks.push(...aoe(enemy,0,origin,100,'fire',fifth(x.lightning,10)));
-        attacks.push(...aoe(enemy,1,origin,100,'lightning',fifth(x.lightning,10)));
+        attacks.push(...aoe(enemy,0,origin,100,'fire',fifth(scaled(x.lightning),10)));
+        attacks.push(...aoe(enemy,1,origin,100,'lightning',fifth(scaled(x.lightning),10)));
       }else if(kind==='lightning>water'){
         const frames=chainFrames(enemy,origin);
         if(frames.length>0)events.push({type:'conduction',from:{...origin},targets:frames.map(e=>({...e.position}))});
-        frames.forEach((e,i)=>attacks.push({sourceId:enemy.id,effect:i,targetId:e.id,element:'lightning',kind:'single',amount:fifth(x.lightning,5),position:{...e.position}}));
+        frames.forEach((e,i)=>attacks.push({sourceId:enemy.id,effect:i,targetId:e.id,element:'lightning',kind:'single',amount:fifth(scaled(x.lightning),5),position:{...e.position}}));
       }else if(kind==='water>lightning'){
-        ELEMENTS.forEach((element,i)=>attacks.push(...aoe(enemy,i,origin,100,element,fifth(x.water,15))));
+        ELEMENTS.forEach((element,i)=>attacks.push(...aoe(enemy,i,origin,100,element,fifth(scaled(x.water),15))));
       }
     }
   }

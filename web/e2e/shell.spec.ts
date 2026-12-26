@@ -338,3 +338,28 @@ test('phase09 interference/QoL purchase, time control, weapon compare and hover 
  await expect(page.locator('#settlement')).toContainText('取得：');
  expect(errors).toEqual([]);
 });
+
+test('battle buttons stay inside the viewport at target resolutions',async({page})=>{
+ await page.goto('/');
+ await page.getByLabel('開始属性').selectOption('water');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ const targets=['#weapon-slot-0','#weapon-slot-4','[data-element="water"]','[data-element="lightning"]','#withdraw','#time-controls [data-time-mode="pause"]'];
+ for(const size of [{width:1920,height:1080},{width:1280,height:720},{width:2560,height:1440},{width:1920,height:1200},{width:1280,height:800}]){
+  await page.setViewportSize(size);
+  for(const selector of targets){
+   const box=await page.locator(selector).boundingBox();
+   if(!box)throw new Error(`Missing ${selector}`);
+   expect(box.x,`left ${selector} @${size.width}x${size.height}`).toBeGreaterThanOrEqual(0);
+   expect(box.y,`top ${selector} @${size.width}x${size.height}`).toBeGreaterThanOrEqual(0);
+   expect(box.x+box.width,`right ${selector} @${size.width}x${size.height}`).toBeLessThanOrEqual(size.width);
+   expect(box.y+box.height,`bottom ${selector} @${size.width}x${size.height}`).toBeLessThanOrEqual(size.height);
+  }
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight)).toBe(true);
+ }
+ await mkdir('artifacts',{recursive:true});
+ await page.setViewportSize({width:1920,height:1080});
+ await page.screenshot({path:'artifacts/layout-1920x1080.png'});
+ await page.setViewportSize({width:1280,height:720});
+ await page.screenshot({path:'artifacts/layout-1280x720.png'});
+});

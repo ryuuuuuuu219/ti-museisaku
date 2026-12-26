@@ -6,6 +6,7 @@ import {
   battleConfigFromProfile, buyUpgrade, createProfile, equipWeapon, grantSettlement,
   profileEquipment, sellPrice, sellWeapon, type Profile,
 } from '../src/sim/profile';
+import { barrierResistancePercent } from '../src/sim/formulas';
 import { NORMAL_ENEMY_KINDS, SPAWN_PRESETS } from '../src/sim/spawn';
 import { UPGRADE_FIELDS } from '../src/sim/upgrades';
 import type { WeaponInstance } from '../src/sim/weapons';
@@ -183,7 +184,10 @@ describe('special enemies and Au20 (K10)', () => {
   it('tesseract barrier shrinks per hit, absorbs the finishing hit, then body takes damage', () => {
     const enemy = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 300, y: 0 }), speed: 0, barrierRadius: 20.1 };
     let state = advanceBattle(createBattle(config), [spawn(enemy)]);
-    // First hit: barrier 20.1 * (1 - 0.75%) <= 20, absorbed entirely (N16).
+    // Shrink rate (2026-12-26): 200/10^(1+(t-1)/5) % — T1 20%, T6 2%.
+    expect(barrierResistancePercent(1)).toBeCloseTo(20);
+    expect(barrierResistancePercent(6)).toBeCloseTo(2);
+    // First hit: barrier 20.1 * (1 - 20%) <= 20, absorbed entirely (N16).
     for (let i = 0; i < 600 && state.hits < 1; i++) state = advanceBattle(state, []);
     expect(state.hits).toBeGreaterThanOrEqual(1);
     const afterFirst = state.enemies.find(e => e.id === 1)!;

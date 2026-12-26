@@ -105,9 +105,9 @@ describe('K02 deterministic battle',()=>{
 it('round-trips an active and a terminal developer replay',()=>{
  const frames=[{tick:0,commands:[{type:'spawn-test' as const,enemy:enemy(1)}]}];
  const active=advance(advanceBattle(createBattle(config),frames[0]!.commands),59);
- expect(replayBattle({version:10,config,frames,finalTick:60})).toEqual(active);
- expect(replayBattle({version:10,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:61}).status).toBe('withdrawn');
- expect(()=>replayBattle({version:10,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
+ expect(replayBattle({version:11,config,frames,finalTick:60})).toEqual(active);
+ expect(replayBattle({version:11,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:61}).status).toBe('withdrawn');
+ expect(()=>replayBattle({version:11,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
  expect(magnitude(Number.MIN_VALUE).m).toBe(5);
 });
 

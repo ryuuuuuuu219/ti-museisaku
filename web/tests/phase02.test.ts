@@ -3,6 +3,7 @@ import { advanceBattle, createBattle, type BattleConfig, type BattleState, type 
 import { normalEnemy, ZERO_LEVELS } from '../src/sim/catalog';
 import { magnitude } from '../src/sim/numeric';
 import { canSpawn, finalSpawnCount, orderSpawnRequests, planWave, SPAWN_PRESETS, WAVE_TICKS } from '../src/sim/spawn';
+import { reactionDamageReference } from '../src/sim/formulas';
 import { createSeededRandom } from '../src/sim/random';
 
 const config: BattleConfig = { ...ZERO_LEVELS, mode: 'test', seed: 42, tier: 1, element: 'water' };
@@ -78,7 +79,7 @@ describe('chemical reactions', () => {
     expect(scalar(after.capacity!.water)).toBe(1);
     expect(s.reactions).toBe(0);
   });
-  it('fires steam explosion for water>fire with x/10*m', () => {
+  it('fires steam explosion for water>fire with R*(x/H)/10*m', () => {
     const source = { ...normalEnemy(1, 'cross', 1, 1, { x: 300, y: 0 }), hp: magnitude(100), maxHp: magnitude(100), speed: 0,
       capacity: { water: magnitude(99), fire: magnitude(0), lightning: magnitude(0) } };
     const bystander = { ...normalEnemy(2, 'cross', 1, 1, { x: 350, y: 0 }), hp: magnitude(100000), maxHp: magnitude(100000), speed: 0 };
@@ -88,8 +89,51 @@ describe('chemical reactions', () => {
     const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(primed), spawn(bystander)]);
     expect(s.reactions).toBeGreaterThanOrEqual(1);
     const after = s.enemies.find(e => e.id === 2)!;
-    // steam: x_water=91? loss 1 -> water 91, total 100. AoE = 91/10*101 = 919.1
-    expect(scalar(after.hp)).toBeCloseTo(100000 - 919.1, 1);
+    // steam (2026-12-26 R basis): loss 1 -> water 91, total 100 = H.
+    // AoE = R*(91/100)/10*m, R = enemy base HP at T1/W1, m = 101.
+    const reference = scalar(reactionDamageReference(1, 1));
+    expect(scalar(after.hp)).toBeCloseTo(100000 - reference * 0.91 / 10 * 101, 6);
+  });
+it('reaction reference R is wave enemy base HP without category multiplier', () => {
+    // T1/W50: basic HP 2 x 10^(50/50) = 20, so single-element is 4*m and
+    // full-accumulation conduction is 4*m per frame, 20*m in total.
+    expect(scalar(reactionDamageReference(1, 50))).toBeCloseTo(20, 9);
+    expect(scalar(reactionDamageReference(1, 50)) / 5).toBeCloseTo(4, 9);
+  });
+  it('boss-scale and normal sources hit equally hard (R basis, not max HP)', () => {
+    const run = (sourceHp: number) => {
+      const source = { ...normalEnemy(1, 'cross', 1, 1, { x: 300, y: 0 }),
+        hp: magnitude(sourceHp), maxHp: magnitude(sourceHp), speed: 0,
+        capacity: { water: magnitude(sourceHp - 1), fire: magnitude(0), lightning: magnitude(0) } };
+      const bystander = { ...normalEnemy(2, 'cross', 1, 1, { x: 350, y: 0 }),
+        hp: magnitude(100000), maxHp: magnitude(100000), speed: 0 };
+      const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }),
+        [spawn(source), spawn(bystander)]);
+      expect(s.reactions).toBe(1);
+      return scalar(s.enemies.find(e => e.id === 2)!.hp);
+    };
+    // Single-water AoE = R/5*m in both cases, despite H differing x1000.
+    const reference = scalar(reactionDamageReference(1, 1));
+    expect(run(100)).toBeCloseTo(100000 - reference / 5 * 101, 6);
+    expect(run(100000)).toBeCloseTo(run(100), 6);
+  });
+  it('accumulation ratio x/H scales ordered-reaction power', () => {
+    const run = (water: number, fire: number) => {
+      const source = { ...normalEnemy(1, 'cross', 1, 1, { x: 300, y: 0 }),
+        hp: magnitude(100), maxHp: magnitude(100), speed: 0,
+        capacity: { water: magnitude(water), fire: magnitude(fire), lightning: magnitude(0) } };
+      const bystander = { ...normalEnemy(2, 'cross', 1, 1, { x: 350, y: 0 }),
+        hp: magnitude(100000), maxHp: magnitude(100000), speed: 0 };
+      const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }),
+        [spawn(source), spawn(bystander)]);
+      expect(s.reactions).toBe(1);
+      return 100000 - scalar(s.enemies.find(e => e.id === 2)!.hp);
+    };
+    // Bullet loss 1 fills H=100: x_water/H is 0.91 vs 0.51.
+    const reference = scalar(reactionDamageReference(1, 1));
+    expect(run(90, 9)).toBeCloseTo(reference * 0.91 / 10 * 101, 6);
+    expect(run(50, 49)).toBeCloseTo(reference * 0.51 / 10 * 101, 6);
+    expect(run(90, 9) / run(50, 49)).toBeCloseTo(0.91 / 0.51, 6);
   });
   it('quench deals 80% of current HP with no multiplier', () => {
     const source = { ...normalEnemy(1, 'cross', 1, 1, { x: 300, y: 0 }), hp: magnitude(100), maxHp: magnitude(100), speed: 0,

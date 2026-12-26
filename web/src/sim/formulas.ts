@@ -17,6 +17,13 @@ export function roundAdditionalCount(value: number, draw: number): number {
   const integer=Math.floor(value); return integer+(draw<value-integer?1:0);
 }
 export function enemyBase(t: number,w: number): Magnitude { tier(t);level(w);return multiply(magnitude(1+t**2.3*100**(t-1)),power10(w/50)); }
+/** Reaction damage reference R (2026-12-26 owner decision): the wave's
+ *  enemy base HP without any category multiplier,
+ *  R = (1 + tier^2.3 * 100^(tier-1)) * 10^(wave/50).
+ *  Reaction power formulas use R (single-element R/5) and convert each
+ *  accumulated amount x to R*(x/H), where H is the source capacity limit.
+ *  The capacity limit itself stays on the source's own HP. */
+export function reactionDamageReference(t: number,w: number): Magnitude { return enemyBase(t,w); }
 export function upgradeCost(l: number): Magnitude { return power10(2+level(l)/100); }
 export const categories = {
   shape: [1,1,.01,1], special:[2,2,.015,1], elemental:[4,1,.02,1], core:[20,4,.5,150], projectile:[1,2,.001,0], gold:[10,0,0,200],
@@ -58,7 +65,9 @@ export function reactionMultiplier(a:number,b:number):number {level(a);level(b);
 export function interferenceMultiplier(a:number,b:number):number {level(a);level(b);return 1-Math.min(.999,.0001*a**(1+.001*b));}
 export function enchantChance(a:number,b:number):number {level(a);level(b);return Math.min(.02,(.001+10**(-5+a/Math.max(1,100-b/50)))/100);}
 export function timeMultiplier(a:number,b:number):number {return Math.min(10,1+level(a)*level(b)*1e-5);}
-/** Tesseract barrier (08_数値の土台): radius and per-hit shrink percent. */
+/** Tesseract barrier: radius from 08_数値の土台; per-hit shrink percent
+ *  changed 2026-12-26 (owner decision) from 7.5/10^(1+(t-1)/10) to
+ *  200/10^(1+(t-1)/5) — T1 20%/hit (~13 hits), T6 2%/hit (~140 hits). */
 export function barrierRadius(t:number):number {tier(t);return 300+1.02**t*10**(1+(t-1)/10);}
 export function barrierResistancePercent(t:number):number {tier(t);return 200/10**(1+(t-1)/5);}
 
