@@ -2,38 +2,75 @@ import { advanceBattle, createBattle, type BattleConfig, type BattleState, type 
 import { FIXED_STEP_SECONDS } from '../sim/step';
 import { createFixtures, type FixtureKind } from '../sim/fixtures';
 import type { Replay } from '../sim/replay';
-import { add, ZERO, type Magnitude } from '../sim/numeric';
-import { SLOT_COUNT, validateEquipment, type WeaponInstance } from '../sim/weapons';
+import {
+  battleConfigFromProfile, buyUpgrade, createProfile, equipWeapon, grantSettlement,
+  profileEquipment, sellWeapon, unequipWeapon, type Profile,
+} from '../sim/profile';
+import { SaveStore, localStorageLike } from './save';
 
 /**
- * In-memory inventory/equipment/currency between runs. Persistent saving is
- * phase04; nothing here touches localStorage. Settlement intake is guarded by
- * transactionId so a run's reward and weapon are granted exactly once.
+ * Session: battle loop plus persistent profile (phase04 / K09).
+ * Settlement intake grants exactly once per transaction key and keeps the
+ * result pending until the save succeeds; retrying only re-saves, it never
+ * re-grants (N15). Upgrades, sales and equipment changes are between-runs
+ * only and are reflected in the next run's config.
  */
 export interface SessionMeta {
-  readonly inventory: readonly WeaponInstance[];
-  readonly equipment: readonly (WeaponInstance | null)[];
-  readonly totalCurrency: Magnitude;
+  readonly profile: Profile;
+  readonly saveMessage: string;
+  readonly savePending: boolean;
+  readonly saveCorrupt: boolean;
 }
+
+interface StartParams {
+  readonly mode: 'test' | 'normal';
+  readonly seed: number;
+  readonly tier: number;
+  readonly element: BattleConfig['element'];
+  /** Test-mode level overrides from the setup form; normal mode uses profile. */
+  readonly testConfig: BattleConfig | null;
+}
+
 export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=>void,onError:(message:string)=>void) {
+ const store=new SaveStore(localStorageLike());
+ const loaded=store.load();
+ let profile:Profile=loaded.profile??createProfile();
+ let saveMessage=loaded.message;
+ let savePending=false;
+ const saveCorrupt=loaded.status==='corrupt';
  let state:BattleState|null=null,previous:number|null=null,elapsed=0,frameId=0,nextId=1;
  let fault=false;
  let queue:Command[]=[],frames:{tick:number;commands:Command[]}[]=[];
- let inventory:WeaponInstance[]=[];
- let equipment:(WeaponInstance|null)[]=Array.from({length:SLOT_COUNT},()=>null);
- let totalCurrency:Magnitude=ZERO;
- const settledTransactions=new Set<string>();
- let nextInstanceId=1;
- const meta=():SessionMeta=>({inventory,equipment,totalCurrency});
+ let lastStart:StartParams|null=null;
+ let runSerial=0;
+ const meta=():SessionMeta=>({profile,saveMessage,savePending,saveCorrupt});
+ function persist(){
+  const result=store.save(profile);
+  savePending=!result.ok;
+  saveMessage=result.message;
+  return result.ok;
+ }
  function intakeSettlement(){
   const settlement=state?.settlement;
-  if(!settlement||settledTransactions.has(settlement.transactionId))return;
-  settledTransactions.add(settlement.transactionId);
-  totalCurrency=add(totalCurrency,settlement.currency);
-  inventory=[...inventory,{...settlement.weapon,id:nextInstanceId++}];
+  if(!settlement)return;
+  const key=`${runSerial}:${settlement.transactionId}`;
+  if(profile.settledTransactions.includes(key))return;
+  const result=grantSettlement(profile,key,settlement);
+  if(result.granted){
+   profile=result.profile;
+   // Held pending until the save succeeds; retry re-saves without re-granting.
+   persist();
+  }
  }
- function start(config:BattleConfig){
-  state=createBattle({...config,weapons:equipment});fault=false;onError('');queue=[];frames=[];nextId=1;previous=null;elapsed=0;onFrame(state,meta());
+ function start(params:StartParams){
+  lastStart=params;
+  runSerial=profile.nextRunSerial;
+  profile={...profile,nextRunSerial:profile.nextRunSerial+1};
+  persist();
+  const config=params.mode==='normal'||!params.testConfig
+   ? battleConfigFromProfile(profile,params)
+   : {...params.testConfig,weapons:profileEquipment(profile)};
+  state=createBattle(config);fault=false;onError('');queue=[];frames=[];nextId=1;previous=null;elapsed=0;onFrame(state,meta());
  }
  function enqueue(command:Command){if(state?.status==='battle'&&!fault)queue.push(command);}
  function fixture(kind:FixtureKind){
@@ -41,18 +78,50 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
   const fixtures=createFixtures(kind,state,nextId);nextId+=fixtures.length;
   fixtures.forEach(enemy=>enqueue({type:'spawn-test',enemy}));
  }
+ const betweenRuns=()=>state?.status!=='battle';
+ function applyProfile(result:{profile:Profile;ok:boolean;reason:string}){
+  if(!result.ok){onError(result.reason);onFrame(state,meta());return;}
+  onError('');profile=result.profile;persist();onFrame(state,meta());
+ }
  function equip(instanceId:number,slot:number){
-  if(state?.status==='battle')return; // equipment changes are a between-runs UI path
-  const instance=inventory.find(w=>w.id===instanceId);
-  if(!instance||slot<0||slot>=SLOT_COUNT)return;
-  const next=equipment.map((w,i)=>i===slot?instance:w);
-  const errors=validateEquipment(next);
-  if(errors.length){onError(`装備できません: ${errors.join('; ')}`);return;}
-  onError('');equipment=next;onFrame(state,meta());
+  if(!betweenRuns())return;
+  applyProfile(equipWeapon(profile,instanceId,slot));
  }
  function unequip(slot:number){
-  if(state?.status==='battle'||slot<0||slot>=SLOT_COUNT)return;
-  equipment=equipment.map((w,i)=>i===slot?null:w);onFrame(state,meta());
+  if(!betweenRuns())return;
+  applyProfile(unequipWeapon(profile,slot));
+ }
+ function buy(fieldId:string){
+  if(!betweenRuns())return;
+  applyProfile(buyUpgrade(profile,fieldId));
+ }
+ function sell(instanceId:number){
+  if(!betweenRuns())return;
+  applyProfile(sellWeapon(profile,instanceId));
+ }
+ function retrySave(){
+  persist();onFrame(state,meta());
+ }
+ function exportSave():string{
+  return store.exportText(profile);
+ }
+ function importSave(text:string){
+  if(!betweenRuns())return;
+  try{
+   profile=store.importText(text);
+   onError('');persist();
+   saveMessage='インポートしました';
+  }catch(error){
+   onError(`インポートできません: ${error instanceof Error?error.message:String(error)}`);
+  }
+  onFrame(state,meta());
+ }
+ function resetSave(){
+  if(!betweenRuns())return;
+  profile=createProfile();
+  onError('');persist();
+  saveMessage='保存データを初期化しました';
+  onFrame(state,meta());
  }
  const reset=()=>{previous=null;elapsed=0;};
  function frame(now:number){
@@ -68,13 +137,21 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
   frameId=requestAnimationFrame(frame);
  }
  document.addEventListener('visibilitychange',reset);frameId=requestAnimationFrame(frame);
- return {start,enqueue,fixture,equip,unequip,restart:()=>{if(state)start(state.config);},
+ return {start,enqueue,fixture,equip,unequip,buy,sell,retrySave,exportSave,importSave,resetSave,
+  restart:()=>{if(lastStart)start(lastStart);},
   prepare:()=>{fault=false;onError('');state=null;queue=[];frames=[];reset();onFrame(null,meta());},
-  replay:():Replay|null=>state?{version:4,config:state.config,frames,finalTick:state.tick}:null,
+  replay:():Replay|null=>state?{version:5,config:state.config,frames,finalTick:state.tick}:null,
+  meta,
   dispose:()=>{cancelAnimationFrame(frameId);document.removeEventListener('visibilitychange',reset);},
  };
 }
 export function downloadReplay(replay:Replay|null):void {
- if(!replay)return;const url=URL.createObjectURL(new Blob([JSON.stringify(replay,null,2)],{type:'application/json'}));
- const a=document.createElement('a');a.href=url;a.download='reaction-td-replay.json';a.click();URL.revokeObjectURL(url);
+ if(!replay)return;downloadText(JSON.stringify(replay,null,2),'reaction-td-replay.json');
+}
+export function downloadSave(text:string):void {
+ downloadText(text,'reaction-td-save.json');
+}
+function downloadText(text:string,filename:string):void {
+ const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);
 }

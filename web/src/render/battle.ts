@@ -1,7 +1,7 @@
 import type { BattleEvent, BattleState, Point } from '../sim/battle';
 import type { Element } from '../sim/input';
 import { range } from '../sim/formulas';
-import { COMBAT_RULES } from '../sim/catalog';
+import { au20NodePositions, COMBAT_RULES } from '../sim/catalog';
 import { ENEMY_RADIUS } from '../sim/definitions';
 import { formatMagnitude, type Magnitude } from '../sim/numeric';
 
@@ -192,6 +192,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         }
         case 'weapon-warning':
         case 'settlement':
+        case 'enemy-escape':
           break;
         case 'element-change': {
           const color = COLORS[event.element];
@@ -240,6 +241,41 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     c.fillRect(-10, -10, 20, 20);
     if (state) {
       for (const enemy of state.enemies) {
+        if (enemy.au20Nodes) {
+          // Au20: 20 shared-HP cores, projected tetrahedron lattice, z<0 alpha 0.4.
+          const flashing = now < (hitFlashUntil.get(enemy.id) ?? 0);
+          for (const node of au20NodePositions(enemy.position, state.tick / 60)) {
+            c.save();
+            c.globalAlpha = node.z < 0 ? 0.4 : 1;
+            c.translate(node.x, node.y);
+            c.scale(1, -1);
+            c.strokeStyle = flashing ? '#FFFFFF' : '#FFD84D';
+            c.lineWidth = (flashing ? 2.5 : 1.5) / scale;
+            c.beginPath(); c.arc(0, 0, ENEMY_RADIUS, 0, Math.PI * 2); c.stroke();
+            c.fillStyle = flashing ? '#FFFFFF' : '#FFD84D';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.font = '16px sans-serif';
+            c.fillText('Au', 0, 0);
+            c.restore();
+          }
+          if (state.priority === enemy.id) {
+            const r = ENEMY_RADIUS + 8, arm = 10;
+            c.save();
+            c.strokeStyle = COLORS.lightning;
+            c.lineWidth = 2 / scale;
+            c.beginPath();
+            for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+              const cx = enemy.position.x + sx * r, cy = enemy.position.y + sy * r;
+              c.moveTo(cx - sx * arm, cy);
+              c.lineTo(cx, cy);
+              c.lineTo(cx, cy - sy * arm);
+            }
+            c.stroke();
+            c.restore();
+          }
+          continue;
+        }
         if (enemy.barrierRadius !== undefined && enemy.barrierRadius > ENEMY_RADIUS) {
           c.save();
           c.globalAlpha = 0.18;
@@ -317,6 +353,8 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     canvas.dataset.effects = String(effects.length);
     canvas.dataset.popups = String(popups.length);
     canvas.dataset.missiles = String(state?.missiles.length ?? 0);
+    canvas.dataset.enemies = String(state?.enemies.length ?? 0);
+    canvas.dataset.gold = String(state?.enemies.filter(e => e.kind === 'gold').length ?? 0);
     canvas.dataset.aiming = state?.aimingSlot === null || state?.aimingSlot === undefined ? '' : String(state.aimingSlot);
   }
 

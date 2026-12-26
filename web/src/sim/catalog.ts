@@ -27,6 +27,45 @@ export function basicEnemy(id:number,kind:'square'|'triangle'|'cross',tier:numbe
  return {id,kind,position:{...position},glyph:row[1],hp:values.hp,maxHp:values.hp,damage:values.damage,speed:row[3]*speedMultiplier(tier,wave),baseShotMultiplier:row[4],spawnClass:1,rewardCategory:'shape',capacity:{water:ZERO,fire:ZERO,lightning:ZERO}};
 }
 const vulnerability:Partial<Record<NormalEnemyKind,'water'|'fire'|'lightning'>>={caloric:'fire',fire:'fire',water:'water',lightning:'lightning'};
+
+/**
+ * Au20 (phase04 / K10, U10, N16, N17): HP-shared 20-core regular tetrahedron
+ * lattice, 1 edge = 4 points, node spacing 95, fixed IDs ordered by Y desc,
+ * X asc, Z desc, ID0 on the Y axis, origin at the centroid. Coordinates are
+ * the 2026-12-24 user-specified table. Rotation is Euler(-8t, 15t, 19t)
+ * degrees then projection to z=0; z<0 nodes render at alpha 0.4.
+ * Provisional reading: Euler angles are degrees per second, applied X->Y->Z.
+ */
+export interface Au20Node { readonly x:number; readonly y:number; readonly z:number }
+export const AU20_NODES: readonly Au20Node[] = Object.freeze([
+  {x:0,y:174.53,z:0},
+  {x:-27.42,y:96.96,z:47.5},{x:-27.42,y:96.96,z:-47.5},{x:54.85,y:96.96,z:0},
+  {x:-54.85,y:19.39,z:95},{x:-54.85,y:19.39,z:0},{x:-54.85,y:19.39,z:-95},
+  {x:27.42,y:19.39,z:47.5},{x:27.42,y:19.39,z:-47.5},{x:109.70,y:19.39,z:0},
+  {x:-82.27,y:-58.18,z:142.5},{x:-82.27,y:-58.18,z:47.5},{x:-82.27,y:-58.18,z:-47.5},{x:-82.27,y:-58.18,z:-142.5},
+  {x:0,y:-58.18,z:95},{x:0,y:-58.18,z:0},{x:0,y:-58.18,z:-95},
+  {x:82.27,y:-58.18,z:47.5},{x:82.27,y:-58.18,z:-47.5},{x:164.55,y:-58.18,z:0},
+].map(node=>Object.freeze(node)));
+
+/** Projected node positions (world) plus depth z at a battle time in seconds. */
+export function au20NodePositions(center:Point,timeSeconds:number):readonly Au20Node[] {
+  const ax=-8*timeSeconds*Math.PI/180, ay=15*timeSeconds*Math.PI/180, az=19*timeSeconds*Math.PI/180;
+  const cx=Math.cos(ax),sx=Math.sin(ax),cy=Math.cos(ay),sy=Math.sin(ay),cz=Math.cos(az),sz=Math.sin(az);
+  return AU20_NODES.map(node=>{
+    const y1=node.y*cx-node.z*sx, z1=node.y*sx+node.z*cx;
+    const x2=node.x*cy+z1*sy, z2=-node.x*sy+z1*cy;
+    const x3=x2*cz-y1*sz, y3=x2*sz+y1*cz;
+    return {x:center.x+x3,y:center.y+y3,z:z2};
+  });
+}
+
+/** Au20 replacement spawn: inner area, flees at -120 U/s, HP x10, damage x0. */
+export function goldEnemy(id:number,tier:number,wave:number,position:Point):Enemy {
+  const values=categoryValues(tier,wave,'gold');
+  return {id,kind:'gold',position:{...position},glyph:glyphs.gold,hp:values.hp,maxHp:values.hp,
+    damage:values.damage,speed:-120*speedMultiplier(tier,wave),baseShotMultiplier:1,spawnClass:1,
+    rewardCategory:'gold',capacity:{water:ZERO,fire:ZERO,lightning:ZERO},au20Nodes:AU20_NODES};
+}
 /** Normal enemy from the catalog. All 9 kinds are unlocked from the start (2026-12-25). */
 export function normalEnemy(id:number,kind:NormalEnemyKind,tier:number,wave:number,position:Point):Enemy {
  const row=enemyCatalog.find(e=>e[0]===kind)!;

@@ -1,12 +1,12 @@
 import { createBattleRenderer } from './render/battle';
 import { mountShell } from './ui/overlay';
-import { createSession, downloadReplay } from './platform/session';
+import { createSession, downloadReplay, downloadSave } from './platform/session';
 import { bindBattleInput } from './platform/battle-input';
 import './style.css';
 const root=document.querySelector<HTMLElement>('#app');if(!root)throw new Error('Missing app root');
-const shell=mountShell(root,{start:c=>session.start(c),command:c=>session.enqueue(c),fixture:k=>session.fixture(k),restart:()=>session.restart(),prepare:()=>session.prepare(),exportReplay:()=>downloadReplay(session.replay()),equip:(id,slot)=>session.equip(id,slot),unequip:slot=>session.unequip(slot)});
+const shell=mountShell(root,{start:c=>session.start(c),command:c=>session.enqueue(c),fixture:k=>session.fixture(k),restart:()=>session.restart(),prepare:()=>session.prepare(),exportReplay:()=>downloadReplay(session.replay()),equip:(id,slot)=>session.equip(id,slot),unequip:slot=>session.unequip(slot),buy:id=>session.buy(id),sell:id=>session.sell(id),retrySave:()=>session.retrySave(),exportSave:()=>downloadSave(session.exportSave()),importSave:text=>session.importSave(text),resetSave:()=>session.resetSave()});
 const renderer=createBattleRenderer(shell.canvas);
 const session=createSession((state,meta)=>{renderer.draw(state);shell.update(state,meta);},shell.reportError);
-renderer.draw(null);shell.update(null,{inventory:[],equipment:[null,null,null,null,null],totalCurrency:{m:0,e:0,coefficient:'0',scale:0}});
+renderer.draw(null);shell.update(null,session.meta());
 const unbind=bindBattleInput(shell.canvas,renderer.project,session.enqueue);
 if(import.meta.hot)import.meta.hot.dispose(()=>{unbind();session.dispose();shell.dispose();});

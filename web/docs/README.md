@@ -1,7 +1,7 @@
 # 反応TD Web
 
-フェーズ03の接続範囲（超兵器基盤・T1武器・ラン精算）まで実装しました。通常（ウェーブ）モードと開発用の戦闘試験モード、ラン終了時の抽選・装備・再出撃を確認できます。正式配布や後続コンテンツの受け入れは別です。
-実装範囲・出典・残件は [PHASE03.md](PHASE03.md)。フェーズ02は [PHASE02.md](PHASE02.md)、エフェクト・HUDの前倒し実装は [EFFECTS_HUD.md](EFFECTS_HUD.md)。フェーズ01の記録は [PHASE01.md](PHASE01.md) と [PHASE01_REMAINING.md](PHASE01_REMAINING.md)。Unity凍結は [UNITY_FREEZE.md](UNITY_FREEZE.md)。
+フェーズ04の接続範囲（保存・永続強化・通常敵10種の周回）まで実装しました。通常（ウェーブ）モードと開発用の戦闘試験モード、戦闘→精算→装備・売却・強化→保存→再起動→再出撃を確認できます。ボス未実装の周回試作であり、正式配布や後続コンテンツの受け入れは別です。
+実装範囲・出典・残件は [PHASE04.md](PHASE04.md)。フェーズ03は [PHASE03.md](PHASE03.md)。フェーズ02は [PHASE02.md](PHASE02.md)、エフェクト・HUDの前倒し実装は [EFFECTS_HUD.md](EFFECTS_HUD.md)。フェーズ01の記録は [PHASE01.md](PHASE01.md) と [PHASE01_REMAINING.md](PHASE01_REMAINING.md)。Unity凍結は [UNITY_FREEZE.md](UNITY_FREEZE.md)。
 
 ## 起動と検証（PowerShell）
 
@@ -28,7 +28,7 @@ npm run dev
 | `npx playwright show-report` | HTMLレポートを開く |
 
 E2E用ポート4173は空けてください。既存サーバーを再利用せず、今回のビルドを検証します。
-スクリーンショットは `web/artifacts/phase01-battle.png`、`web/artifacts/phase02-wave.png`、`web/artifacts/phase03-weapons.png` など、実行ログは `web/test-results/`、HTMLレポートは `web/playwright-report/`。
+スクリーンショットは `web/artifacts/phase01-battle.png`、`web/artifacts/phase02-wave.png`、`web/artifacts/phase03-weapons.png`、`web/artifacts/phase04-profile.png` など、実行ログは `web/test-results/`、HTMLレポートは `web/playwright-report/`。
 これらとnode_modules、distはGit管理対象外。画像はE2Eレポートにも添付します。
 今回はChromiumを対象にしています。他ブラウザーの受け入れ済みという意味ではありません。
 
@@ -45,5 +45,5 @@ TypeScript 5.9.3のCompiler APIに依存するため、更新時は依存方向�
 ティア・シード・開始属性を指定して「試験開始」。折りたたみ欄で試験用の強化レベルも指定できます。静止標的/接近標的/被弾/致死被弾/150体は専用ボタンで追加します。
 追加弾を確実に試す例：追加弾数a=400,b=500、追加弾確率a=b=500。他のレベルは試したい値を指定してください。
 敵クリックで優先対象、空白クリックで解除。水/火/雷はボタンまたは1/2/3。撤退後や失敗後も再開始できます。
-「再現ログ保存」はテスト入力のJSON書出しであり、ゲーム進行の永続セーブではありません。再現形式はv4で、旧版は結果の混同を防ぐため読み込み対象外です。
+「再現ログ保存」はテスト入力のJSON書出しであり、ゲーム進行の永続セーブではありません。再現形式はv5で、旧版は結果の混同を防ぐため読み込み対象外です。
 初回骨格の検証履歴は [VALIDATION.md](VALIDATION.md) に保持しています。

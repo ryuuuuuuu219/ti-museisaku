@@ -2,7 +2,7 @@ import type { Element } from './input';
 import { FIXED_STEP_SECONDS as DT } from './step';
 import { createSeededRandom } from './random';
 import { ENEMY_RADIUS } from './definitions';
-import { COMBAT_RULES, normalEnemy, upgradeCatalog, type CombatLevels } from './catalog';
+import { au20NodePositions, COMBAT_RULES, goldEnemy, normalEnemy, upgradeCatalog, type Au20Node, type CombatLevels } from './catalog';
 import { additionalBurst, additionalChance, additionalCount, barrierResistancePercent, baseDamage, bulletSpeed, criticalChance, criticalMultiplier, enchantChance, health, level, range, reactionCoefficient, reactionMultiplier, recovery, shotsPerSecond, spreadDegrees, tier } from './formulas';
 import { add, compare, magnitude, minimum, multiply, power10, subtract, ZERO, type Magnitude } from './numeric';
 import { categories } from './formulas';
@@ -49,6 +49,8 @@ export interface Enemy {
   readonly capacity?:Capacity; readonly vulnerableTo?:Element;
   readonly barrierRadius?:number; readonly adaptedTo?:Element|null; readonly generation?:number;
   readonly rewardCategory?:RewardCategory;
+  /** Au20 only: 20 shared-HP cores; hit circles are the projected nodes. */
+  readonly au20Nodes?:readonly Au20Node[];
 }
 export interface Bullet {
   readonly id:number; readonly position:Point; readonly velocity:Point; readonly remaining:number;
@@ -90,7 +92,8 @@ export type BattleEvent =
   | { readonly type:'element-change'; readonly element:Element }
   | { readonly type:'weapon-fire'; readonly slot:number; readonly entryId:WeaponEntryId; readonly element:Element; readonly from:Point; readonly to:Point }
   | { readonly type:'weapon-warning'; readonly slot:number; readonly reason:string }
-  | { readonly type:'settlement'; readonly reason:'failed'|'withdrawn' };
+  | { readonly type:'settlement'; readonly reason:'failed'|'withdrawn' }
+  | { readonly type:'enemy-escape'; readonly position:Point };
 
 export interface BattleState {
   readonly config:BattleConfig; readonly tick:number; readonly status:'battle'|'failed'|'withdrawn';
@@ -141,9 +144,16 @@ export function createBattle(config:BattleConfig):BattleState {
   return freeze({...base,rng,presetId:plan.presetId,pendingSpawns:plan.spawns,waveSpawnCount:plan.spawns.length});
 }
 function distance(p:Point):number { return Math.hypot(p.x,p.y); }
-export function selectTarget(enemies:readonly Enemy[],priority:number|null,radius:number):Enemy|undefined {
-  const candidates=enemies.filter(e=>distance(e.position)<=radius&&e.hp.m>0);
-  return candidates.find(e=>e.id===priority)??[...candidates].sort((a,b)=>distance(a.position)-distance(b.position)||a.id-b.id)[0];
+/** Distance to an enemy body: Au20 uses its nearest projected node circle. */
+export function enemyDistance(enemy:Enemy,from:Point,timeSeconds:number):number {
+  if(enemy.au20Nodes)return Math.min(...au20NodePositions(enemy.position,timeSeconds)
+    .map(node=>Math.hypot(node.x-from.x,node.y-from.y)));
+  return Math.hypot(enemy.position.x-from.x,enemy.position.y-from.y);
+}
+export function selectTarget(enemies:readonly Enemy[],priority:number|null,radius:number,timeSeconds=0):Enemy|undefined {
+  const candidates=enemies.filter(e=>enemyDistance(e,{x:0,y:0},timeSeconds)<=radius&&e.hp.m>0);
+  return candidates.find(e=>e.id===priority)
+    ??[...candidates].sort((a,b)=>enemyDistance(a,{x:0,y:0},timeSeconds)-enemyDistance(b,{x:0,y:0},timeSeconds)||a.id-b.id)[0];
 }
 /** Earliest point-segment / circle intersection; inclusive boundary. */
 export function intersect(start:Point,end:Point,center:Point,radius:number):number|null {
@@ -294,7 +304,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         const slot=state.aimingSlot;state.aimingSlot=null;
         activate(slot,'coordinate',cmd.point,new Set());
       }else{
-        const clickDistance=(e:Enemy)=>Math.hypot(e.position.x-cmd.point.x,e.position.y-cmd.point.y);
+        const clickDistance=(e:Enemy)=>enemyDistance(e,cmd.point,time);
         state.priority=[...state.enemies].filter(e=>clickDistance(e)<=ENEMY_RADIUS).sort((a,b)=>clickDistance(a)-clickDistance(b)||a.id-b.id)[0]?.id??null;
       }
     }
@@ -319,13 +329,13 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     }
     if(cmd.type==='spawn-test'){
       const e=cmd.enemy;
-      if(!Number.isSafeInteger(e.id)||e.id<0||state.enemies.some(x=>x.id===e.id)||!point(e.position)||!Number.isFinite(e.speed)||e.speed<0||!Number.isFinite(e.baseShotMultiplier)||e.baseShotMultiplier<=0||e.hp.m<=0)throw new Error('Invalid test enemy');
+      if(!Number.isSafeInteger(e.id)||e.id<0||state.enemies.some(x=>x.id===e.id)||!point(e.position)||!Number.isFinite(e.speed)||(e.speed<0&&e.kind!=='gold')||!Number.isFinite(e.baseShotMultiplier)||e.baseShotMultiplier<=0||e.hp.m<=0)throw new Error('Invalid test enemy');
       state.enemies.push({...e,position:{...e.position},capacity:e.capacity?{...e.capacity}:zeroCapacity(),maxHp:e.maxHp??e.hp} as MutableEnemy);
       state.nextEnemyId=Math.max(state.nextEnemyId,e.id+1);
       events.push({type:'spawn',position:{...e.position},spawnClass:e.spawnClass??1});
     }
   }
-  const target=selectTarget(state.enemies,state.priority,shotRange);
+  const target=selectTarget(state.enemies,state.priority,shotRange,time);
   if(!target)state.nextShot=Math.max(state.nextShot,time);
   while(target&&time>=state.nextShot){
     const direction=Math.atan2(target.position.y,target.position.x);
@@ -343,9 +353,24 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   }
   const oldPositions=new Map(state.enemies.map(e=>[e.id,e.position]));
   state.enemies=state.enemies.map(e=>{
-    const n=distance(e.position),travel=Math.min(n,e.speed*DT);
+    const n=distance(e.position);
+    // Negative speed (Au20) flees outward; others approach and stop at center.
+    const travel=e.speed<0?e.speed*DT:Math.min(n,e.speed*DT);
     return {...e,position:n===0?e.position:{x:e.position.x*(1-travel/n),y:e.position.y*(1-travel/n)}};
   });
+  // Au20 escape completes only when every node's hit circle is outside the
+  // display area (N16). Provisional reading: the display radius is the
+  // renderer's visible half-height, shotRange * 1.25.
+  {
+    const viewRadius=shotRange*1.25;
+    const escaped=state.enemies.filter(e=>e.au20Nodes
+      &&au20NodePositions(e.position,time).every(node=>Math.hypot(node.x,node.y)-ENEMY_RADIUS>viewRadius));
+    for(const e of escaped)events.push({type:'enemy-escape',position:{...e.position}});
+    if(escaped.length>0){
+      const escapedIds=new Set(escaped.map(e=>e.id));
+      state.enemies=state.enemies.filter(e=>!escapedIds.has(e.id));
+    }
+  }
   // Bullet hits become the first determined attacks of this tick (class 4: never counted).
   let attacks:Attack[]=[...state.pendingAttacks,...weaponAttacks];state.pendingAttacks=[];
   // Missiles: cubic Bezier, fixed 0.8s flight, end point tracks the target
@@ -364,7 +389,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       };
       if(elapsed>=MISSILE_FLIGHT_TICKS){
         events.push({type:'explosion',position:{...end},element:missile.element,radius:missile.blastRadius});
-        state.enemies.filter(e=>e.hp.m>0&&Math.hypot(e.position.x-end.x,e.position.y-end.y)<=missile.blastRadius)
+        state.enemies.filter(e=>e.hp.m>0&&enemyDistance(e,end,time)<=missile.blastRadius)
           .forEach((e,i)=>attacks.push({sourceId:1_000_000_000+missile.slot*1000,effect:100+i,targetId:e.id,
             element:missile.element,kind:'aoe',amount:missile.damage,position:{...end},weaponSlot:missile.slot}));
       }else{
@@ -380,10 +405,17 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     const bulletSpeedValue=Math.hypot(bullet.velocity.x,bullet.velocity.y);
     const travel=Math.min(bullet.remaining,bulletSpeedValue*DT),fraction=bulletSpeedValue===0?0:travel/(bulletSpeedValue*DT);
     const end={x:bullet.position.x+bullet.velocity.x*DT*fraction,y:bullet.position.y+bullet.velocity.y*DT*fraction};
-    const collisions=state.enemies.filter(e=>e.hp.m>0).map(e=>{
+    const collisions=state.enemies.filter(e=>e.hp.m>0).flatMap(e=>{
       const old=oldPositions.get(e.id)!;
       const enemyEnd={x:old.x+(e.position.x-old.x)*fraction,y:old.y+(e.position.y-old.y)*fraction};
-      return {enemy:e,t:intersect({x:bullet.position.x-old.x,y:bullet.position.y-old.y},{x:end.x-enemyEnd.x,y:end.y-enemyEnd.y},{x:0,y:0},ENEMY_RADIUS)};
+      // Au20: each projected node is a radius-20 hit circle (shared HP).
+      const circles=e.au20Nodes?au20NodePositions(e.position,time):[e.position];
+      return circles.map(circle=>{
+        const offset={x:circle.x-e.position.x,y:circle.y-e.position.y};
+        return {enemy:e,t:intersect(
+          {x:bullet.position.x-(old.x+offset.x),y:bullet.position.y-(old.y+offset.y)},
+          {x:end.x-(enemyEnd.x+offset.x),y:end.y-(enemyEnd.y+offset.y)},{x:0,y:0},ENEMY_RADIUS)};
+      });
     }).filter((x):x is {enemy:typeof state.enemies[number];t:number}=>x.t!==null).sort((a,b)=>a.t-b.t||a.enemy.id-b.enemy.id);
     const hit=collisions[0];
     if(hit){
@@ -398,7 +430,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     const pair=cfg.reactionLevels?.[kind]??[0,0];return reactionMultiplier(pair[0],pair[1]);
   };
   const aoe=(source:Enemy,effect:number,origin:Point,radius:number,element:Element,amount:Magnitude):Attack[]=>
-    state.enemies.filter(e=>Math.hypot(e.position.x-origin.x,e.position.y-origin.y)<=radius)
+    state.enemies.filter(e=>enemyDistance(e,origin,time)<=radius)
       .map(e=>({sourceId:source.id,effect,targetId:e.id,element,kind:'aoe' as const,amount,position:{...origin}}));
   const chainFrames=(source:Enemy):Enemy[]=>{
     const frames:Enemy[]=[];let previousId:number|null=null;
@@ -481,7 +513,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
           const element:Element=enemy.kind==='caloric'?'fire':'water';
           const amount=multiply(baseDamage(cfg.damageLevel),magnitude(multiplierFor(element)));
           attacks.push(...aliveAfter
-            .filter(e=>Math.hypot(e.position.x-enemy.position.x,e.position.y-enemy.position.y)<=120)
+            .filter(e=>enemyDistance(e,enemy.position,time)<=120)
             .map(e=>({sourceId:enemy.id,effect:0,targetId:e.id,element,kind:'aoe' as const,amount,position:{...enemy.position}})));
         }else if(enemy.kind==='lightning'){
           const amount=multiply(baseDamage(cfg.damageLevel),magnitude(multiplierFor('lightning')));
@@ -525,7 +557,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       state.reactions++;
       events.push({type:'reaction',kind,origin:{...origin},
         targets:kind==='fire>water'||kind==='lightning>water'?[{...enemy.position}]
-          :state.enemies.filter(e=>Math.hypot(e.position.x-origin.x,e.position.y-origin.y)<=100).map(e=>({...e.position}))});
+          :state.enemies.filter(e=>enemyDistance(e,origin,time)<=100).map(e=>({...e.position}))});
       const fifth=(value:Magnitude,divisor:number)=>multiply(value,magnitude(m/divisor));
       if(kind==='water'||kind==='fire'||kind==='lightning'){
         attacks.push(...aoe(enemy,0,origin,100,kind,fifth(H,5)));
@@ -556,6 +588,17 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     state.pendingSpawns=state.pendingSpawns.filter(s=>s.tickOffset!==state.waveTick);
     for(const spawn of due){
       if(!canSpawn(1,state.enemies.length))continue;
+      // U10: after the spawn is determined, roll Au20 replacement at the S01
+      // integrated rate. Provisional reading: replacement is rolled first and
+      // a replaced spawn gets no attribute-enchant roll.
+      if(draw()<enchantChance(cfg.enchantA??0,cfg.enchantB??0)){
+        const inner=shotRange*0.9;
+        const gold=goldEnemy(state.nextEnemyId++,cfg.tier,state.wave,
+          {x:Math.cos(spawn.angle)*inner,y:Math.sin(spawn.angle)*inner});
+        state.enemies.push({...gold,capacity:zeroCapacity(),maxHp:gold.maxHp!} as MutableEnemy);
+        events.push({type:'spawn',position:{...gold.position},spawnClass:1});
+        continue;
+      }
       const radius=shotRange*1.8;
       const enemy={...normalEnemy(state.nextEnemyId++,spawn.kind,cfg.tier,state.wave,
         {x:Math.cos(spawn.angle)*radius,y:Math.sin(spawn.angle)*radius})};
@@ -576,7 +619,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   }
 
   // Adopted order: hit/death -> contact -> recovery. Dead enemies cannot contact.
-  const contacting=state.enemies.filter(e=>distance(e.position)<=COMBAT_RULES.towerRadius+ENEMY_RADIUS).sort((a,b)=>a.id-b.id);
+  const contacting=state.enemies.filter(e=>!e.au20Nodes&&distance(e.position)<=COMBAT_RULES.towerRadius+ENEMY_RADIUS).sort((a,b)=>a.id-b.id);
   for(const e of contacting){state.hp=subtract(state.hp,e.damage);state.contacts++;events.push({type:'tower-hit',amount:e.damage});state.enemies=state.enemies.filter(x=>x.id!==e.id);}
   if(state.priority!==null&&!state.enemies.some(e=>e.id===state.priority))state.priority=null;
   // Run end: failure and withdrawal share one settlement path, executed once.

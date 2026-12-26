@@ -37,7 +37,7 @@ test('upgraded additional shots, replay and short 150-enemy frame measurements',
  test.setTimeout(60000);
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
  await page.getByLabel('モード').selectOption('test');await page.getByLabel('開始属性').selectOption('lightning');
- await page.getByText('試験用の強化レベル（購入・保存は行いません）',{exact:true}).click();
+ await page.getByText('試験用の強化レベル（戦闘試験モードのみ。通常モードは保存された強化を使用）',{exact:true}).click();
  for(const name of ['countA','countB','chanceA','chanceB'])await page.locator(`[name="${name}"]`).fill(name==='countA'?'400':'500');
  await page.getByRole('button',{name:'開始',exact:true}).click();
  await page.getByRole('button',{name:'試験：150体配置',exact:true}).click();
@@ -93,7 +93,7 @@ test('phase03 settlement, equip acquired weapon and restart',async({page},testIn
  await expect(page.locator('#status')).toHaveText('撤退完了');
  await expect(page.locator('#settlement')).toBeVisible();
  await expect(page.locator('#settlement')).toContainText('取得：');
- await page.getByText('所持超兵器・装備（保存はフェーズ04）',{exact:true}).click();
+ await page.getByText('所持超兵器・装備・売却',{exact:true}).click();
  await expect(page.locator('#inventory')).toContainText('P');
  await page.locator('[data-equip]').first().click();
  await page.getByRole('button',{name:'再開始',exact:true}).click();
@@ -105,6 +105,41 @@ test('phase03 settlement, equip acquired weapon and restart',async({page},testIn
  await testInfo.attach('phase03-weapons',{path:'artifacts/phase03-weapons.png',contentType:'image/png'});
  await page.getByRole('button',{name:'撤退',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('撤退完了');
+ await expect(page.locator('#settlement')).toContainText('取得：');
+ expect(errors).toEqual([]);
+});
+
+test('phase04 import, buy upgrade, sell weapon, reload restores profile',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ const {createProfile}=await import('../src/sim/profile');
+ const {serializeProfile}=await import('../src/platform/save');
+ const {magnitude}=await import('../src/sim/numeric');
+ const profile={...createProfile(),currency:magnitude(100000),
+  inventory:[{id:1,entryId:'railgun' as const,element:'fire' as const,points:100,shares:[0.25,0.25,0.25,0.25] as const,linkedSlot:null,decoration:null}],
+  nextInstanceId:2};
+ await page.getByText('保存データ（エクスポート／インポート）',{exact:true}).click();
+ await page.locator('#save-import').setInputFiles({name:'save.json',mimeType:'application/json',buffer:Buffer.from(serializeProfile(profile))});
+ await expect(page.locator('#save-status')).toContainText('インポートしました');
+ await page.getByText('永続強化（ラン外のみ・次のランへ反映）',{exact:true}).click();
+ await expect(page.locator('#upgrade-currency')).toContainText('所持通貨');
+ const damageRow=page.locator('#upgrades .inventory-row',{hasText:'基本ダメージ Lv0'});
+ await damageRow.getByRole('button',{name:'購入'}).click();
+ await expect(page.locator('#upgrades .inventory-row',{hasText:'基本ダメージ Lv1'})).toBeVisible();
+ await page.getByText('所持超兵器・装備・売却',{exact:true}).click();
+ await expect(page.locator('#inventory')).toContainText('売却価格');
+ await page.locator('[data-sell]').first().click();
+ await expect(page.locator('#inventory')).toContainText('まだ所持していません');
+ await page.reload();
+ await page.getByText('永続強化（ラン外のみ・次のランへ反映）',{exact:true}).click();
+ await expect(page.locator('#upgrades .inventory-row',{hasText:'基本ダメージ Lv1'})).toBeVisible();
+ await page.getByLabel('開始属性').selectOption('fire');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ await expect(page.locator('#basic-damage')).toContainText('002.051');
+ await mkdir('artifacts',{recursive:true});
+ await page.screenshot({path:'artifacts/phase04-profile.png',fullPage:true});
+ await testInfo.attach('phase04-profile',{path:'artifacts/phase04-profile.png',contentType:'image/png'});
+ await page.getByRole('button',{name:'撤退',exact:true}).click();
  await expect(page.locator('#settlement')).toContainText('取得：');
  expect(errors).toEqual([]);
 });
