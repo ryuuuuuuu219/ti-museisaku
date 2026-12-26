@@ -11,10 +11,10 @@ test('phase01 battle controls, recovery, failure, restart and screenshot',async(
  // Bullet speed is 1,300 U/s since phase02, so click before the first hit lands.
  const rect=await canvas.boundingBox();if(!rect)throw new Error('Canvas missing');const scale=Math.min(rect.width,rect.height)/1250;
  await canvas.click({position:{x:rect.width/2+350*scale,y:rect.height/2-100*scale}});
- await expect(page.locator('#priority')).toHaveText('優先対象 1');
+ await expect(page.locator('#priority')).toContainText('優先対象 □');
  await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/射撃 (\d+)/)?.[1])).toBeGreaterThan(0);
  await page.getByRole('button',{name:'火 [2]',exact:true}).click();await expect(page.locator('#element')).toHaveText('属性 火');
- await expect(page.locator('#priority')).toHaveText('優先対象 1');
+ await expect(page.locator('#priority')).toContainText('優先対象 □');
  await canvas.click({position:{x:10,y:10}});await expect(page.locator('#priority')).toHaveText('優先対象 なし');
  await mkdir('artifacts',{recursive:true});await page.screenshot({path:'artifacts/phase01-battle.png',fullPage:true});await testInfo.attach('phase01-battle',{path:'artifacts/phase01-battle.png',contentType:'image/png'});
  await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/命中 (\d+)/)?.[1])).toBeGreaterThan(0);
@@ -176,6 +176,164 @@ test('phase05 all-weapon equipment, coordinate weapons, aegis bits and unify tim
  await mkdir('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/phase05-weapons.png',fullPage:true});
  await testInfo.attach('phase05-weapons',{path:'artifacts/phase05-weapons.png',contentType:'image/png'});
+ await page.getByRole('button',{name:'撤退',exact:true}).click();
+ await expect(page.locator('#settlement')).toContainText('取得：');
+ expect(errors).toEqual([]);
+});
+
+test('phase06 methyl orange and heme graph bosses spawn and render',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ await page.getByLabel('モード').selectOption('test');
+ await page.getByLabel('開始属性').selectOption('water');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ const canvas=page.locator('canvas');
+ await page.getByRole('button',{name:'試験：メチルオレンジ出現',exact:true}).click();
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(1);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(39);
+ await expect(page.locator('#boss')).toContainText('メチルオレンジ');
+ await page.getByRole('button',{name:'試験：ヘム出現',exact:true}).click();
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(2);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(39+75);
+ await expect(page.locator('#boss')).toContainText('ヘム');
+ await page.waitForTimeout(500);
+ await mkdir('artifacts',{recursive:true});
+ await page.screenshot({path:'artifacts/phase06-bosses.png',fullPage:true});
+ await testInfo.attach('phase06-bosses',{path:'artifacts/phase06-bosses.png',contentType:'image/png'});
+ await page.getByRole('button',{name:'撤退',exact:true}).click();
+ await expect(page.locator('#settlement')).toContainText('取得：');
+ expect(errors).toEqual([]);
+});
+
+test('phase07 chain and fullerene bosses spawn and render',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ await page.getByLabel('モード').selectOption('test');
+ await page.getByLabel('開始属性').selectOption('water');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ const canvas=page.locator('canvas');
+ await page.getByRole('button',{name:'試験：ポリエチレン出現',exact:true}).click();
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(1);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(120);
+ await expect(page.locator('#boss')).toContainText('ポリエチレン');
+ await page.getByRole('button',{name:'試験：RNA出現',exact:true}).click();
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(2);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(240);
+ await expect(page.locator('#boss')).toContainText('RNA');
+ await page.getByRole('button',{name:'試験：(C59N)2出現',exact:true}).click();
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(3);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(240);
+ await expect(page.locator('#boss')).toContainText('(C59N)2');
+ await page.waitForTimeout(500);
+ await mkdir('artifacts',{recursive:true});
+ await page.screenshot({path:'artifacts/phase07-bosses.png',fullPage:true});
+ await testInfo.attach('phase07-bosses',{path:'artifacts/phase07-bosses.png',contentType:'image/png'});
+ await page.getByRole('button',{name:'撤退',exact:true}).click();
+ await expect(page.locator('#settlement')).toContainText('取得：');
+ expect(errors).toEqual([]);
+});
+
+test('phase08 DNA and Unknown big bosses spawn and render',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ await page.getByLabel('モード').selectOption('test');
+ await page.getByLabel('開始属性').selectOption('water');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ const canvas=page.locator('canvas');
+ await page.getByRole('button',{name:'試験：DNA出現',exact:true}).click();
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(1);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(120);
+ await expect(page.locator('#boss')).toContainText('DNA');
+ await page.getByRole('button',{name:'試験：Unknown出現',exact:true}).click();
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(2);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(240);
+ await expect(page.locator('#boss')).toContainText('Unknown');
+ await page.waitForTimeout(500);
+ await mkdir('artifacts',{recursive:true});
+ await page.screenshot({path:'artifacts/phase08-bosses.png',fullPage:true});
+ await testInfo.attach('phase08-bosses',{path:'artifacts/phase08-bosses.png',contentType:'image/png'});
+ await page.getByRole('button',{name:'撤退',exact:true}).click();
+ await expect(page.locator('#settlement')).toContainText('取得：');
+ expect(errors).toEqual([]);
+});
+
+test('phase09 interference/QoL purchase, time control, weapon compare and hover panel',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ const {createProfile}=await import('../src/sim/profile');
+ const {serializeProfile}=await import('../src/platform/save');
+ const {magnitude}=await import('../src/sim/numeric');
+ const base=createProfile();
+ const profile={...base,currency:magnitude(100000),
+  levels:{...base.levels,timeA:1000,timeB:1000},
+  inventory:[
+   {id:1,entryId:'unify-accelerate' as const,element:'fire' as const,points:400,
+    shares:[0.4,0.3,0.2,0.1] as const,linkedSlot:null,decoration:null},
+   {id:2,entryId:'railgun' as const,element:'water' as const,points:100,
+    shares:[0.25,0.25,0.25,0.25] as const,linkedSlot:null,decoration:null}],
+  equipment:[1,null,null,null,null],nextInstanceId:3};
+ await page.getByText('保存データ（エクスポート／インポート）',{exact:true}).click();
+ await page.locator('#save-import').setInputFiles({name:'save.json',mimeType:'application/json',buffer:Buffer.from(serializeProfile(profile))});
+ await expect(page.locator('#save-status')).toContainText('インポートしました');
+ await page.getByText('永続強化（ラン外のみ・次のランへ反映）',{exact:true}).click();
+ const hpRow=page.locator('#upgrades .inventory-row',{hasText:'HP補正 a Lv0'});
+ await hpRow.getByRole('button',{name:'購入'}).click();
+ await expect(page.locator('#upgrades .inventory-row',{hasText:'HP補正 a Lv1'})).toBeVisible();
+ await expect(page.locator('#upgrades')).toContainText('敵ステータス干渉');
+ await expect(page.locator('#upgrades')).toContainText('QoL');
+ await expect(page.locator('#upgrades')).toContainText('急冷破砕には反応時ダメージ倍率が掛からないため');
+ const quenchRow=page.locator('#upgrades .inventory-row',{hasText:'火＞水（急冷破砕） a'});
+ await expect(quenchRow.getByRole('button',{name:'購入'})).toBeDisabled();
+ await page.getByText('所持超兵器・装備・売却',{exact:true}).click();
+ await expect(page.locator('#equipped-summary')).toContainText('スロット1');
+ await expect(page.locator('#inventory')).toContainText('分配 威力40%・回転30%・規模20%・弾数10%');
+ await page.getByLabel('開始属性').selectOption('fire');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ const canvas=page.locator('canvas');
+ await expect(page.locator('#timescale')).toContainText('時間倍率 ×1.00（等速）');
+ await page.getByRole('button',{name:'一時停止',exact:true}).click();
+ await expect(canvas).toHaveAttribute('data-time-mode','pause');
+ await expect(page.locator('#timescale')).toContainText('一時停止');
+ const pausedTick=Number(await canvas.getAttribute('data-tick'));
+ await page.waitForTimeout(500);
+ expect(Number(await canvas.getAttribute('data-tick'))).toBe(pausedTick);
+ await page.getByRole('button',{name:'強化倍速',exact:true}).click();
+ await expect(canvas).toHaveAttribute('data-time-mode','fast');
+ await expect(page.locator('#timescale')).toContainText('強化倍速 ×10.00');
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-tick'))).toBeGreaterThan(pausedTick+30);
+ await page.locator('#weapon-slot-0').click();
+ await expect(page.locator('#timescale')).toContainText('統一');
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-effective-time-scale'))).toBeGreaterThan(10);
+ await page.getByRole('button',{name:'一時停止',exact:true}).click();
+ await page.getByRole('button',{name:'撤退',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('撤退完了');
+ await expect(canvas).toHaveAttribute('data-time-mode','normal');
+ await expect(page.locator('#settlement')).toContainText('取得：');
+ // Hover panel: test-mode methyl orange, scan for a node under the cursor.
+ await page.getByRole('button',{name:'準備へ',exact:true}).click();
+ await page.getByLabel('モード').selectOption('test');
+ await page.getByLabel('開始属性').selectOption('water');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await page.getByRole('button',{name:'試験：メチルオレンジ出現',exact:true}).click();
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(1);
+ const hoverPoint=await canvas.evaluate(async(el)=>{
+  const rect=el.getBoundingClientRect();
+  for(let y=20;y<rect.height-20;y+=14){
+   for(let x=20;x<rect.width-20;x+=14){
+    el.dispatchEvent(new MouseEvent('mousemove',{clientX:rect.left+x,clientY:rect.top+y,bubbles:true}));
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    if((el as HTMLCanvasElement).dataset.hoverNode)return {x,y};
+   }
+  }
+  return null;
+ });
+ expect(hoverPoint).not.toBeNull();
+ const rect=await canvas.boundingBox();if(!rect||!hoverPoint)throw new Error('Canvas missing');
+ await page.mouse.move(rect.x+hoverPoint.x,rect.y+hoverPoint.y);
+ await expect.poll(async()=>await canvas.getAttribute('data-hover-node')).not.toBe('');
+ await mkdir('artifacts',{recursive:true});
+ await page.screenshot({path:'artifacts/phase09-ui.png',fullPage:true});
+ await testInfo.attach('phase09-ui',{path:'artifacts/phase09-ui.png',contentType:'image/png'});
  await page.getByRole('button',{name:'撤退',exact:true}).click();
  await expect(page.locator('#settlement')).toContainText('取得：');
  expect(errors).toEqual([]);

@@ -3,14 +3,21 @@ import { FIXED_STEP_SECONDS as DT } from './step';
 import { createSeededRandom } from './random';
 import { ENEMY_RADIUS } from './definitions';
 import { au20NodePositions, COMBAT_RULES, goldEnemy, normalEnemy, upgradeCatalog, type Au20Node, type CombatLevels } from './catalog';
-import { additionalBurst, additionalChance, additionalCount, barrierResistancePercent, baseDamage, bulletSpeed, criticalChance, criticalMultiplier, enchantChance, health, level, range, reactionCoefficient, reactionMultiplier, recovery, shotsPerSecond, spreadDegrees, tier } from './formulas';
+import { additionalBurst, additionalChance, additionalCount, barrierResistancePercent, baseDamage, bulletSpeed, criticalChance, criticalMultiplier, enchantChance, health, interferenceMultiplier, level, range, reactionCoefficient, reactionMultiplier, recovery, shotsPerSecond, spreadDegrees, tier } from './formulas';
 import { add, compare, magnitude, minimum, multiply, power10, subtract, ZERO, type Magnitude } from './numeric';
 import { categories } from './formulas';
 import {
   drawWeaponInstance, PROVISIONAL_WEAPON_READINGS, SLOT_COUNT, validateEquipment,
   weaponEntry, weaponPerformance, type WeaponEntryId, type WeaponInstance,
 } from './weapons';
-import { canSpawn, planWave, WAVE_TICKS, type PlannedSpawn, type SpawnClass } from './spawn';
+import { canSpawn, planWave, SPAWN_PRESETS, WAVE_TICKS, type NormalEnemyKind, type PlannedSpawn, type SpawnClass } from './spawn';
+import {
+  bigBossKind, drawElite, fullereneProject, graphDefinition, hemeTeleportIntervalSeconds,
+  helixDisplacement, isChainKind, isFullereneKind, isHelixKind,
+  PROVISIONAL_GRAPH_READINGS, type GraphKind, type NodeRole,
+} from './graph';
+import { speedMultiplier } from './formulas';
+import { categoryValues } from './formulas';
 
 export interface Point { readonly x:number; readonly y:number }
 export type ReactionKind = 'water'|'fire'|'lightning'|'water>fire'|'fire>water'|'fire>lightning'|'lightning>fire'|'lightning>water'|'water>lightning';
@@ -20,6 +27,13 @@ export interface BattleConfig extends CombatLevels {
   readonly reactionCoefficientLevel?:number;
   readonly reactionLevels?:Readonly<Partial<Record<ReactionKind,readonly [number,number]>>>;
   readonly enchantA?:number; readonly enchantB?:number;
+  /** Enemy interference levels (K17): HP / capacity correction a/b.
+   *  Default 0 (no correction). The ^(2/3) candidate (N62) is not adopted. */
+  readonly interferenceHpA?:number; readonly interferenceHpB?:number;
+  readonly interferenceCapacityA?:number; readonly interferenceCapacityB?:number;
+  /** QoL time levels (K17 / S02); the platform reads the fast multiplier
+   *  from these. Recorded in the config so HUD and replay carry them. */
+  readonly timeA?:number; readonly timeB?:number;
   /** Equipped superweapons, up to 5 slots (null = empty). */
   readonly weapons?:readonly (WeaponInstance|null)[];
 }
@@ -71,11 +85,35 @@ export interface Enemy {
   readonly id:number; readonly position:Point; readonly hp:Magnitude; readonly damage:Magnitude;
   readonly speed:number; readonly glyph:string; readonly baseShotMultiplier:number;
   readonly kind?:string; readonly maxHp?:Magnitude; readonly spawnClass?:SpawnClass;
-  readonly capacity?:Capacity; readonly vulnerableTo?:Element;
+  readonly capacity?:Capacity; readonly vulnerableTo?:Element|undefined;
+  /** Capacity threshold H after interference (K17). Defaults to maxHp.
+   *  Capacity correction lowers only this threshold; reaction damage
+   *  still bases on maxHp (provisional reading, phase09). */
+  readonly capacityLimit?:Magnitude;
   readonly barrierRadius?:number; readonly adaptedTo?:Element|null; readonly generation?:number;
   readonly rewardCategory?:RewardCategory;
   /** Au20 only: 20 shared-HP cores; hit circles are the projected nodes. */
   readonly au20Nodes?:readonly Au20Node[];
+  /** Graph boss node fields (phase06). Nodes are enemies so bullets, weapons,
+   *  reactions and AoE share one path; the graph state owns movement. */
+  readonly graphId?:number; readonly nodeId?:number; readonly role?:NodeRole;
+  readonly symbol?:string; readonly part?:string; readonly formula?:string;
+  readonly sharedGroupId?:string; readonly canisterElement?:Element|null;
+  readonly independentNode?:boolean;
+  /** Draw depth: fullerene rotated z (phase07, z<0 back side alpha 0.4,
+   *  wall) or helix sin(theta) (phase08, draw order only, opacity
+   *  constant, N29). */
+  readonly depthZ?:number;
+  /** Dimer monomer label I/II (phase07). */
+  readonly monomer?:'I'|'II'|null;
+  /** Hover additional info (fullerene initial lat/lon). */
+  readonly additionalInfo?:string;
+  /** RNA base letter for actuator nodes. */
+  readonly baseKind?:string;
+  /** Teleport shrink/grow: collider invalid (heme). */
+  readonly colliderDisabled?:boolean;
+  /** Enemy projectiles are conduction targets but never accumulate. */
+  readonly noCapacity?:boolean;
 }
 export interface Bullet {
   readonly id:number; readonly position:Point; readonly velocity:Point; readonly remaining:number;
@@ -84,7 +122,8 @@ export interface Bullet {
 export type Command = {readonly type:'element';readonly element:Element}
   | {readonly type:'select';readonly point:Point} | {readonly type:'withdraw'} | {readonly type:'spawn-test';readonly enemy:Enemy}
   | {readonly type:'weapon';readonly slot:number}
-  | {readonly type:'equip';readonly slot:number;readonly instance:WeaponInstance|null};
+  | {readonly type:'equip';readonly slot:number;readonly instance:WeaponInstance|null}
+  | {readonly type:'spawn-graph';readonly kind:GraphKind;readonly angle?:number;readonly distance?:number;readonly spawnWave?:number};
 
 /** One determined attack inside a reaction generation. */
 export interface Attack {
@@ -122,8 +161,66 @@ export type BattleEvent =
   | { readonly type:'branch'; readonly segments:readonly {readonly from:Point;readonly to:Point}[]; readonly element:Element }
   | { readonly type:'vortex'; readonly position:Point; readonly radius:number; readonly element:Element }
   | { readonly type:'blackhole'; readonly center:Point; readonly bits:readonly Point[]; readonly radius:number; readonly element:Element }
-  | { readonly type:'unify'; readonly element:Element; readonly acceleration:number };
+  | { readonly type:'unify'; readonly element:Element; readonly acceleration:number }
+  | { readonly type:'boss-spawn'; readonly graphId:number; readonly kind:GraphKind; readonly name:string; readonly position:Point }
+  | { readonly type:'boss-collapse'; readonly graphId:number; readonly kind:GraphKind; readonly position:Point }
+  | { readonly type:'boss-charge'; readonly graphId:number; readonly kind:GraphKind; readonly position:Point }
+  | { readonly type:'boss-self-destruct'; readonly graphId:number; readonly kind:GraphKind; readonly position:Point }
+  | { readonly type:'elite-unimplemented'; readonly wave:number; readonly kind:string }
+  | { readonly type:'methyl-transition'; readonly graphId:number; readonly state:'basic'|'changed'|'third'; readonly element:Element; readonly position:Point }
+  | { readonly type:'teleport'; readonly from:Point; readonly to:Point; readonly actuators:readonly Point[] }
+  | { readonly type:'turret-fire'; readonly from:Point }
+  | { readonly type:'boss-loop'; readonly graphId:number; readonly kind:GraphKind }
+  | { readonly type:'summon'; readonly graphId:number; readonly position:Point; readonly enemyKind:string };
 
+export type MethylState = 'basic'|'changed'|'third';
+export interface MethylBossState {
+  readonly basic:Element; readonly changed:Element; readonly third:Element;
+  readonly state:MethylState;
+  /** Attached independent H enemy IDs per azo side. */
+  readonly attachedSulfonic:number|null; readonly attachedDimethyl:number|null;
+  readonly transitionTick:number;
+  readonly transitionFrom:Readonly<Record<number,Point>>;
+}
+export interface TeleportPending {
+  readonly enemyId:number; readonly startTick:number;
+  readonly from:Point; readonly to:Point;
+}
+export interface NucleicBossState {
+  /** Base letter per chain-unit (same letter for the unit's base nodes,
+   *  N26; DNA/Unknown correspondence table is a 残件, RNA sharing reading). */
+  readonly unitBases:readonly string[];
+  /** Two assigned shape kinds per base letter (U17, no duplication). */
+  readonly glyphKinds:Readonly<Record<string,readonly string[]>>;
+}
+export interface GraphBossState {
+  readonly id:number; readonly kind:GraphKind; readonly name:string; readonly formula:string;
+  readonly spawnWave:number; readonly phase:'approach'|'stationary'|'charge';
+  readonly center:Point; readonly angle:number; readonly distance:number;
+  readonly totalHp:Magnitude; readonly damage:Magnitude;
+  readonly nodeEnemyIds:readonly number[];
+  readonly edges:readonly (readonly [number,number])[];
+  readonly turretNextTicks:Readonly<Record<number,number>>;
+  readonly methyl:MethylBossState|null;
+  readonly hemeNextTeleportTick:number|null;
+  readonly teleports:readonly TeleportPending[];
+  /** Phase07: spawn tick (fullerene Euler elapsed / chain bobbing origin). */
+  readonly spawnTick:number;
+  /** Chain tangent scroll offset; logical node IDs never change on loop. */
+  readonly chainOffset:number;
+  /** Actuator next-fire ticks by enemy ID (polyethylene H / RNA bases). */
+  readonly actuatorNextTicks:Readonly<Record<number,number>>;
+  /** Polyethylene shared 3s normal-enemy summon next tick. */
+  readonly nextSummonTick:number|null;
+  /** Nucleic-acid summon state (RNA / DNA / Unknown share the RNA way). */
+  readonly nucleic:NucleicBossState|null;
+  /** Helix base phase in degrees, uniform in [0,360) at spawn (K16). */
+  readonly baseDeg:number|null;
+}
+export interface BossScheduleEntry {
+  readonly wave:number; readonly kind:'elite'|'bigboss'; readonly name:string;
+  readonly implemented:boolean; readonly spawned:boolean;
+}
 export interface BattleState {
   readonly config:BattleConfig; readonly tick:number; readonly status:'battle'|'failed'|'withdrawn';
   readonly hp:Magnitude; readonly element:Element; readonly priority:number|null;
@@ -143,8 +240,8 @@ export interface BattleState {
   readonly vortexes:readonly VortexState[];
   readonly blackholes:readonly BlackholeState[];
   /** Active unify-accelerate frame, or null. timeScale is its acceleration
-   *  (1 when inactive); the platform multiplies real time by it. QoL time
-   *  multiplier multiplies on top in phase09. */
+   *  (1 when inactive). The platform multiplies real time by
+   *  effectiveTimeScale(mode, QoL multiplier, timeScale) (K17 / S02). */
   readonly unify:UnifyState|null;
   readonly timeScale:number;
   /** Duplicator / aegis orbit bits at the current tick (presentation and
@@ -155,6 +252,15 @@ export interface BattleState {
   readonly rewardMultiplier:Magnitude; readonly currency:Magnitude;
   /** Set exactly once when the run ends (failure or withdrawal). */
   readonly settlement:Settlement|null;
+  /** Graph bosses (elite entities) and the elite/big-boss schedule frame. */
+  readonly bosses:readonly GraphBossState[];
+  readonly bossSchedule:readonly BossScheduleEntry[];
+  readonly nextGraphId:number;
+}
+/** Active spawn count: shared core group counts 1, non-core nodes 0,
+ *  projectiles 0 (スポーン区分). Normal enemies and Au20 count 1. */
+export function countedActiveCount(enemies:readonly Enemy[],bosses:readonly GraphBossState[]):number {
+  return enemies.filter(e=>e.graphId===undefined&&e.spawnClass!==4).length+bosses.length;
 }
 export function freeze<T>(value:T):T {
   if(value&&typeof value==='object'){Object.freeze(value);for(const child of Object.values(value))freeze(child);}
@@ -186,6 +292,9 @@ export function createBattle(config:BattleConfig):BattleState {
   if((config.mode!=='test'&&config.mode!=='normal')||!['water','fire','lightning'].includes(config.element))throw new Error('Explicit battle configuration required');
   for(const [key,,cap] of upgradeCatalog){level(config[key]);if(cap!==null&&config[key]>cap)throw new RangeError(`${key}: adopted level cap exceeded`);}
   level(config.reactionCoefficientLevel??0);level(config.enchantA??0);level(config.enchantB??0);
+  level(config.interferenceHpA??0);level(config.interferenceHpB??0);
+  level(config.interferenceCapacityA??0);level(config.interferenceCapacityB??0);
+  level(config.timeA??0);level(config.timeB??0);
   for(const pair of Object.values(config.reactionLevels??{})){level(pair[0]);level(pair[1]);}
   const equipped:readonly (WeaponInstance|null)[]=
     Array.from({length:SLOT_COUNT},(_,i)=>config.weapons?.[i]??null);
@@ -197,7 +306,7 @@ export function createBattle(config:BattleConfig):BattleState {
     weaponSlots:equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:COMBAT_RULES.initialShotDelay})),
     missiles:[],vortexes:[],blackholes:[],unify:null,timeScale:1,
     orbitBits:orbitBitsAt(equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:0})),range(config.rangeLevel),0),
-    aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null};
+    aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null,bosses:[],bossSchedule:[],nextGraphId:1};
   if(config.mode!=='normal')return freeze(base);
   let rng=config.seed;
   const draw=()=>{const value=createSeededRandom(rng)();rng=value*0x1_0000_0000;return value;};
@@ -212,9 +321,10 @@ export function enemyDistance(enemy:Enemy,from:Point,timeSeconds:number):number 
   return Math.hypot(enemy.position.x-from.x,enemy.position.y-from.y);
 }
 export function selectTarget(enemies:readonly Enemy[],priority:number|null,radius:number,timeSeconds=0):Enemy|undefined {
-  const candidates=enemies.filter(e=>enemyDistance(e,{x:0,y:0},timeSeconds)<=radius&&e.hp.m>0);
+  const candidates=enemies.filter(e=>enemyDistance(e,{x:0,y:0},timeSeconds)<=radius&&e.hp.m>0&&!e.colliderDisabled);
   return candidates.find(e=>e.id===priority)
-    ??[...candidates].sort((a,b)=>enemyDistance(a,{x:0,y:0},timeSeconds)-enemyDistance(b,{x:0,y:0},timeSeconds)||a.id-b.id)[0];
+    ??[...candidates].sort((a,b)=>enemyDistance(a,{x:0,y:0},timeSeconds)-enemyDistance(b,{x:0,y:0},timeSeconds)
+      ||(b.depthZ??0)-(a.depthZ??0)||a.id-b.id)[0];
 }
 /** Earliest point-segment / circle intersection; inclusive boundary. */
 export function intersect(start:Point,end:Point,center:Point,radius:number):number|null {
@@ -241,11 +351,33 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     blackholes:previous.blackholes.map(b=>({...b,center:{...b.center},bits:b.bits.map(bit=>({...bit}))})),
     unify:previous.unify?{...previous.unify}:null,
     orbitBits:previous.orbitBits.map(b=>({...b,position:{...b.position}})),
-    pendingSpawns:[...previous.pendingSpawns] as PlannedSpawn[],pendingEffects:[...previous.pendingEffects],pendingAttacks:[...previous.pendingAttacks]};
+    pendingSpawns:[...previous.pendingSpawns] as PlannedSpawn[],pendingEffects:[...previous.pendingEffects],pendingAttacks:[...previous.pendingAttacks],
+    bosses:previous.bosses.map(b=>({...b,center:{...b.center},turretNextTicks:{...b.turretNextTicks},
+      actuatorNextTicks:{...b.actuatorNextTicks},
+      nucleic:b.nucleic?{unitBases:[...b.nucleic.unitBases],
+        glyphKinds:Object.fromEntries(Object.entries(b.nucleic.glyphKinds).map(([k,v])=>[k,[...v]]))}:null,
+      methyl:b.methyl?{...b.methyl,transitionFrom:Object.fromEntries(Object.entries(b.methyl.transitionFrom).map(([k,v])=>[k,{...v}]))}:null,
+      teleports:b.teleports.map(t=>({...t,from:{...t.from},to:{...t.to}}))})),
+    bossSchedule:[...previous.bossSchedule]};
   const cfg=state.config;
   const events:BattleEvent[]=[];
   const draw=()=>{const value=createSeededRandom(state.rng)();state.rng=value*0x1_0000_0000;return value;};
   const time=state.tick*DT,shotRange=range(cfg.rangeLevel),speed=bulletSpeed(cfg.speedLevel);
+  // Enemy interference (K17): HP correction scales hp/maxHp at spawn;
+  // capacity correction then lowers the capacity threshold H. Applied to
+  // wave, summoned, Au20 and graph-node spawns. Explicit test fixtures
+  // (spawn-test) keep their stated values. Provisional readings: graph
+  // total HP scales as a whole, enemy projectiles take HP correction
+  // only (they have no capacity), and reaction damage bases on the
+  // corrected maxHp, not on the lowered threshold.
+  const hpInterference=interferenceMultiplier(cfg.interferenceHpA??0,cfg.interferenceHpB??0);
+  const capacityInterference=interferenceMultiplier(
+    cfg.interferenceCapacityA??0,cfg.interferenceCapacityB??0);
+  const withInterference=<T extends Enemy>(enemy:T):T=>{
+    const maxHp=multiply(enemy.maxHp??enemy.hp,magnitude(hpInterference));
+    return {...enemy,hp:multiply(enemy.hp,magnitude(hpInterference)),maxHp,
+      capacityLimit:multiply(maxHp,magnitude(capacityInterference))};
+  };
   for(const slotState of state.weaponSlots)slotState.cooldownRemaining=Math.max(0,slotState.cooldownRemaining-DT);
   // Unify frame expiry: duration is in game seconds (formula / acceleration).
   if(state.unify){
@@ -261,11 +393,224 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   let nextBlackholeId=state.blackholes.reduce((max,b)=>Math.max(max,b.id+1),0);
 
   const warn=(slot:number,reason:string)=>events.push({type:'weapon-warning',slot,reason});
-  const aliveEnemies=()=>state.enemies.filter(e=>e.hp.m>0);
+  const aliveEnemies=()=>state.enemies.filter(e=>e.hp.m>0&&!e.colliderDisabled);
   const priorityOrNearest=():MutableEnemy|undefined=>{
     const alive=aliveEnemies();
     return alive.find(e=>e.id===state.priority)
       ??[...alive].sort((a,b)=>distance(a.position)-distance(b.position)||a.id-b.id)[0];
+  };
+
+  // --- Graph bosses (phase06 / K12, K13) ---
+  type MutableBoss={-readonly [K in keyof GraphBossState]:GraphBossState[K]}&{
+    methyl:MethylBossState|null;turretNextTicks:Record<number,number>;
+    actuatorNextTicks:Record<number,number>;teleports:TeleportPending[]};
+  const bosses=state.bosses as MutableBoss[];
+  const countedActive=()=>countedActiveCount(state.enemies.filter(e=>e.hp.m>0),bosses);
+  const graphNodePosition=(boss:GraphBossState,nodeId:number,atTime:number):Point=>{
+    const definition=graphDefinition(boss.kind);
+    const node=definition.nodes[nodeId]!;
+    const radial={x:Math.cos(boss.angle),y:Math.sin(boss.angle)};
+    const tangent={x:-Math.sin(boss.angle),y:Math.cos(boss.angle)};
+    if(node.independent){
+      // Methyl orbiting H: azo midpoint (graph center), radius 500,
+      // 180 degrees/s, phase 60*id. Attached H mounts at the azo node.
+      const methyl=boss.methyl!;
+      const enemyId=boss.nodeEnemyIds[nodeId]!;
+      const side=methyl.attachedSulfonic===enemyId?-1:methyl.attachedDimethyl===enemyId?1:0;
+      let target:Point;
+      if(side!==0){
+        const azoLocal={x:side*47.5,y:0};
+        target={x:boss.center.x+tangent.x*(azoLocal.x+side*PROVISIONAL_GRAPH_READINGS.methylMountOffset),
+          y:boss.center.y+tangent.y*(azoLocal.x+side*PROVISIONAL_GRAPH_READINGS.methylMountOffset)};
+      }else{
+        const orbitIndex=nodeId-definition.bodyNodeCount;
+        const angle=(atTime*180+60*orbitIndex)*Math.PI/180;
+        target={x:boss.center.x+Math.cos(angle)*500,y:boss.center.y+Math.sin(angle)*500};
+      }
+      const from=methyl.transitionFrom[enemyId];
+      const elapsed=state.tick-methyl.transitionTick;
+      if(from&&elapsed>=0&&elapsed<60){
+        const t=elapsed/60;
+        return {x:from.x+(target.x-from.x)*t,y:from.y+(target.y-from.y)*t};
+      }
+      return target;
+    }
+    if(isChainKind(boss.kind)){
+      // Chain (U15): tangent scroll offset plus radial wave bobbing
+      // cos(t*2pi/15)*15. Display position moves; logical node ID, HP and
+      // damage state stay on the same enemy across the loop (N21).
+      // Helix bosses (K16) add R*(radial*cos + tangent*sin*0.3) with
+      // theta = basedeg + chain offset + 15*unit + 16*t degrees; the
+      // penalty charge only adds the radial approach (N22).
+      const elapsed=(state.tick-boss.spawnTick)*DT;
+      const bobbing=Math.cos(elapsed*2*Math.PI/15)*15;
+      let tangentCoord=node.local.x+boss.chainOffset;
+      let radialCoord=boss.distance+bobbing+node.local.y;
+      if(isHelixKind(boss.kind)){
+        const displacement=helixDisplacement(boss.kind as 'dna'|'unknown',node,
+          boss.baseDeg??0,elapsed);
+        radialCoord+=displacement.radial;
+        tangentCoord+=displacement.tangent;
+      }
+      return {x:radial.x*radialCoord+tangent.x*tangentCoord,
+        y:radial.y*radialCoord+tangent.y*tangentCoord};
+    }
+    if(isFullereneKind(boss.kind)&&node.local3d){
+      // Fullerene (U18): Euler(-8t,15t,19t) then project to z=0; the
+      // projected x is tangent, y is radial. Rotated z is depthZ.
+      const projected=fullereneProject(node.local3d,(state.tick-boss.spawnTick)*DT);
+      return {x:boss.center.x+tangent.x*projected.x+radial.x*projected.y,
+        y:boss.center.y+tangent.y*projected.x+radial.y*projected.y};
+    }
+    // Long axis tangent, local +y radially outward.
+    return {x:boss.center.x+tangent.x*node.local.x+radial.x*node.local.y,
+      y:boss.center.y+tangent.y*node.local.x+radial.y*node.local.y};
+  };
+  const graphNodeDepth=(boss:GraphBossState,nodeId:number):number|undefined=>{
+    const node=graphDefinition(boss.kind).nodes[nodeId]!;
+    const elapsed=(state.tick-boss.spawnTick)*DT;
+    if(isHelixKind(boss.kind)){
+      // N29: depth from the helix phase, draw order only, opacity constant.
+      return helixDisplacement(boss.kind as 'dna'|'unknown',node,boss.baseDeg??0,elapsed).depth;
+    }
+    if(!isFullereneKind(boss.kind)||!node.local3d)return undefined;
+    return fullereneProject(node.local3d,elapsed).z;
+  };
+  const methylElement=(boss:GraphBossState):Element=>{
+    const methyl=boss.methyl!;
+    return methyl.state==='basic'?methyl.basic:methyl.state==='changed'?methyl.changed:methyl.third;
+  };
+  const applyMethylState=(boss:MutableBoss,next:MethylState,
+    attachedSulfonic:number|null,attachedDimethyl:number|null):void=>{
+    const methyl=boss.methyl!;
+    const transitionFrom:Record<number,Point>={};
+    for(const enemy of state.enemies){
+      if(enemy.graphId===boss.id&&enemy.independentNode)transitionFrom[enemy.id]={...enemy.position};
+    }
+    boss.methyl={...methyl,state:next,attachedSulfonic,attachedDimethyl,
+      transitionTick:state.tick,transitionFrom};
+    const element=methylElement(boss);
+    for(const enemy of state.enemies){
+      if(enemy.graphId===boss.id)enemy.vulnerableTo=PROVISIONAL_GRAPH_READINGS.methylStateVulnerability?element:undefined;
+    }
+    events.push({type:'methyl-transition',graphId:boss.id,state:next,element,position:{...boss.center}});
+  };
+  const spawnGraph=(kind:GraphKind,angle:number,spawnDistance:number,spawnWave=state.wave):MutableBoss=>{
+    const definition=graphDefinition(kind);
+    const values=categoryValues(cfg.tier,state.wave,'core');
+    const totalHp=multiply(values.hp,magnitude(hpInterference));
+    const nodeHp=multiply(totalHp,magnitude(1/definition.bodyNodeCount));
+    // 1 node = total / body nodes; a shared group pool is that allocation
+    // summed over its members (core pool, fullerene actuator wall pool).
+    const sharedGroupSizes=new Map<string,number>();
+    for(const node of definition.nodes){
+      if(node.sharedGroup)sharedGroupSizes.set(node.sharedGroup,
+        (sharedGroupSizes.get(node.sharedGroup)??0)+1);
+    }
+    const graphId=state.nextGraphId++;
+    // Draw order: methyl element permutation, then canister elements.
+    let methyl:MethylBossState|null=null;
+    if(kind==='methyl-orange'){
+      const order=[...ELEMENTS];
+      for(let i=order.length-1;i>0;i--){const j=Math.floor(draw()*(i+1));[order[i],order[j]]=[order[j]!,order[i]!];}
+      methyl={basic:order[0]!,changed:order[1]!,third:order[2]!,state:'basic',
+        attachedSulfonic:null,attachedDimethyl:null,transitionTick:state.tick,transitionFrom:{}};
+    }
+    const canisterGroupElements=new Map<string,Element>();
+    if(kind==='heme'){
+      const order=[...ELEMENTS];
+      for(let i=order.length-1;i>0;i--){const j=Math.floor(draw()*(i+1));[order[i],order[j]]=[order[j]!,order[i]!];}
+      // C / CH / CH2 groups get distinct elements (部位別抽選).
+      canisterGroupElements.set('C',order[0]!);
+      canisterGroupElements.set('CH',order[1]!);
+      canisterGroupElements.set('CH2',order[2]!);
+    }
+    // Nucleic-acid draws: helix basedeg first (uniform [0,360), K16),
+    // then base letter per chain-unit (A/U/G/C uniform, N26; DNA/Unknown
+    // share the RNA way as a reading, correspondence table is a 残件),
+    // then the 9-shape assignment (2 per letter, no duplication, U17).
+    let nucleic:NucleicBossState|null=null;
+    let baseDeg:number|null=null;
+    if(kind==='rna'||isHelixKind(kind)){
+      if(isHelixKind(kind))baseDeg=draw()*360;
+      const chainUnits=kind==='rna'?10:kind==='dna'?20:40;
+      const letters=['A','U','G','C'];
+      const unitBases=Array.from({length:chainUnits},()=>letters[Math.min(3,Math.floor(draw()*4))]!);
+      const shapes=[...PROVISIONAL_GRAPH_READINGS.rnaShapeKinds];
+      for(let i=shapes.length-1;i>0;i--){const j=Math.floor(draw()*(i+1));[shapes[i],shapes[j]]=[shapes[j]!,shapes[i]!];}
+      const glyphKinds:Record<string,string[]>={};
+      letters.forEach((letter,index)=>{glyphKinds[letter]=[shapes[index*2]!,shapes[index*2+1]!];});
+      nucleic={unitBases,glyphKinds};
+    }
+    const boss:MutableBoss={id:graphId,kind,name:definition.name,formula:definition.formula,
+      spawnWave,phase:spawnDistance<=shotRange*1.2?'stationary':'approach',
+      center:{x:Math.cos(angle)*spawnDistance,y:Math.sin(angle)*spawnDistance},
+      angle,distance:spawnDistance,totalHp,damage:values.damage,
+      nodeEnemyIds:[],edges:definition.edges,turretNextTicks:{},methyl,
+      hemeNextTeleportTick:kind==='heme'?state.tick+Math.floor(hemeTeleportIntervalSeconds(state.wave)*60+0.5):null,
+      teleports:[],spawnTick:state.tick,chainOffset:0,actuatorNextTicks:{},
+      nextSummonTick:kind==='polyethylene'?state.tick+180:null,nucleic,baseDeg};
+    const nodeEnemyIds:number[]=[];
+    const coreRepresentativeSeen=new Set<string>();
+    for(const node of definition.nodes){
+      const enemyId=state.nextEnemyId++;
+      nodeEnemyIds.push(enemyId);
+      const isCore=node.role==='core';
+      const maxHp=node.sharedGroup
+        ?multiply(nodeHp,magnitude(sharedGroupSizes.get(node.sharedGroup)!)):nodeHp;
+      let canisterElement:Element|null=null;
+      if(node.role==='canister'){
+        canisterElement=node.canisterGroup
+          ?canisterGroupElements.get(node.canisterGroup)!
+          :ELEMENTS[Math.floor(draw()*3)]!;
+      }
+      // One reward representative per shared core group / dimer monomer:
+      // a dimer side pays its own core reward on its own collapse.
+      const representativeKey=node.monomer??'single';
+      const representative=isCore&&!coreRepresentativeSeen.has(representativeKey);
+      if(isCore)coreRepresentativeSeen.add(representativeKey);
+      const baseKind=nucleic&&node.role==='actuator'
+        ?nucleic.unitBases[(node.chainId??0)*10+(node.unitId??0)]!:undefined;
+      state.enemies.push({id:enemyId,kind:'graph-node',glyph:baseKind??node.symbol,
+        position:{x:0,y:0},hp:maxHp,maxHp,damage:values.damage,speed:0,
+        baseShotMultiplier:1,spawnClass:3,
+        rewardCategory:representative?'core':PROVISIONAL_GRAPH_READINGS.nonCoreReward,
+        capacity:zeroCapacity(),
+        capacityLimit:multiply(maxHp,magnitude(capacityInterference)),
+        graphId,nodeId:node.id,role:node.role,symbol:baseKind??node.symbol,
+        part:baseKind?`塩基${baseKind}`:node.part,
+        formula:baseKind??node.formula,
+        ...(node.sharedGroup?{sharedGroupId:`${graphId}:${node.sharedGroup}`}:{}),
+        ...(node.role==='canister'?{canisterElement}:{}),
+        ...(node.independent?{independentNode:true}:{}),
+        ...(node.monomer!==undefined?{monomer:node.monomer}:{}),
+        ...(node.additionalInfo?{additionalInfo:node.additionalInfo}:{}),
+        ...(baseKind?{baseKind}:{}),
+        ...(methyl&&PROVISIONAL_GRAPH_READINGS.methylStateVulnerability?{vulnerableTo:methyl.basic}:{}),
+      } as MutableEnemy);
+      if(node.role==='turret'){
+        boss.turretNextTicks[enemyId]=state.tick+Math.floor(PROVISIONAL_GRAPH_READINGS.turretIntervalSeconds*60*(0.5+node.id%7/7)+0.5);
+      }
+      if(kind==='polyethylene'&&node.role==='actuator'){
+        // H fires every 0.8s (U16); phase staggered by node ID (reading).
+        boss.actuatorNextTicks[enemyId]=state.tick+Math.floor(48*((node.id%8)+1)/8);
+      }
+      if(nucleic&&node.role==='actuator'){
+        // Each surviving base summons 2 every 2.3s (U17/N24/N27).
+        boss.actuatorNextTicks[enemyId]=state.tick+138;
+      }
+    }
+    boss.nodeEnemyIds=nodeEnemyIds;
+    bosses.push(boss);
+    for(const node of definition.nodes){
+      const enemy=state.enemies.find(e=>e.id===nodeEnemyIds[node.id])!;
+      enemy.position=graphNodePosition(boss,node.id,time);
+      const depth=graphNodeDepth(boss,node.id);
+      if(depth!==undefined)enemy.depthZ=depth;
+    }
+    events.push({type:'boss-spawn',graphId,kind,name:definition.name,position:{...boss.center}});
+    events.push({type:'spawn',position:{...boss.center},spawnClass:3});
+    return boss;
   };
 
   // One activation = one link judgment. Linked weapons whose origin slot just
@@ -536,7 +881,8 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         activate(slot,'coordinate',cmd.point,new Set(),{});
       }else{
         const clickDistance=(e:Enemy)=>enemyDistance(e,cmd.point,time);
-        state.priority=[...state.enemies].filter(e=>clickDistance(e)<=ENEMY_RADIUS).sort((a,b)=>clickDistance(a)-clickDistance(b)||a.id-b.id)[0]?.id??null;
+        state.priority=[...state.enemies].filter(e=>clickDistance(e)<=ENEMY_RADIUS)
+          .sort((a,b)=>clickDistance(a)-clickDistance(b)||(b.depthZ??0)-(a.depthZ??0)||a.id-b.id)[0]?.id??null;
       }
     }
     if(cmd.type==='weapon'){
@@ -557,6 +903,12 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         state.weaponSlots[cmd.slot]={instance:cmd.instance,cooldownRemaining:0,aegisNextShot:time+COMBAT_RULES.initialShotDelay};
         if(state.aimingSlot===cmd.slot)state.aimingSlot=null;
       }
+    }
+    if(cmd.type==='spawn-graph'){
+      const angle=cmd.angle??draw()*Math.PI*2;
+      const spawnDistance=cmd.distance??shotRange*2.8;
+      if(!Number.isFinite(angle)||!Number.isFinite(spawnDistance)||spawnDistance<0)throw new Error('Invalid graph spawn');
+      spawnGraph(cmd.kind,angle,spawnDistance,cmd.spawnWave??state.wave);
     }
     if(cmd.type==='spawn-test'){
       const e=cmd.enemy;
@@ -625,6 +977,178 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       slotState.aegisNextShot+=1/shotsPerSecond(cfg.shotA,cfg.shotB);
     }
   });
+  // Graph boss movement and actuator/turret processing. Approach from
+  // range x2.8 at 100 U/s (speed correction applies), stationary at
+  // range x1.2 with the long axis tangent, penalty charge from spawn+10.
+  {
+    const bossSpeed=100*speedMultiplier(cfg.tier,state.wave);
+    for(const boss of bosses){
+      if(boss.phase==='approach'){
+        boss.distance=Math.max(shotRange*1.2,boss.distance-bossSpeed*DT);
+        if(boss.distance<=shotRange*1.2)boss.phase='stationary';
+      }else if(boss.phase==='stationary'){
+        boss.distance=shotRange*1.2;
+      }else{
+        boss.distance=Math.max(0,boss.distance-bossSpeed*DT);
+        // Core-only recovery while charging (formula held by Q11; reading
+        // in PROVISIONAL_GRAPH_READINGS).
+        const coreNodes=state.enemies.filter(e=>e.graphId===boss.id&&e.role==='core'&&e.hp.m>0);
+        if(coreNodes.length>0){
+          const pool=coreNodes[0]!;
+          const recovered=minimum(pool.maxHp,add(pool.hp,
+            multiply(pool.maxHp,magnitude(PROVISIONAL_GRAPH_READINGS.chargeRecoveryPercentPerSecond/100*DT))));
+          for(const node of coreNodes)node.hp=recovered;
+        }
+      }
+      boss.center={x:Math.cos(boss.angle)*boss.distance,y:Math.sin(boss.angle)*boss.distance};
+      const definition=graphDefinition(boss.kind);
+      if(isChainKind(boss.kind)){
+        // Tangent scroll continues in every phase, including penalty
+        // charge (N22: only the radial component is added). The loop
+        // shift happens only after every node has left the display area,
+        // by a distance including the graph width (N21).
+        boss.chainOffset+=PROVISIONAL_GRAPH_READINGS.chainScrollSpeed*DT;
+        const localXs=definition.nodes.map(n=>n.local.x);
+        const graphWidth=Math.max(...localXs)-Math.min(...localXs);
+        const displayHalf=shotRange*PROVISIONAL_GRAPH_READINGS.chainDisplayHalfWidthRatio;
+        if(Math.min(...localXs)+boss.chainOffset>displayHalf){
+          boss.chainOffset-=displayHalf*2+graphWidth;
+          events.push({type:'boss-loop',graphId:boss.id,kind:boss.kind});
+        }
+      }
+      for(const node of definition.nodes){
+        const enemy=state.enemies.find(e=>e.id===boss.nodeEnemyIds[node.id]);
+        if(enemy&&enemy.hp.m>0){
+          enemy.position=graphNodePosition(boss,node.id,time);
+          const depth=graphNodeDepth(boss,node.id);
+          if(depth!==undefined)enemy.depthZ=depth;
+        }
+      }
+      // Turrets fire enemy projectiles in every phase (common preset, N19).
+      for(const node of definition.nodes){
+        if(node.role!=='turret')continue;
+        const enemyId=boss.nodeEnemyIds[node.id]!;
+        const turret=state.enemies.find(e=>e.id===enemyId&&e.hp.m>0);
+        if(!turret||state.tick<(boss.turretNextTicks[enemyId]??Infinity))continue;
+        boss.turretNextTicks[enemyId]=state.tick+Math.floor(PROVISIONAL_GRAPH_READINGS.turretIntervalSeconds*60+0.5);
+        const values=categoryValues(cfg.tier,state.wave,'projectile');
+        state.enemies.push({id:state.nextEnemyId++,kind:'enemy-projectile',glyph:'●',
+          position:{...turret.position},
+          hp:multiply(values.hp,magnitude(hpInterference)),
+          maxHp:multiply(values.hp,magnitude(hpInterference)),damage:values.damage,
+          speed:PROVISIONAL_GRAPH_READINGS.turretProjectileSpeed*speedMultiplier(cfg.tier,state.wave),
+          baseShotMultiplier:1,spawnClass:4,rewardCategory:'projectile',
+          capacity:zeroCapacity(),noCapacity:true} as MutableEnemy);
+        events.push({type:'turret-fire',from:{...turret.position}});
+        events.push({type:'spawn',position:{...turret.position},spawnClass:4});
+      }
+      // Polyethylene H actuators: projectile every 0.8s (U16), separate
+      // from the shared 3s normal-enemy summon (N23).
+      if(boss.kind==='polyethylene'){
+        for(const node of definition.nodes){
+          if(node.role!=='actuator')continue;
+          const enemyId=boss.nodeEnemyIds[node.id]!;
+          const actuator=state.enemies.find(e=>e.id===enemyId&&e.hp.m>0);
+          if(!actuator||state.tick<(boss.actuatorNextTicks[enemyId]??Infinity))continue;
+          boss.actuatorNextTicks[enemyId]=state.tick+48;
+          const values=categoryValues(cfg.tier,state.wave,'projectile');
+          state.enemies.push({id:state.nextEnemyId++,kind:'enemy-projectile',glyph:'◆',
+            position:{...actuator.position},
+            hp:multiply(values.hp,magnitude(PROVISIONAL_GRAPH_READINGS.polyethyleneProjectileHpRatio*hpInterference)),
+            maxHp:multiply(values.hp,magnitude(PROVISIONAL_GRAPH_READINGS.polyethyleneProjectileHpRatio*hpInterference)),
+            damage:multiply(values.damage,magnitude(PROVISIONAL_GRAPH_READINGS.polyethyleneProjectileDamageRatio)),
+            speed:PROVISIONAL_GRAPH_READINGS.polyethyleneProjectileSpeed*speedMultiplier(cfg.tier,state.wave),
+            baseShotMultiplier:1,spawnClass:4,rewardCategory:'projectile',
+            capacity:zeroCapacity(),noCapacity:true} as MutableEnemy);
+          events.push({type:'turret-fire',from:{...actuator.position}});
+          events.push({type:'spawn',position:{...actuator.position},spawnClass:4});
+        }
+        if(boss.nextSummonTick!==null&&state.tick>=boss.nextSummonTick){
+          boss.nextSummonTick=state.tick+180;
+          // Class 2: discarded when the 150 limit leaves no slot (N23).
+          if(canSpawn(2,countedActive())){
+            const origin=state.enemies.find(e=>e.graphId===boss.id&&e.role==='actuator'&&e.hp.m>0)
+              ??state.enemies.find(e=>e.graphId===boss.id&&e.hp.m>0);
+            if(origin){
+              // Existing normal draw: current preset weights (reading).
+              const preset=SPAWN_PRESETS.find(pr=>pr.id===state.presetId);
+              const weights=preset?.weights??{};
+              const kinds=Object.keys(weights) as NormalEnemyKind[];
+              let kind:NormalEnemyKind;
+              if(kinds.length>0){
+                const total=kinds.reduce((sum,k)=>sum+(weights[k]??0),0);
+                let roll=draw()*total;kind=kinds[kinds.length-1]!;
+                for(const k of kinds){roll-=weights[k]??0;if(roll<0){kind=k;break;}}
+              }else{
+                const all=PROVISIONAL_GRAPH_READINGS.rnaShapeKinds;
+                kind=all[Math.min(all.length-1,Math.floor(draw()*all.length))]!;
+              }
+              const side=draw()<0.5?1:-1;
+              const tangent={x:-Math.sin(boss.angle),y:Math.cos(boss.angle)};
+              const position={x:origin.position.x+tangent.x*PROVISIONAL_GRAPH_READINGS.polyethyleneSummonOffset*side,
+                y:origin.position.y+tangent.y*PROVISIONAL_GRAPH_READINGS.polyethyleneSummonOffset*side};
+              const summoned=normalEnemy(state.nextEnemyId++,kind,cfg.tier,state.wave,position);
+              state.enemies.push({...withInterference(summoned),spawnClass:2,capacity:zeroCapacity()} as MutableEnemy);
+              events.push({type:'summon',graphId:boss.id,position:{...position},enemyKind:kind});
+              events.push({type:'spawn',position:{...position},spawnClass:2});
+            }
+          }
+        }
+      }
+      // Nucleic bases (RNA/DNA/Unknown): each surviving base summons its
+      // 2 assigned shapes every 2.3s at tangent +/-40U (U17/N24/N27).
+      // Class 2, discarded at the limit.
+      if(boss.nucleic){
+        const tangent={x:-Math.sin(boss.angle),y:Math.cos(boss.angle)};
+        for(const node of definition.nodes){
+          if(node.role!=='actuator')continue;
+          const enemyId=boss.nodeEnemyIds[node.id]!;
+          const base=state.enemies.find(e=>e.id===enemyId&&e.hp.m>0);
+          if(!base||state.tick<(boss.actuatorNextTicks[enemyId]??Infinity))continue;
+          boss.actuatorNextTicks[enemyId]=state.tick+138;
+          const kinds=boss.nucleic.glyphKinds[base.baseKind??'A']??[];
+          kinds.forEach((kind,index)=>{
+            if(!canSpawn(2,countedActive()))return;
+            const side=index===0?1:-1;
+            const position={x:base.position.x+tangent.x*40*side,
+              y:base.position.y+tangent.y*40*side};
+            const summoned=normalEnemy(state.nextEnemyId++,kind as NormalEnemyKind,cfg.tier,state.wave,position);
+            state.enemies.push({...withInterference(summoned),spawnClass:2,capacity:zeroCapacity()} as MutableEnemy);
+            events.push({type:'summon',graphId:boss.id,position:{...position},enemyKind:kind});
+            events.push({type:'spawn',position:{...position},spawnClass:2});
+          });
+        }
+      }
+      // Heme teleport: interval max(6,10-wave/500)s, count = alive
+      // actuators, targets farther than 150 move 150 inward, shrink/grow
+      // 0.3s each with the collider disabled. Distance is fixed at start.
+      if(boss.kind==='heme'){
+        boss.teleports=boss.teleports.filter(pending=>{
+          const target=state.enemies.find(e=>e.id===pending.enemyId&&e.hp.m>0);
+          if(!target)return false;
+          if(state.tick===pending.startTick+18)target.position={...pending.to};
+          if(state.tick>=pending.startTick+36){target.colliderDisabled=false;return false;}
+          return true;
+        });
+        if(boss.hemeNextTeleportTick!==null&&state.tick>=boss.hemeNextTeleportTick){
+          boss.hemeNextTeleportTick=state.tick+Math.floor(hemeTeleportIntervalSeconds(state.wave)*60+0.5);
+          const actuators=state.enemies.filter(e=>e.graphId===boss.id&&e.role==='actuator'&&e.hp.m>0);
+          const candidates=state.enemies.filter(e=>e.hp.m>0&&e.graphId===undefined&&!e.au20Nodes
+            &&e.kind!=='enemy-projectile'&&!e.colliderDisabled&&distance(e.position)>150);
+          for(let i=0;i<actuators.length&&candidates.length>0;i++){
+            const target=candidates[Math.floor(draw()*candidates.length)]!;
+            if(boss.teleports.some(pending=>pending.enemyId===target.id))continue;
+            const n=distance(target.position);
+            const to={x:target.position.x*(n-150)/n,y:target.position.y*(n-150)/n};
+            target.colliderDisabled=true;
+            boss.teleports.push({enemyId:target.id,startTick:state.tick,from:{...target.position},to});
+            events.push({type:'teleport',from:{...target.position},to:{...to},
+              actuators:actuators.map(a=>({...a.position}))});
+          }
+        }
+      }
+    }
+  }
   const oldPositions=new Map(state.enemies.map(e=>[e.id,e.position]));
   state.enemies=state.enemies.map(e=>{
     const n=distance(e.position);
@@ -637,7 +1161,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   // resolve at the pulled positions through the normal generation loop.
   if(state.blackholes.length>0){
     state.enemies=state.enemies.map(e=>{
-      if(e.au20Nodes&&!PROVISIONAL_WEAPON_READINGS.blackholePullsAu20)return e;
+      if((e.au20Nodes&&!PROVISIONAL_WEAPON_READINGS.blackholePullsAu20)||(e.graphId!==undefined&&!PROVISIONAL_GRAPH_READINGS.blackholePullsGraphNodes))return e;
       let position=e.position;
       for(const blackhole of state.blackholes){
         let nearest:Point|null=null,nearestDistance=Infinity;
@@ -701,7 +1225,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     const bulletSpeedValue=Math.hypot(bullet.velocity.x,bullet.velocity.y);
     const travel=Math.min(bullet.remaining,bulletSpeedValue*DT),fraction=bulletSpeedValue===0?0:travel/(bulletSpeedValue*DT);
     const end={x:bullet.position.x+bullet.velocity.x*DT*fraction,y:bullet.position.y+bullet.velocity.y*DT*fraction};
-    const collisions=state.enemies.filter(e=>e.hp.m>0).flatMap(e=>{
+    const collisions=state.enemies.filter(e=>e.hp.m>0&&!e.colliderDisabled).flatMap(e=>{
       const old=oldPositions.get(e.id)!;
       const enemyEnd={x:old.x+(e.position.x-old.x)*fraction,y:old.y+(e.position.y-old.y)*fraction};
       // Au20: each projected node is a radius-20 hit circle (shared HP).
@@ -728,13 +1252,29 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   const aoe=(source:Enemy,effect:number,origin:Point,radius:number,element:Element,amount:Magnitude):Attack[]=>
     state.enemies.filter(e=>enemyDistance(e,origin,time)<=radius)
       .map(e=>({sourceId:source.id,effect,targetId:e.id,element,kind:'aoe' as const,amount,position:{...origin}}));
-  const chainFrames=(source:Enemy):Enemy[]=>{
-    const frames:Enemy[]=[];let previousId:number|null=null;
+  // Conduction frames: a shared core group is one candidate (N03); the
+  // landing node is the surviving core nearest the previous origin.
+  const chainFrames=(source:Enemy,origin:Point):{id:number;position:Point}[]=>{
+    const frames:{id:number;position:Point}[]=[];
+    let previousKey:string|null=null;
+    let previousPosition=origin;
+    const keyOf=(e:Enemy)=>e.sharedGroupId??`enemy:${e.id}`;
     for(let frame=0;frame<5;frame++){
-      const candidates=state.enemies.filter(e=>e.hp.m>0&&e.id!==previousId&&(frame>0||e.id!==source.id));
-      if(candidates.length===0)break;
-      const picked=candidates[Math.floor(draw()*candidates.length)]!;
-      frames.push(picked);previousId=picked.id;
+      const byKey=new Map<string,Enemy[]>();
+      for(const e of state.enemies){
+        if(e.hp.m===0||e.colliderDisabled)continue;
+        const key=keyOf(e);
+        if(key===previousKey||(frame===0&&key===keyOf(source)))continue;
+        byKey.set(key,[...(byKey.get(key)??[]),e]);
+      }
+      const groups=[...byKey.values()];
+      if(groups.length===0)break;
+      const group=groups[Math.floor(draw()*groups.length)]!;
+      const picked=[...group].sort((a,b)=>
+        Math.hypot(a.position.x-previousPosition.x,a.position.y-previousPosition.y)
+        -Math.hypot(b.position.x-previousPosition.x,b.position.y-previousPosition.y)||a.id-b.id)[0]!;
+      frames.push({id:picked.id,position:{...picked.position}});
+      previousKey=keyOf(picked);previousPosition=picked.position;
     }
     return frames;
   };
@@ -748,11 +1288,42 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     const ordered=[...attacks].sort((a,b)=>a.sourceId-b.sourceId||a.effect-b.effect||a.targetId-b.targetId);
     attacks=[];
     interface Trigger{enemy:Enemy;capacity:Capacity;origin:Point}
-    const triggers=new Map<number,Trigger>();
+    const triggers=new Map<string,Trigger>();
     const coefficient=reactionCoefficient(cfg.reactionCoefficientLevel??0);
+    const syncSharedGroup=(enemy:MutableEnemy):void=>{
+      if(!enemy.sharedGroupId)return;
+      for(const other of state.enemies){
+        if(other.sharedGroupId===enemy.sharedGroupId&&other.id!==enemy.id){
+          other.hp=enemy.hp;other.capacity={...enemy.capacity};
+        }
+      }
+    };
+    // One AoE application per shared core group (U02); weapon AoE likewise.
+    const aoeApplied=new Set<string>();
     for(const attack of ordered){
-      const enemy=state.enemies.find(e=>e.id===attack.targetId);
-      if(!enemy||enemy.hp.m===0)continue;
+      let enemy=state.enemies.find(e=>e.id===attack.targetId);
+      if(!enemy||enemy.hp.m===0||enemy.colliderDisabled)continue;
+      // Fullerene wall (防壁, reading in PROVISIONAL_GRAPH_READINGS): a
+      // direct attack aimed at a back node (z<0) is taken by the nearest
+      // surviving front node of the same graph. Area effects from
+      // reactions/explosions (kind aoe without a weapon slot) still apply
+      // to back nodes inside their radius.
+      if(PROVISIONAL_GRAPH_READINGS.fullereneWallRedirectsDirectHits
+        &&enemy.graphId!==undefined&&enemy.depthZ!==undefined&&enemy.depthZ<0
+        &&(attack.kind==='base'||attack.kind==='single'||attack.weaponSlot!==undefined)){
+        const front=state.enemies.filter(e=>e.graphId===enemy!.graphId&&e.hp.m>0
+          &&!e.colliderDisabled&&(e.depthZ??0)>=0
+          &&(e.monomer??null)===(enemy!.monomer??null)
+          &&e.sharedGroupId!==enemy!.sharedGroupId)
+          .sort((a,b)=>Math.hypot(a.position.x-enemy!.position.x,a.position.y-enemy!.position.y)
+            -Math.hypot(b.position.x-enemy!.position.x,b.position.y-enemy!.position.y)||a.id-b.id)[0];
+        if(front)enemy=front;
+      }
+      if(enemy.sharedGroupId&&(attack.kind==='aoe'||attack.weaponSlot!==undefined)){
+        const key=`${attack.sourceId}:${attack.element??'none'}:${enemy.sharedGroupId}`;
+        if(aoeApplied.has(key))continue;
+        aoeApplied.add(key);
+      }
       if(enemy.barrierRadius!==undefined&&enemy.barrierRadius>ENEMY_RADIUS){
         const shrunk=enemy.barrierRadius*(1-barrierResistancePercent(cfg.tier)/100);
         enemy.barrierRadius=shrunk;
@@ -777,25 +1348,46 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         if(attack.element&&(attack.kind==='base'||attack.weaponSlot!==undefined))events.push({type:'direct-hit',position:{...attack.position},amount:raw,critical:attack.critical??false,element:attack.element});
       }
       if(attack.element&&enemy.kind==='adapter')enemy.adaptedTo=attack.element;
-      if(!attack.element||lost.m===0||triggers.has(enemy.id))continue;
+      syncSharedGroup(enemy);
+      const triggerKey=enemy.sharedGroupId??`enemy:${enemy.id}`;
+      if(!attack.element||lost.m===0||enemy.noCapacity||triggers.has(triggerKey))continue;
       const capacity=enemy.capacity??zeroCapacity();
-      const room=subtract(enemy.maxHp??before,capacityTotal(capacity));
+      const limit=enemy.capacityLimit??enemy.maxHp??before;
+      const room=subtract(limit,capacityTotal(capacity));
       if(room.m===0)continue;
       const gain=minimum(room,multiply(lost,magnitude(coefficient)));
       const next:Capacity={...capacity,[attack.element]:add(capacity[attack.element],gain)};
       enemy.capacity=next;
-      if(compare(capacityTotal(next),enemy.maxHp??before)>=0){
-        triggers.set(enemy.id,{enemy,capacity:next,origin:{...attack.position}});
+      syncSharedGroup(enemy);
+      if(compare(capacityTotal(next),limit)>=0){
+        triggers.set(triggerKey,{enemy,capacity:next,origin:{...attack.position}});
       }
     }
     // Deaths: kill once, queue death effects for the next generation.
     const dead=state.enemies.filter(e=>e.hp.m===0);
     if(dead.length>0){
-      state.kills+=dead.length;
       const deadIds=new Set(dead.map(e=>e.id));
       const aliveAfter=state.enemies.filter(e=>!deadIds.has(e.id));
+      // Shared core group: death notification and reward once (representative
+      // carries the core category; other core nodes die silently).
+      const countedDead=dead.filter(e=>!(e.sharedGroupId&&e.rewardCategory==='none'));
+      state.kills+=countedDead.length;
+      const canisterExplosion=(enemy:MutableEnemy):void=>{
+        if(!enemy.canisterElement)return;
+        events.push({type:'explosion',position:{...enemy.position},element:enemy.canisterElement,radius:100});
+        attacks.push(...state.enemies
+          .filter(e=>e.hp.m>0&&!deadIds.has(e.id)&&enemyDistance(e,enemy.position,time)<=100)
+          .map(e=>({sourceId:enemy.id,effect:0,targetId:e.id,element:enemy.canisterElement!,
+            kind:'aoe' as const,amount:enemy.maxHp,position:{...enemy.position}})));
+      };
       for(const enemy of dead){
-        events.push({type:'enemy-death',position:{...enemy.position},glyph:enemy.glyph});
+        if(!(enemy.sharedGroupId&&enemy.rewardCategory==='none')){
+          events.push({type:'enemy-death',position:{...enemy.position},glyph:enemy.glyph});
+        }
+        // Canister death explosion: own max HP x1, radius 100, fixed element,
+        // multiplier 1 (no m). Coexists with the capacity reaction; canister
+        // induction chains through the generation loop.
+        if(enemy.role==='canister')canisterExplosion(enemy);
         // Category reward: multiplier grows by base increment x 10^tier, then
         // this kill pays reward base x the post-increment multiplier (U09).
         const category=enemy.rewardCategory??'shape';
@@ -813,7 +1405,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
             .map(e=>({sourceId:enemy.id,effect:0,targetId:e.id,element,kind:'aoe' as const,amount,position:{...enemy.position}})));
         }else if(enemy.kind==='lightning'){
           const amount=multiply(baseDamage(cfg.damageLevel),magnitude(multiplierFor('lightning')));
-          const frames=chainFrames(enemy).filter(e=>!deadIds.has(e.id));
+          const frames=chainFrames(enemy,enemy.position).filter(e=>!deadIds.has(e.id));
           const chainAttacks=frames.map((e,i)=>({sourceId:enemy.id,effect:i,targetId:e.id,element:'lightning' as Element,kind:'single' as const,amount,position:{...e.position}}));
           if(frames.length>0)events.push({type:'conduction',from:{...enemy.position},targets:frames.map(e=>({...e.position}))});
           // A chain triggered by another lightning death is delayed 0.2s (12 ticks).
@@ -824,18 +1416,62 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
           const n=distance(enemy.position);
           const tangent=n===0?{x:1,y:0}:{x:-enemy.position.y/n,y:enemy.position.x/n};
           for(const side of [1,-1]){
-            if(!canSpawn(2,state.enemies.filter(e=>e.hp.m>0).length))break;
+            if(!canSpawn(2,countedActive()))break;
             const childMax=multiply(parentMax,magnitude(0.4));
-            const initial=multiply(childMax,magnitude(0.25+0.5*draw()));
+            const childCapacityLimit=multiply(childMax,magnitude(capacityInterference));
+            const initial=multiply(childCapacityLimit,magnitude(0.25+0.5*draw()));
             state.enemies.push({id:state.nextEnemyId++,kind:'fire',generation:2,glyph:enemy.glyph,
               position:{x:enemy.position.x+tangent.x*40*side,y:enemy.position.y+tangent.y*40*side},
               hp:childMax,maxHp:childMax,damage:enemy.damage,speed:300,baseShotMultiplier:1,
-              spawnClass:2,vulnerableTo:'fire',rewardCategory:'elemental',capacity:{water:ZERO,fire:initial,lightning:ZERO}});
+              spawnClass:2,vulnerableTo:'fire',rewardCategory:'elemental',
+              capacity:{water:ZERO,fire:initial,lightning:ZERO},capacityLimit:childCapacityLimit});
             events.push({type:'spawn',position:{x:enemy.position.x+tangent.x*40*side,y:enemy.position.y+tangent.y*40*side},spawnClass:2});
           }
         }
       }
       state.enemies=state.enemies.filter(e=>e.hp.m>0);
+      // Core death collapses the graph (one dimer monomer at a time;
+      // the other side keeps fighting, U18). Remaining nodes of the
+      // collapsed part are removed without individual rewards; remaining
+      // canisters explode once.
+      const collapsedParts=bosses.flatMap(boss=>{
+        const monomers=new Set(dead.filter(e=>e.graphId===boss.id&&e.role==='core')
+          .map(e=>e.monomer??null));
+        return [...monomers].map(monomer=>({boss,monomer}));
+      });
+      for(const {boss,monomer} of collapsedParts){
+        const inPart=(e:Enemy)=>e.graphId===boss.id&&(monomer===null||e.monomer===monomer);
+        if(PROVISIONAL_GRAPH_READINGS.collapseCanistersExplode){
+          for(const enemy of state.enemies.filter(e=>inPart(e)&&e.role==='canister')){
+            canisterExplosion(enemy);
+          }
+        }
+        state.enemies=state.enemies.filter(e=>!inPart(e));
+        events.push({type:'boss-collapse',graphId:boss.id,kind:boss.kind,position:{...boss.center}});
+      }
+      if(collapsedParts.length>0){
+        for(let i=bosses.length-1;i>=0;i--){
+          if(!state.enemies.some(e=>e.graphId===bosses[i]!.id))bosses.splice(i,1);
+        }
+      }
+      // Methyl immediate transition on azo / attached-H death (N32: both
+      // sides at once resolves to basic).
+      for(const boss of bosses){
+        if(boss.kind!=='methyl-orange'||!boss.methyl)continue;
+        const definition=graphDefinition(boss.kind);
+        const aliveNode=(nodeId:number)=>state.enemies.some(
+          e=>e.id===boss.nodeEnemyIds[nodeId]&&e.hp.m>0);
+        const azoSulfonicAlive=aliveNode(0),azoDimethylAlive=aliveNode(1);
+        const attachedAlive=(id:number|null)=>id!==null&&state.enemies.some(e=>e.id===id&&e.hp.m>0);
+        const sulfonicLost=!azoSulfonicAlive||(boss.methyl.attachedSulfonic!==null&&!attachedAlive(boss.methyl.attachedSulfonic));
+        const dimethylLost=!azoDimethylAlive||(boss.methyl.attachedDimethyl!==null&&!attachedAlive(boss.methyl.attachedDimethyl));
+        if(boss.methyl.state!=='basic'&&sulfonicLost){
+          applyMethylState(boss,'basic',null,null);
+        }else if(boss.methyl.state==='third'&&dimethylLost){
+          applyMethylState(boss,'changed',boss.methyl.attachedSulfonic,null);
+        }
+        void definition;
+      }
     }
     // Capacity reactions fire as the next generation; capacity is fully consumed.
     for(const trigger of triggers.values()){
@@ -849,7 +1485,10 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const m=multiplierFor(kind);
       const H=enemy.maxHp??enemy.hp;
       const live=state.enemies.find(e=>e.id===enemy.id);
-      if(live)live.capacity=zeroCapacity();
+      if(live){live.capacity=zeroCapacity();
+        if(live.sharedGroupId)for(const other of state.enemies){
+          if(other.sharedGroupId===live.sharedGroupId)other.capacity=zeroCapacity();
+        }}
       state.reactions++;
       events.push({type:'reaction',kind,origin:{...origin},
         targets:kind==='fire>water'||kind==='lightning>water'?[{...enemy.position}]
@@ -868,7 +1507,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         attacks.push(...aoe(enemy,0,origin,100,'fire',fifth(x.lightning,10)));
         attacks.push(...aoe(enemy,1,origin,100,'lightning',fifth(x.lightning,10)));
       }else if(kind==='lightning>water'){
-        const frames=chainFrames(enemy);
+        const frames=chainFrames(enemy,origin);
         if(frames.length>0)events.push({type:'conduction',from:{...origin},targets:frames.map(e=>({...e.position}))});
         frames.forEach((e,i)=>attacks.push({sourceId:enemy.id,effect:i,targetId:e.id,element:'lightning',kind:'single',amount:fifth(x.lightning,5),position:{...e.position}}));
       }else if(kind==='water>lightning'){
@@ -883,7 +1522,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     const due=state.pendingSpawns.filter(s=>s.tickOffset===state.waveTick);
     state.pendingSpawns=state.pendingSpawns.filter(s=>s.tickOffset!==state.waveTick);
     for(const spawn of due){
-      if(!canSpawn(1,state.enemies.length))continue;
+      if(!canSpawn(1,countedActive()))continue;
       // U10: after the spawn is determined, roll Au20 replacement at the S01
       // integrated rate. Provisional reading: replacement is rolled first and
       // a replaced spawn gets no attribute-enchant roll.
@@ -891,16 +1530,17 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         const inner=shotRange*0.9;
         const gold=goldEnemy(state.nextEnemyId++,cfg.tier,state.wave,
           {x:Math.cos(spawn.angle)*inner,y:Math.sin(spawn.angle)*inner});
-        state.enemies.push({...gold,capacity:zeroCapacity(),maxHp:gold.maxHp!} as MutableEnemy);
+        state.enemies.push({...withInterference(gold),capacity:zeroCapacity()} as MutableEnemy);
         events.push({type:'spawn',position:{...gold.position},spawnClass:1});
         continue;
       }
       const radius=shotRange*1.8;
-      const enemy={...normalEnemy(state.nextEnemyId++,spawn.kind,cfg.tier,state.wave,
-        {x:Math.cos(spawn.angle)*radius,y:Math.sin(spawn.angle)*radius})};
+      const enemy={...withInterference(normalEnemy(state.nextEnemyId++,spawn.kind,cfg.tier,state.wave,
+        {x:Math.cos(spawn.angle)*radius,y:Math.sin(spawn.angle)*radius}))};
       if(draw()<enchantChance(cfg.enchantA??0,cfg.enchantB??0)){
         const element=ELEMENTS[Math.floor(draw()*3)]!;
-        const initial=multiply(enemy.maxHp!,magnitude(0.25+0.5*draw()));
+        // Initial accumulation is 25-75% of the capacity limit H (S01).
+        const initial=multiply(enemy.capacityLimit!,magnitude(0.25+0.5*draw()));
         enemy.capacity={...zeroCapacity(),[element]:initial};
       }
       state.enemies.push(enemy as MutableEnemy);
@@ -909,14 +1549,82 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     state.waveTick++;
     if(state.waveTick>=WAVE_TICKS){
       state.wave++;state.waveTick=0;
-      const plan=planWave(cfg.tier,state.wave,state.enemies.length,draw);
+      const plan=planWave(cfg.tier,state.wave,countedActive(),draw);
       state.presetId=plan.presetId;state.pendingSpawns=[...plan.spawns];state.waveSpawnCount=plan.spawns.length;
+      // Wave-start boss processing: methyl transition judgment (one per
+      // wave, no chaining), penalty charge at spawn wave +10, elite every
+      // 5 waves, big boss every 50 (simultaneous elite at multiples of 50;
+      // below T7 DNA/Unknown alternate, K16).
+      for(const boss of bosses){
+        if(boss.kind==='methyl-orange'&&boss.methyl){
+          const methyl=boss.methyl;
+          const aliveH=state.enemies.filter(e=>e.graphId===boss.id&&e.independentNode&&e.hp.m>0)
+            .sort((a,b)=>(a.nodeId??0)-(b.nodeId??0));
+          const azoAlive=(nodeId:number)=>state.enemies.some(
+            e=>e.id===boss.nodeEnemyIds[nodeId]&&e.hp.m>0);
+          if(methyl.state==='basic'){
+            if(draw()<0.5&&azoAlive(0)&&aliveH.length>=1){
+              applyMethylState(boss,'changed',aliveH[0]!.id,null);
+            }
+          }else if(methyl.state==='changed'){
+            if(draw()<0.5){
+              const thirdWeight=cfg.tier>=7?Math.min(60,state.wave/50*3):0;
+              const toThird=thirdWeight>0&&draw()*100<thirdWeight;
+              if(toThird&&azoAlive(1)&&aliveH.length>=2){
+                const free=aliveH.find(e=>e.id!==methyl.attachedSulfonic);
+                if(free)applyMethylState(boss,'third',methyl.attachedSulfonic,free.id);
+              }else{
+                applyMethylState(boss,'basic',null,null);
+              }
+            }
+          }else if(draw()<0.5){
+            applyMethylState(boss,'changed',methyl.attachedSulfonic,null);
+          }
+        }
+        if(boss.phase!=='charge'&&state.wave>=boss.spawnWave+10){
+          boss.phase='charge';
+          events.push({type:'boss-charge',graphId:boss.id,kind:boss.kind,position:{...boss.center}});
+        }
+      }
+      if(state.wave%5===0){
+        const elite=drawElite(cfg.tier,draw);
+        if(elite.implemented){
+          spawnGraph(elite.kind as GraphKind,draw()*Math.PI*2,shotRange*2.8);
+          state.bossSchedule=[...state.bossSchedule,
+            {wave:state.wave,kind:'elite',name:elite.kind,implemented:true,spawned:true}];
+        }else{
+          // Drawn honestly; only platinum (T7, phase12) does not spawn.
+          events.push({type:'elite-unimplemented',wave:state.wave,kind:elite.kind});
+          state.bossSchedule=[...state.bossSchedule,
+            {wave:state.wave,kind:'elite',name:elite.kind,implemented:false,spawned:false}];
+        }
+      }
+      if(state.wave%50===0){
+        // Protected spawn (class 3): spawns even beyond the 150 limit,
+        // counted as one shared-core group.
+        const kind=bigBossKind(state.wave);
+        const boss=spawnGraph(kind,draw()*Math.PI*2,shotRange*2.8);
+        state.bossSchedule=[...state.bossSchedule,
+          {wave:state.wave,kind:'bigboss',name:boss.name,implemented:true,spawned:true}];
+      }
     }
   }
 
   // Adopted order: hit/death -> contact -> recovery. Dead enemies cannot contact.
-  const contacting=state.enemies.filter(e=>!e.au20Nodes&&distance(e.position)<=COMBAT_RULES.towerRadius+ENEMY_RADIUS).sort((a,b)=>a.id-b.id);
+  const contacting=state.enemies.filter(e=>!e.au20Nodes&&e.graphId===undefined&&!e.colliderDisabled&&distance(e.position)<=COMBAT_RULES.towerRadius+ENEMY_RADIUS).sort((a,b)=>a.id-b.id);
   for(const e of contacting){state.hp=subtract(state.hp,e.damage);state.contacts++;events.push({type:'tower-hit',amount:e.damage});state.enemies=state.enemies.filter(x=>x.id!==e.id);}
+  // Penalty charge self-destruct: contact damage once per graph, no AoE.
+  for(const boss of [...bosses]){
+    if(boss.phase!=='charge')continue;
+    const touching=state.enemies.some(e=>e.graphId===boss.id&&e.hp.m>0
+      &&distance(e.position)<=COMBAT_RULES.towerRadius+ENEMY_RADIUS);
+    if(!touching)continue;
+    state.hp=subtract(state.hp,boss.damage);state.contacts++;
+    events.push({type:'tower-hit',amount:boss.damage});
+    events.push({type:'boss-self-destruct',graphId:boss.id,kind:boss.kind,position:{...boss.center}});
+    state.enemies=state.enemies.filter(e=>e.graphId!==boss.id);
+    bosses.splice(bosses.indexOf(boss),1);
+  }
   if(state.priority!==null&&!state.enemies.some(e=>e.id===state.priority))state.priority=null;
   // Run end: failure and withdrawal share one settlement path, executed once.
   // Kills determined in this tick (same reaction generation) are counted;

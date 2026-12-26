@@ -4,7 +4,7 @@ import { createSession, downloadReplay, downloadSave } from './platform/session'
 import { bindBattleInput } from './platform/battle-input';
 import './style.css';
 const root=document.querySelector<HTMLElement>('#app');if(!root)throw new Error('Missing app root');
-const shell=mountShell(root,{start:c=>session.start(c),command:c=>session.enqueue(c),fixture:k=>session.fixture(k),restart:()=>session.restart(),prepare:()=>session.prepare(),exportReplay:()=>downloadReplay(session.replay()),equip:(id,slot)=>session.equip(id,slot),unequip:slot=>session.unequip(slot),buy:id=>session.buy(id),sell:id=>session.sell(id),retrySave:()=>session.retrySave(),exportSave:()=>downloadSave(session.exportSave()),importSave:text=>session.importSave(text),resetSave:()=>session.resetSave()});
+const shell=mountShell(root,{start:c=>session.start(c),command:c=>session.enqueue(c),setTimeMode:m=>session.setTimeMode(m),fixture:k=>session.fixture(k),restart:()=>session.restart(),prepare:()=>session.prepare(),exportReplay:()=>downloadReplay(session.replay()),equip:(id,slot)=>session.equip(id,slot),unequip:slot=>session.unequip(slot),buy:id=>session.buy(id),sell:id=>session.sell(id),retrySave:()=>session.retrySave(),exportSave:()=>downloadSave(session.exportSave()),importSave:text=>session.importSave(text),resetSave:()=>session.resetSave()});
 const renderer=createBattleRenderer(shell.canvas);
 const session=createSession((state,meta)=>{renderer.draw(state);shell.update(state,meta);},shell.reportError);
 renderer.draw(null);shell.update(null,session.meta());

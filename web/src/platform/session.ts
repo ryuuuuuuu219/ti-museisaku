@@ -7,6 +7,7 @@ import {
   profileEquipment, sellWeapon, unequipWeapon, type Profile,
 } from '../sim/profile';
 import { SaveStore, localStorageLike } from './save';
+import { effectiveTimeScale, qolTimeMultiplier, type TimeMode } from '../sim/time-control';
 
 /**
  * Session: battle loop plus persistent profile (phase04 / K09).
@@ -14,12 +15,22 @@ import { SaveStore, localStorageLike } from './save';
  * result pending until the save succeeds; retrying only re-saves, it never
  * re-grants (N15). Upgrades, sales and equipment changes are between-runs
  * only and are reflected in the next run's config.
+ *
+ * Time control (phase09 / K17): pause / normal / fast buttons drive the
+ * single game clock through effectiveTimeScale(mode, QoL multiplier from
+ * the run config's time levels, unify acceleration). The mode resets to
+ * normal on start, restart, preparation and run end, so no multiplier
+ * carries over. Commands issued while paused queue for the first tick
+ * after resuming; withdraw resumes first (provisional reading).
  */
 export interface SessionMeta {
   readonly profile: Profile;
   readonly saveMessage: string;
   readonly savePending: boolean;
   readonly saveCorrupt: boolean;
+  readonly timeMode: TimeMode;
+  /** QoL fast multiplier for the current run config (1 before any run). */
+  readonly qolMultiplier: number;
 }
 
 interface StartParams {
@@ -42,8 +53,10 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
  let fault=false;
  let queue:Command[]=[],frames:{tick:number;commands:Command[]}[]=[];
  let lastStart:StartParams|null=null;
+ let timeMode:TimeMode='normal';
  let runSerial=0;
- const meta=():SessionMeta=>({profile,saveMessage,savePending,saveCorrupt});
+ const meta=():SessionMeta=>({profile,saveMessage,savePending,saveCorrupt,timeMode,
+  qolMultiplier:state?qolTimeMultiplier(state.config.timeA??0,state.config.timeB??0):1});
  function persist(){
   const result=store.save(profile);
   savePending=!result.ok;
@@ -70,9 +83,18 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
   const config=params.mode==='normal'||!params.testConfig
    ? battleConfigFromProfile(profile,params)
    : {...params.testConfig,weapons:profileEquipment(profile)};
-  state=createBattle(config);fault=false;onError('');queue=[];frames=[];nextId=1;previous=null;elapsed=0;onFrame(state,meta());
+  state=createBattle(config);fault=false;onError('');queue=[];frames=[];nextId=1;previous=null;elapsed=0;timeMode='normal';onFrame(state,meta());
  }
- function enqueue(command:Command){if(state?.status==='battle'&&!fault)queue.push(command);}
+ function enqueue(command:Command){
+  if(state?.status!=='battle'||fault)return;
+  // Withdraw while paused resumes first so the run can always end.
+  if(command.type==='withdraw'&&timeMode==='pause')timeMode='normal';
+  queue.push(command);
+ }
+ function setTimeMode(mode:TimeMode){
+  if(state?.status!=='battle')return;
+  timeMode=mode;elapsed=0;previous=null;onFrame(state,meta());
+ }
  function fixture(kind:FixtureKind){
   if(!state||state.status!=='battle'||fault)return;
   const fixtures=createFixtures(kind,state,nextId);nextId+=fixtures.length;
@@ -126,21 +148,27 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
  const reset=()=>{previous=null;elapsed=0;};
  function frame(now:number){
   if(document.hidden)reset();
-  else {if(previous!==null&&state?.status==='battle'&&!fault)elapsed+=(now-previous)/1000*(state.timeScale||1);previous=now;
+  else {if(previous!==null&&state?.status==='battle'&&!fault){
+    const rate=effectiveTimeScale(timeMode,
+      qolTimeMultiplier(state.config.timeA??0,state.config.timeB??0),state.timeScale||1);
+    elapsed+=(now-previous)/1000*rate;
+   }previous=now;
    while(elapsed>=FIXED_STEP_SECONDS&&state?.status==='battle'&&!fault){
     const commands=queue;queue=[];const tick=state.tick;
     try {const next=advanceBattle(state,commands);if(commands.length)frames.push({tick,commands:structuredClone(commands)});state=next;elapsed-=FIXED_STEP_SECONDS;} catch(error){fault=true;elapsed=0;onError(error instanceof Error?error.message:String(error));}
    }
    intakeSettlement();
+   // Run end releases the time multiplier (K17).
+   if(state&&state.status!=='battle'&&timeMode!=='normal'){timeMode='normal';elapsed=0;}
    onFrame(state,meta());
   }
   frameId=requestAnimationFrame(frame);
  }
  document.addEventListener('visibilitychange',reset);frameId=requestAnimationFrame(frame);
- return {start,enqueue,fixture,equip,unequip,buy,sell,retrySave,exportSave,importSave,resetSave,
+ return {start,enqueue,setTimeMode,fixture,equip,unequip,buy,sell,retrySave,exportSave,importSave,resetSave,
   restart:()=>{if(lastStart)start(lastStart);},
-  prepare:()=>{fault=false;onError('');state=null;queue=[];frames=[];reset();onFrame(null,meta());},
-  replay:():Replay|null=>state?{version:6,config:state.config,frames,finalTick:state.tick}:null,
+  prepare:()=>{fault=false;onError('');state=null;queue=[];frames=[];timeMode='normal';reset();onFrame(null,meta());},
+  replay:():Replay|null=>state?{version:10,config:state.config,frames,finalTick:state.tick}:null,
   meta,
   dispose:()=>{cancelAnimationFrame(frameId);document.removeEventListener('visibilitychange',reset);},
  };

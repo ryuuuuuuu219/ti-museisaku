@@ -4,11 +4,36 @@ import { range } from '../sim/formulas';
 import { au20NodePositions, COMBAT_RULES } from '../sim/catalog';
 import { ENEMY_RADIUS } from '../sim/definitions';
 import { formatMagnitude, type Magnitude } from '../sim/numeric';
+import type { NodeRole } from '../sim/graph';
 
 /** Adopted element colors (N51). */
 const COLORS: Record<Element, string> = { water: '#4DA6FF', fire: '#FF684D', lightning: '#FFD84D' };
 const TEXT_COLOR = '#F2F2F2';
+const FONT_FAMILY = 'system-ui,"Yu Gothic",sans-serif';
 const BARRIER_COLOR = '#7FD4FF'; // tesseract barrier: light blue (2026-12-26)
+export const ROLE_ABBR: Record<NodeRole, string> = { core: 'Core', turret: 'Tret', canister: 'Cnst', actuator: 'Actr' };
+/** Node main-symbol size (provisional 16, N52) and abbreviation scale. */
+export const NODE_MAIN_FONT_PX = 16;
+export const ROLE_ABBR_SCALE = 0.6;
+/** Hover panel side: outside the central 45-55% band the panel goes to the
+ *  opposite side; inside the band the previous side is kept (N53). */
+export function hoverSideForRatio(ratio: number, previous: 'left' | 'right'): 'left' | 'right' {
+  if (ratio < 0.45) return 'right';
+  if (ratio > 0.55) return 'left';
+  return previous;
+}
+/** Capacity stacked-bar fractions in fixed water/fire/lightning order,
+ *  against the capacity limit H (N54). */
+export function capacityBarFractions(
+  capacity: Readonly<Record<Element, Magnitude>>,
+  limit: Magnitude,
+): readonly [number, number, number] {
+  return (['water', 'fire', 'lightning'] as const).map(element => {
+    const value = capacity[element];
+    return value.m === 0 || limit.m === 0 ? 0
+      : Math.max(0, Math.min(1, (value.m / limit.m) * 10 ** (value.e - limit.e)));
+  }) as [number, number, number];
+}
 const EFFECT_LIMIT = 120;
 const POPUP_LIMIT = 60;
 
@@ -51,6 +76,13 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
   const hitFlashUntil = new Map<number, number>();
   let towerFlashUntil = 0;
   let lastState: BattleState | null = null;
+  let mouse: Point | null = null;
+  let hoverSide: 'left' | 'right' = 'right';
+  canvas.addEventListener('mousemove', (event) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  });
+  canvas.addEventListener('mouseleave', () => { mouse = null; });
 
   function pushEffect(effect: Effect): void {
     effects.push(effect);
@@ -84,7 +116,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
               ctx.fillStyle = TEXT_COLOR;
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              ctx.font = `${30 * (1 - progress * 0.8)}px sans-serif`;
+              ctx.font = `${30 * (1 - progress * 0.8)}px ${FONT_FAMILY}`;
               ctx.fillText(glyph, 0, 0);
               ctx.restore();
             },
@@ -193,7 +225,71 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         case 'weapon-warning':
         case 'settlement':
         case 'enemy-escape':
+        case 'elite-unimplemented':
           break;
+        case 'boss-spawn': {
+          const { position } = event;
+          pushEffect({
+            startedAt: now, durationMs: 500,
+            draw: (ctx, progress, sc) => ring(ctx, position, 120 * progress, TEXT_COLOR, 1 - progress, 4, sc),
+          });
+          break;
+        }
+        case 'boss-collapse':
+        case 'boss-self-destruct': {
+          const { position } = event;
+          pushEffect({
+            startedAt: now, durationMs: 500,
+            draw: (ctx, progress, sc) => ring(ctx, position, 200 * progress, '#FF3B30', 1 - progress, 4, sc),
+          });
+          break;
+        }
+        case 'boss-charge': {
+          const { position } = event;
+          pushEffect({
+            startedAt: now, durationMs: 500,
+            draw: (ctx, progress, sc) => ring(ctx, position, 160 * (1 - progress), '#FF3B30', 1 - progress, 4, sc),
+          });
+          break;
+        }
+        case 'methyl-transition': {
+          const { position, element } = event;
+          pushEffect({
+            startedAt: now, durationMs: 1000,
+            draw: (ctx, progress, sc) => ring(ctx, position, 300 * progress, COLORS[element], 1 - progress, 3, sc),
+          });
+          break;
+        }
+        case 'teleport': {
+          const { from, to, actuators } = event;
+          pushEffect({
+            startedAt: now, durationMs: 600,
+            draw: (ctx, progress, sc) => {
+              ctx.save();
+              ctx.globalAlpha = 1 - progress;
+              ctx.strokeStyle = COLORS.lightning;
+              ctx.lineWidth = 2 / sc;
+              ctx.beginPath();
+              for (const actuator of actuators) {
+                ctx.moveTo(actuator.x, actuator.y);
+                ctx.lineTo(from.x, from.y);
+              }
+              ctx.moveTo(from.x, from.y);
+              ctx.lineTo(to.x, to.y);
+              ctx.stroke();
+              ctx.restore();
+            },
+          });
+          break;
+        }
+        case 'turret-fire': {
+          const { from } = event;
+          pushEffect({
+            startedAt: now, durationMs: 150,
+            draw: (ctx, progress, sc) => ring(ctx, from, ENEMY_RADIUS * (0.5 + progress), TEXT_COLOR, 0.6 * (1 - progress), 1.5, sc),
+          });
+          break;
+        }
         case 'branch': {
           const { segments, element } = event;
           pushEffect({
@@ -284,7 +380,26 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     c.fillStyle = '#101a23';
     c.fillRect(-10, -10, 20, 20);
     if (state) {
-      for (const enemy of state.enemies) {
+      // Graph bonds under the nodes.
+      const enemyById = new Map(state.enemies.map(e => [e.id, e]));
+      for (const boss of state.bosses) {
+        c.save();
+        c.strokeStyle = '#4b6973';
+        c.lineWidth = 1.5 / scale;
+        c.beginPath();
+        for (const [a, b] of boss.edges) {
+          const ea = enemyById.get(boss.nodeEnemyIds[a]!);
+          const eb = enemyById.get(boss.nodeEnemyIds[b]!);
+          if (!ea || !eb) continue;
+          c.moveTo(ea.position.x, ea.position.y);
+          c.lineTo(eb.position.x, eb.position.y);
+        }
+        c.stroke();
+        c.restore();
+      }
+      // Draw order follows depth (fullerene z / helix sin(theta), N29):
+      // back nodes first, front nodes last. Stable for equal depth.
+      for (const enemy of [...state.enemies].sort((a, b) => (a.depthZ ?? 0) - (b.depthZ ?? 0))) {
         if (enemy.au20Nodes) {
           // Au20: 20 shared-HP cores, projected tetrahedron lattice, z<0 alpha 0.4.
           const flashing = now < (hitFlashUntil.get(enemy.id) ?? 0);
@@ -299,10 +414,59 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
             c.fillStyle = flashing ? '#FFFFFF' : '#FFD84D';
             c.textAlign = 'center';
             c.textBaseline = 'middle';
-            c.font = '16px sans-serif';
+            c.font = `16px ${FONT_FAMILY}`;
             c.fillText('Au', 0, 0);
             c.restore();
           }
+          if (state.priority === enemy.id) {
+            const r = ENEMY_RADIUS + 8, arm = 10;
+            c.save();
+            c.strokeStyle = COLORS.lightning;
+            c.lineWidth = 2 / scale;
+            c.beginPath();
+            for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+              const cx = enemy.position.x + sx * r, cy = enemy.position.y + sy * r;
+              c.moveTo(cx - sx * arm, cy);
+              c.lineTo(cx, cy);
+              c.lineTo(cx, cy - sy * arm);
+            }
+            c.stroke();
+            c.restore();
+          }
+          continue;
+        }
+        if (enemy.graphId !== undefined) {
+          const flashing = now < (hitFlashUntil.get(enemy.id) ?? 0);
+          const boss = state.bosses.find(b => b.id === enemy.graphId);
+          const allSameRole = boss !== undefined && state.enemies
+            .filter(e => e.graphId === boss.id).every(e => e.role === enemy.role);
+          c.save();
+          // Fullerene back nodes (rotated z<0) render at alpha 0.4,
+          // abbreviation included (U18; abbreviation link is a reading).
+          // Helix depth changes draw order only; opacity is constant (N29).
+          if (boss?.kind.startsWith('fullerene') && enemy.depthZ !== undefined && enemy.depthZ < 0) c.globalAlpha = 0.4;
+          c.translate(enemy.position.x, enemy.position.y);
+          c.scale(1, -1);
+          c.strokeStyle = flashing ? '#FFFFFF' : '#4b6973';
+          c.lineWidth = (flashing ? 2.5 : 1) / scale;
+          c.beginPath(); c.arc(0, 0, ENEMY_RADIUS, 0, Math.PI * 2); c.stroke();
+          c.fillStyle = flashing ? '#FFFFFF' : TEXT_COLOR;
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.font = `${NODE_MAIN_FONT_PX}px ${FONT_FAMILY}`;
+          c.fillText(enemy.symbol ?? enemy.glyph, 0, 0);
+          if (enemy.role && !allSameRole) {
+            // Role abbreviation: 60% size, offset 0.6x width/height to the
+            // upper right; only Cnst takes the (fixed) element color.
+            const abbr = ROLE_ABBR[enemy.role];
+            c.font = `${NODE_MAIN_FONT_PX * ROLE_ABBR_SCALE}px ${FONT_FAMILY}`;
+            const width = c.measureText(enemy.symbol ?? '').width;
+            c.fillStyle = enemy.role === 'canister' && enemy.canisterElement
+              ? COLORS[enemy.canisterElement] : TEXT_COLOR;
+            c.fillText(abbr, width * ROLE_ABBR_SCALE + 10,
+              -NODE_MAIN_FONT_PX * ROLE_ABBR_SCALE - 4);
+          }
+          c.restore();
           if (state.priority === enemy.id) {
             const r = ENEMY_RADIUS + 8, arm = 10;
             c.save();
@@ -341,7 +505,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         c.fillStyle = flashing ? '#FFFFFF' : TEXT_COLOR;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.font = '30px sans-serif';
+        c.font = `30px ${FONT_FAMILY}`;
         c.fillText(enemy.glyph, 0, 0);
         c.restore();
         if (state.priority === enemy.id) {
@@ -421,10 +585,89 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
       const y = height / 2 - (popup.position.y + 20 + 40 * ageMs / 1000) * scale;
       c.globalAlpha = ageMs <= 500 ? 1 : 1 - (ageMs - 500) / 300;
       c.fillStyle = popup.critical ? '#FF3B30' : '#FFFFFF';
-      c.font = `${popup.critical ? 20 : 16}px sans-serif`;
+      c.font = `${popup.critical ? 20 : 16}px ${FONT_FAMILY}`;
       c.fillText(formatMagnitude(popup.amount) + (popup.critical ? '！' : ''), x, y);
     }
     c.restore();
+    // Node hover panel: role -> additional info -> part -> formula, HP and
+    // capacity, actuator CD. Opposite bottom corner, leader line, no
+    // reaction prediction. Central 45-55% band keeps the previous side.
+    let hoverNodeId = '';
+    if (state && mouse) {
+      const world = { x: (mouse.x - width / 2) / scale, y: (height / 2 - mouse.y) / scale };
+      const node = state.enemies
+        .filter(e => e.graphId !== undefined && Math.hypot(e.position.x - world.x, e.position.y - world.y) <= ENEMY_RADIUS)
+        .sort((a, b) => Math.hypot(a.position.x - world.x, a.position.y - world.y)
+          - Math.hypot(b.position.x - world.x, b.position.y - world.y)
+          || (b.depthZ ?? 0) - (a.depthZ ?? 0) || a.id - b.id)[0];
+      if (node) {
+        hoverNodeId = String(node.id);
+        const screenX = width / 2 + node.position.x * scale;
+        hoverSide = hoverSideForRatio(screenX / width, hoverSide);
+        const boss = state.bosses.find(b => b.id === node.graphId);
+        const roleName = { core: 'コア', turret: 'タレット', canister: 'キャニスター', actuator: 'アクチュエーター' }[node.role ?? 'core'];
+        const additional = [
+          node.sharedGroupId ? 'HP共有' : '',
+          node.role === 'canister' && node.canisterElement
+            ? `固定属性 ${{ water: '水', fire: '火', lightning: '雷' }[node.canisterElement]}` : '',
+          node.independentNode ? '独立ノード' : '',
+          // Fullerene initial lat/lon; front/back is not shown (decided).
+          node.additionalInfo ?? '',
+          node.monomer ? `球${node.monomer}` : '',
+        ].filter(Boolean).join('・');
+        const hpRatio = node.maxHp && node.maxHp.m > 0
+          ? Math.max(0, Math.min(1, (node.hp.m / node.maxHp.m) * 10 ** (node.hp.e - node.maxHp.e))) : 0;
+        const lines = [
+          roleName,
+          ...(additional ? [additional] : []),
+          node.part ?? '',
+          node.formula ?? '',
+          `HP ${formatMagnitude(node.hp)} / ${formatMagnitude(node.maxHp ?? node.hp)} (${Math.floor(hpRatio * 100)}%)`,
+          ...(boss?.kind === 'heme' && node.role === 'actuator' && boss.hemeNextTeleportTick !== null
+            ? [`テレポートCD ${Math.max(0, (boss.hemeNextTeleportTick - state.tick) / 60).toFixed(1)}s`] : []),
+          ...(boss && node.role === 'actuator' && boss.actuatorNextTicks[node.id] !== undefined
+            ? [`${boss.nucleic ? '召喚' : '発射'}CD ${Math.max(0, (boss.actuatorNextTicks[node.id]! - state.tick) / 60).toFixed(1)}s`] : []),
+          ...(boss?.methyl ? [`属性状態 ${{ basic: '基本', changed: '変化後', third: '第3' }[boss.methyl.state]}`] : []),
+        ];
+        const panelWidth = 300, lineHeight = 20;
+        const panelHeight = lines.length * lineHeight + 34;
+        const panelX = hoverSide === 'right' ? width - panelWidth - 12 : 12;
+        const panelY = height - panelHeight - 12;
+        c.save();
+        c.strokeStyle = TEXT_COLOR;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(screenX, height / 2 - node.position.y * scale);
+        c.lineTo(panelX + panelWidth / 2, panelY);
+        c.stroke();
+        c.fillStyle = 'rgba(16,26,35,0.92)';
+        c.fillRect(panelX, panelY, panelWidth, panelHeight);
+        c.strokeRect(panelX, panelY, panelWidth, panelHeight);
+        c.fillStyle = TEXT_COLOR;
+        c.textAlign = 'left';
+        c.textBaseline = 'top';
+        c.font = `14px ${FONT_FAMILY}`;
+        lines.forEach((line, i) => c.fillText(line, panelX + 10, panelY + 8 + i * lineHeight));
+        // Capacity stacked bar in fixed water/fire/lightning order.
+        const capacityLimit = node.capacityLimit ?? node.maxHp;
+        if (node.capacity && capacityLimit) {
+          const barY = panelY + 8 + lines.length * lineHeight;
+          const barWidth = panelWidth - 20;
+          let offset = 0;
+          const fractions = capacityBarFractions(node.capacity, capacityLimit);
+          (['water', 'fire', 'lightning'] as const).forEach((element, i) => {
+            const fraction = fractions[i]!;
+            c.fillStyle = COLORS[element];
+            c.fillRect(panelX + 10 + offset * barWidth, barY, fraction * barWidth, 10);
+            offset += fraction;
+          });
+          c.strokeStyle = TEXT_COLOR;
+          c.strokeRect(panelX + 10, barY, barWidth, 10);
+        }
+        c.restore();
+      }
+    }
+    canvas.dataset.hoverNode = hoverNodeId;
     canvas.dataset.rendered = 'true';
     canvas.dataset.tick = String(state?.tick ?? 0);
     canvas.dataset.status = state?.status ?? 'prepare';
@@ -438,6 +681,8 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     canvas.dataset.blackholes = String(state?.blackholes.length ?? 0);
     canvas.dataset.orbitBits = String(state?.orbitBits.length ?? 0);
     canvas.dataset.timeScale = String(state?.timeScale ?? 1);
+    canvas.dataset.bosses = String(state?.bosses.length ?? 0);
+    canvas.dataset.bossNodes = String(state?.enemies.filter(e => e.graphId !== undefined).length ?? 0);
   }
 
   return {

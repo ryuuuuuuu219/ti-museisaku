@@ -2,12 +2,13 @@ import type { BattleConfig, BattleState, Command } from '../sim/battle';
 import { COMBAT_RULES, upgradeCatalog, type CombatLevels, type UpgradeKey } from '../sim/catalog';
 import type { FixtureKind } from '../sim/fixtures';
 import { formatMagnitude } from '../sim/numeric';
-import { additionalChance, additionalCount, au20ReplacementChance, baseDamage, enemyBase, health, shotsPerSecond, spreadDegrees } from '../sim/formulas';
+import { additionalChance, additionalCount, au20ReplacementChance, baseDamage, enchantChance, enemyBase, health, interferenceMultiplier, reactionCoefficient, reactionMultiplier, shotsPerSecond, spreadDegrees, timeMultiplier } from '../sim/formulas';
+import { effectiveTimeScale, type TimeMode } from '../sim/time-control';
 import { WAVE_TICKS } from '../sim/spawn';
 import type { Magnitude } from '../sim/numeric';
 import { linkWarnings, SLOT_COUNT, weaponEntry, type WeaponInstance } from '../sim/weapons';
 import { profileEquipment, sellPrice, type Profile } from '../sim/profile';
-import { UPGRADE_FIELDS } from '../sim/upgrades';
+import { reactionLevelsFrom, UPGRADE_FIELDS } from '../sim/upgrades';
 import { compare } from '../sim/numeric';
 import { upgradeCost } from '../sim/formulas';
 export interface SessionMetaView {
@@ -15,6 +16,8 @@ export interface SessionMetaView {
   readonly saveMessage: string;
   readonly savePending: boolean;
   readonly saveCorrupt: boolean;
+  readonly timeMode: TimeMode;
+  readonly qolMultiplier: number;
 }
 export interface StartRequest {
   readonly mode:'test'|'normal'; readonly seed:number; readonly tier:number;
@@ -22,20 +25,23 @@ export interface StartRequest {
 }
 export interface Actions {
   start(request:StartRequest):void; command(command:Command):void; fixture(kind:FixtureKind):void;
+  setTimeMode(mode:TimeMode):void;
   restart():void; prepare():void; exportReplay():void;
   equip(instanceId:number,slot:number):void; unequip(slot:number):void;
   buy(fieldId:string):void; sell(instanceId:number):void;
   retrySave():void; exportSave():void; importSave(text:string):void; resetSave():void;
 }
 const ELEMENT_NAME={water:'水',fire:'火',lightning:'雷'} as const;
+const SHARE_NAMES=['威力','回転','規模','弾数'] as const;
 function weaponLabel(instance:WeaponInstance):string{
   const entry=weaponEntry(instance.entryId);
   const link=instance.linkedSlot!==null?` 連接先→${instance.linkedSlot}`:'';
-  return `${entry.name}（${ELEMENT_NAME[instance.element]}）P${instance.points.toFixed(1)}${link}`;
+  const shares=instance.shares.map((share,i)=>`${SHARE_NAMES[i]}${Math.round(share*100)}%`).join('・');
+  return `${entry.name}（${ELEMENT_NAME[instance.element]}）P${instance.points.toFixed(1)} 分配 ${shares}${link}`;
 }
 export function mountShell(root:HTMLElement,actions:Actions){
   root.innerHTML=`<main class="shell">
-  <header class="topbar"><div class="identity"><span class="mark">反</span><div><p class="eyebrow">REACTION TOWER DEFENSE</p><h1>反応TD</h1></div></div><span class="badge">フェーズ05 / 超兵器10種の統合</span></header>
+  <header class="topbar"><div class="identity"><span class="mark">反</span><div><p class="eyebrow">REACTION TOWER DEFENSE</p><h1>反応TD</h1></div></div><span class="badge">フェーズ09 / 全強化・時間制御・正式UI</span></header>
   <section class="workspace"><div class="section-heading"><div><p class="eyebrow">01 / COMBAT LAB</p><h2>中央タワー戦闘</h2></div><span id="status" role="status">準備</span></div>
   <form id="setup"><div class="controls"><label>モード<select name="mode"><option value="normal">通常（ウェーブ）</option><option value="test">戦闘試験</option></select></label>
   <label>ティア<select name="tier">${[1,2,3,4,5,6].map(x=>`<option value="${x}">T${x}</option>`).join('')}</select></label>
@@ -48,13 +54,15 @@ export function mountShell(root:HTMLElement,actions:Actions){
     <div class="tower-hp"><div class="gauge" id="tower-hp-gauge" role="img" aria-label="タワーHPゲージ"><div class="gauge-ghost" id="tower-hp-ghost"></div><div class="gauge-fill" id="tower-hp-fill"></div></div><span id="hp">HP —</span></div>
     <div class="hud-row"><span id="basic-damage">基本ダメージ（1ヒット） —</span></div>
     <div class="wave-progress"><div class="gauge" id="wave-progress-bar" role="img" aria-label="ウェーブプログレスバー"><div class="gauge-fill wave-fill" id="wave-progress-fill"></div></div><span id="wave">W —</span></div>
+    <div class="hud-row"><span id="boss">ボス —</span></div>
     <div class="hud-row"><span id="reward">報酬倍率 — · 獲得通貨 — · 所持通貨 —</span><span id="aiming"></span><span id="timescale"></span></div>
+    <div class="controls" id="time-controls" aria-label="時間操作"><button type="button" data-time-mode="pause" aria-pressed="false">一時停止</button><button type="button" data-time-mode="normal" aria-pressed="true">等速</button><button type="button" data-time-mode="fast" aria-pressed="false">強化倍速</button></div>
     <div class="weapon-slots" id="weapon-slots" aria-label="超兵器スロット">${Array.from({length:SLOT_COUNT},(_,i)=>`<button type="button" id="weapon-slot-${i}" data-weapon-slot="${i}">${i+1} 空き</button>`).join('')}</div>
   </div>
   <div id="settlement" class="settlement" hidden></div>
   <details id="upgrade-box"><summary>永続強化（ラン外のみ・次のランへ反映）</summary>
     <p class="hint" id="upgrade-currency"></p><div id="upgrades"></div></details>
-  <details id="inventory-box"><summary>所持超兵器・装備・売却</summary><div id="inventory"></div></details>
+  <details id="inventory-box"><summary>所持超兵器・装備・売却</summary><p class="hint" id="equipped-summary"></p><div id="inventory"></div></details>
   <details id="save-box"><summary>保存データ（エクスポート／インポート）</summary>
     <p class="hint" id="save-status" role="status"></p>
     <div class="controls">
@@ -68,12 +76,13 @@ export function mountShell(root:HTMLElement,actions:Actions){
   <div class="controls" id="battle-controls"><button type="button" data-element="water">水 [1]</button><button type="button" data-element="fire">火 [2]</button><button type="button" data-element="lightning">雷 [3]</button><button type="button" id="withdraw">撤退</button><button type="button" id="restart">再開始</button><button type="button" id="prepare">準備へ</button></div>
   <p id="counts" class="hint">射撃 0 · 追加弾 0 · 命中 0 · 撃破 0 · 被弾 0</p><p id="shot-stats" class="hint"></p>
   <details open><summary>開発用の試験条件</summary><p>W1固定・自動スポーンなし。初弾は対象取得時、通常弾は点状。命中・撃破 → 接触 → 回復の順で処理します。</p>
-  <div class="controls"><button type="button" data-fixture="targets">試験：静止□を2体配置</button><button type="button" data-fixture="approach">試験：接近□を2体配置</button><button type="button" data-fixture="contact">試験：現在HPの25%被弾</button><button type="button" data-fixture="failure">試験：致死被弾</button><button type="button" data-fixture="swarm">試験：150体配置</button><button type="button" id="replay">再現ログ保存</button></div>
+  <div class="controls"><button type="button" data-fixture="targets">試験：静止□を2体配置</button><button type="button" data-fixture="approach">試験：接近□を2体配置</button><button type="button" data-fixture="contact">試験：現在HPの25%被弾</button><button type="button" data-fixture="failure">試験：致死被弾</button><button type="button" data-fixture="swarm">試験：150体配置</button><button type="button" id="spawn-methyl">試験：メチルオレンジ出現</button><button type="button" id="spawn-heme">試験：ヘム出現</button><button type="button" id="spawn-polyethylene">試験：ポリエチレン出現</button><button type="button" id="spawn-rna">試験：RNA出現</button><button type="button" id="spawn-fullerene">試験：(C59N)2出現</button><button type="button" id="spawn-dna">試験：DNA出現</button><button type="button" id="spawn-unknown">試験：Unknown出現</button><button type="button" id="replay">再現ログ保存</button></div>
   <p>敵クリックで優先、空白クリックで解除。水・火・雷は次弾から。敵の被弾円は20U、タワーは${COMBAT_RULES.towerRadius}U、回復は毎秒。静止・被弾・150体は専用データです。被弾/150体試験の敵HPは1e100。接近□には確定したT/W速度補正を適用します。</p>
   <p>追加弾は発射ごとに判定し、奇数IDは＋散布角・偶数IDは－散布角。同方向の弾は重なります。通常モードは18秒ウェーブ・13プリセット・化学反応が接続済みです。超兵器はラン終了時の抽選で取得し、装備して次のランで使えます。</p></details>
-  </section><footer class="page-footer">Web / K00–K11 · フェーズ05の検証画面（ボス未実装の周回試作）</footer></main>`;
+  </section><footer class="page-footer">Web / K00–K18 · フェーズ09の検証画面（エリート実体は白金以外）</footer></main>`;
   const find=<T extends HTMLElement>(selector:string)=>{const el=root.querySelector<T>(selector);if(!el)throw new Error(selector);return el;};
   const canvas=find<HTMLCanvasElement>('canvas'),form=find<HTMLFormElement>('#setup');
+  let lastMeta:SessionMetaView|null=null;
   const reportError=(message:string)=>{const el=find('#error');el.textContent=message?`実装上の制限により進行を停止しました。値は切り捨てていません。${message}`:'';el.hidden=!message;};
   form.addEventListener('submit',event=>{
     event.preventDefault();if(!form.reportValidity())return;
@@ -81,7 +90,14 @@ export function mountShell(root:HTMLElement,actions:Actions){
     if(element!=='water'&&element!=='fire'&&element!=='lightning')return;
     const levels=Object.fromEntries(upgradeCatalog.map(([key])=>[key,Number(data.get(key))])) as Record<UpgradeKey,number>;
     const mode=data.get('mode')==='test'?'test':'normal';
-    const testConfig:BattleConfig={...levels as CombatLevels,mode,seed:Number(data.get('seed')),tier:Number(data.get('tier')),element};
+    const saved=lastMeta?.profile.levels??{};
+    const testConfig:BattleConfig={...levels as CombatLevels,mode,seed:Number(data.get('seed')),tier:Number(data.get('tier')),element,
+      reactionCoefficientLevel:saved.reactionCoefficientLevel??0,
+      reactionLevels:reactionLevelsFrom(saved),
+      enchantA:saved.enchantA??0,enchantB:saved.enchantB??0,
+      interferenceHpA:saved.interferenceHpA??0,interferenceHpB:saved.interferenceHpB??0,
+      interferenceCapacityA:saved.interferenceCapacityA??0,interferenceCapacityB:saved.interferenceCapacityB??0,
+      timeA:saved.timeA??0,timeB:saved.timeB??0};
     try{actions.start({mode,seed:Number(data.get('seed')),tier:Number(data.get('tier')),element,testConfig:mode==='test'?testConfig:null});}catch(error){reportError(error instanceof Error?error.message:String(error));}
   });
   root.querySelectorAll<HTMLButtonElement>('[data-element]').forEach(button=>button.addEventListener('click',()=>{
@@ -90,9 +106,20 @@ export function mountShell(root:HTMLElement,actions:Actions){
   root.querySelectorAll<HTMLButtonElement>('[data-fixture]').forEach(button=>button.addEventListener('click',()=>{
     const kind=button.dataset.fixture;if(kind==='targets'||kind==='approach'||kind==='contact'||kind==='failure'||kind==='swarm')actions.fixture(kind);
   }));
+  root.querySelectorAll<HTMLButtonElement>('[data-time-mode]').forEach(button=>button.addEventListener('click',()=>{
+    const mode=button.dataset.timeMode;
+    if(mode==='pause'||mode==='normal'||mode==='fast')actions.setTimeMode(mode);
+  }));
   root.querySelectorAll<HTMLButtonElement>('[data-weapon-slot]').forEach(button=>button.addEventListener('click',()=>{
     actions.command({type:'weapon',slot:Number(button.dataset.weaponSlot)});
   }));
+  find('#spawn-methyl').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'methyl-orange',angle:0.8,distance:600}));
+  find('#spawn-heme').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'heme',angle:2.4,distance:600}));
+  find('#spawn-polyethylene').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'polyethylene',angle:0.8,distance:600}));
+  find('#spawn-rna').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'rna',angle:2.4,distance:600}));
+  find('#spawn-fullerene').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'fullerene-c59n2',angle:1.6,distance:600}));
+  find('#spawn-dna').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'dna',angle:0.8,distance:900}));
+  find('#spawn-unknown').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'unknown',angle:2.4,distance:900}));
   find('#withdraw').addEventListener('click',()=>actions.command({type:'withdraw'}));find('#restart').addEventListener('click',actions.restart);
   find('#prepare').addEventListener('click',actions.prepare);find('#replay').addEventListener('click',actions.exportReplay);
   find('#save-retry').addEventListener('click',actions.retrySave);
@@ -111,10 +138,13 @@ export function mountShell(root:HTMLElement,actions:Actions){
   let inventorySignature='';
   const renderInventory=(meta:SessionMetaView,active:boolean)=>{
     const profile=meta.profile;
-    const signature=JSON.stringify([profile.inventory.map(w=>w.id),profile.equipment,
+    const signature=JSON.stringify([profile.inventory,profile.equipment,
       profile.sellMultiplier.coefficient,profile.sellMultiplier.scale,active]);
     if(signature===inventorySignature)return;
     inventorySignature=signature;
+    const equipped=profileEquipment(profile);
+    set('#equipped-summary','装備中：'+equipped.map((instance,i)=>
+      `スロット${i+1} ${instance?weaponLabel(instance):'空き'}`).join(' ／ '));
     const box=find('#inventory');
     if(profile.inventory.length===0){box.innerHTML='<p class="hint">まだ所持していません。ランを終了すると1個抽選します。</p>';return;}
     box.innerHTML=profile.inventory.map(instance=>{
@@ -157,8 +187,25 @@ export function mountShell(root:HTMLElement,actions:Actions){
       const disabled=active||capped||!affordable||field.disabledReason!==null;
       const heading=field.group!==group?`<h3>${field.group}</h3>`:'';
       group=field.group;
-      const note=field.disabledReason?` <span class="hint">${field.disabledReason}</span>`
-        :capped?' <span class="hint">上限レベル</span>':'';
+      const levels=profile.levels;
+      const effect=field.id.startsWith('interferenceHp')
+        ?` 現在 -${((1-interferenceMultiplier(levels.interferenceHpA??0,levels.interferenceHpB??0))*100).toFixed(3)}%`
+        :field.id.startsWith('interferenceCapacity')
+        ?` 現在 -${((1-interferenceMultiplier(levels.interferenceCapacityA??0,levels.interferenceCapacityB??0))*100).toFixed(3)}%`
+        :field.id.startsWith('enchant')
+        ?` 現在 ${(enchantChance(levels.enchantA??0,levels.enchantB??0)*100).toFixed(4)}%`
+        :field.id.startsWith('time')
+        ?` 現在 ×${timeMultiplier(levels.timeA??0,levels.timeB??0).toFixed(3)}`
+        :field.id==='reactionCoefficientLevel'
+        ?` 現在 ×${reactionCoefficient(level).toFixed(3)}`
+        :field.id.startsWith('reaction.')
+        ?` 現在 m×${reactionMultiplier(levels[field.id.replace(/\.[ab]$/,'.a')]??0,levels[field.id.replace(/\.[ab]$/,'.b')]??0).toFixed(1)}`
+        :'';
+      const note=(field.disabledReason?` <span class="hint">${field.disabledReason}</span>`
+        :capped?' <span class="hint">上限レベルです</span>'
+        :active?' <span class="hint">戦闘中は購入できません</span>'
+        :!affordable?' <span class="hint">通貨が不足しています</span>':'')
+        +(effect?` <span class="hint">${effect}</span>`:'');
       return `${heading}<div class="inventory-row"><span>${field.name} Lv${level}${field.cap!==null?`/${field.cap}`:''} · 次のコスト ${formatMagnitude(cost)}${note}</span>`
         +`<button type="button" data-buy="${field.id}" ${disabled?'disabled':''}>購入</button></div>`;
     }).join('');
@@ -167,6 +214,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
     }));
   };
   return {canvas,reportError,update(state:BattleState|null,meta:SessionMetaView){
+    lastMeta=meta;
     const active=state?.status==='battle';form.hidden=!!state;
     set('#status',!state?'準備':state.status==='battle'?'戦闘中':state.status==='failed'?'失敗':'撤退完了');
     const maxHp=state?health(state.config.healthLevel):null;
@@ -183,14 +231,44 @@ export function mountShell(root:HTMLElement,actions:Actions){
     set('#basic-damage',state?`基本ダメージ（1ヒット） ${formatMagnitude(baseDamage(state.config.damageLevel))}`:'基本ダメージ（1ヒット） —');
     setWidth('#wave-progress-fill',state&&state.config.mode==='normal'?state.waveTick/WAVE_TICKS:0);
     set('#element',state?`属性 ${state.element==='water'?'水':state.element==='fire'?'火':'雷'}`:'属性 —');
-    set('#priority',`優先対象 ${state?.priority??'なし'}`);
+    const priorityEnemy=state?.priority!=null?state.enemies.find(e=>e.id===state.priority):undefined;
+    set('#priority',priorityEnemy
+      ?`優先対象 ${priorityEnemy.symbol??priorityEnemy.glyph}${priorityEnemy.part?`（${priorityEnemy.part}）`:''} HP${priorityEnemy.maxHp&&priorityEnemy.maxHp.m>0?Math.floor(magnitudeRatio(priorityEnemy.hp,priorityEnemy.maxHp)*100):100}%`
+      :'優先対象 なし');
     set('#wave',state?(state.config.mode==='normal'?`W${state.wave} · ${state.presetId??''} · 敵${state.enemies.length} · 反応${state.reactions}`:'W1（固定試験）'):'W —');
+    set('#boss',state&&state.bosses.length>0?state.bosses.map(boss=>{
+      const phase=boss.phase==='approach'?'接近':boss.phase==='stationary'?'静止':'突撃';
+      const methyl=boss.methyl?` · 属性状態${{basic:'基本',changed:'変化後',third:'第3'}[boss.methyl.state]}`:'';
+      const nodes=state.enemies.filter(e=>e.graphId===boss.id);
+      const core=nodes.find(e=>e.role==='core');
+      const coreHp=core?.maxHp&&core.maxHp.m>0?`・コアHP${Math.floor(magnitudeRatio(core.hp,core.maxHp)*100)}%`:'';
+      return `${boss.name}（${phase}・W${boss.spawnWave}出現・ノード残存${nodes.length}/${boss.nodeEnemyIds.length}${coreHp}${methyl}）`;
+    }).join(' / '):state&&state.bossSchedule.length>0
+      ?`直近の抽選 W${state.bossSchedule[state.bossSchedule.length-1]!.wave} ${state.bossSchedule[state.bossSchedule.length-1]!.name}${state.bossSchedule[state.bossSchedule.length-1]!.spawned?'':'（未実装・出現なし）'}`
+      :'ボス —');
     set('#counts',state?`射撃 ${state.shots} · 追加弾 ${state.additionalShots} · 命中 ${state.hits} · 撃破 ${state.kills} · 被弾 ${state.contacts}`:'射撃 0 · 追加弾 0 · 命中 0 · 撃破 0 · 被弾 0');
     const cfg=state?.config;
     set('#shot-stats',cfg?`${shotsPerSecond(cfg.shotA,cfg.shotB).toFixed(3)}発/秒 · 追加弾 ${additionalCount(cfg.countA,cfg.countB).toFixed(3)}発 · 発生率 ${(additionalChance(cfg.chanceA,cfg.chanceB)*100).toFixed(3)}% · 散布角 ${spreadDegrees(cfg.spreadA,cfg.spreadB).toFixed(3)}°`:'');
     set('#reward',state?`報酬倍率 ${formatMagnitude(state.rewardMultiplier)} · 獲得通貨 ${formatMagnitude(state.currency)} · 所持通貨 ${formatMagnitude(meta.profile.currency)}`:`所持通貨 ${formatMagnitude(meta.profile.currency)}`);
     set('#aiming',state?.aimingSlot!==null&&state?.aimingSlot!==undefined?`座標指定中（スロット${state.aimingSlot+1}）`:'');
-    set('#timescale',state&&state.unify?`時間倍率 ×${state.timeScale.toFixed(2)}（統一 ${ELEMENT_NAME[state.unify.element]} · 残り${(state.unify.remainingTicks/60).toFixed(1)}s）`:'');
+    const effective=state?effectiveTimeScale(meta.timeMode,meta.qolMultiplier,state.timeScale):1;
+    const modeName=meta.timeMode==='pause'?'一時停止':meta.timeMode==='fast'?`強化倍速 ×${meta.qolMultiplier.toFixed(2)}`:'等速';
+    set('#timescale',state
+      ?`時間倍率 ×${effective.toFixed(2)}（${modeName}${state.unify?` · 統一 ${ELEMENT_NAME[state.unify.element]} ×${state.timeScale.toFixed(2)} 残り${(state.unify.remainingTicks/60).toFixed(1)}s`:''}）`
+      :'');
+    canvas.dataset.timeMode=meta.timeMode;
+    canvas.dataset.effectiveTimeScale=String(effective);
+    root.querySelectorAll<HTMLButtonElement>('[data-time-mode]').forEach(button=>{
+      const selected=button.dataset.timeMode===meta.timeMode;
+      button.setAttribute('aria-pressed',String(selected));
+      button.classList.toggle('active',selected);
+      button.disabled=!active;
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-element]').forEach(button=>{
+      const selected=state!==null&&button.dataset.element===state.element;
+      button.setAttribute('aria-pressed',String(selected));
+      button.classList.toggle('active',selected);
+    });
     const warnings=new Map(linkWarnings((state?.weaponSlots.map(w=>w.instance)??profileEquipment(meta.profile))).map(w=>[w.slot,w.reason]));
     for(let i=0;i<SLOT_COUNT;i++){
       const button=find<HTMLButtonElement>(`#weapon-slot-${i}`);
@@ -228,7 +306,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
     find<HTMLButtonElement>('#save-export').disabled=active;
     find<HTMLInputElement>('#save-import').disabled=active;
     find<HTMLButtonElement>('#save-reset').disabled=active;
-    root.querySelectorAll<HTMLButtonElement>('[data-fixture],[data-element],#withdraw').forEach(b=>{b.disabled=!active;});
+    root.querySelectorAll<HTMLButtonElement>('[data-fixture],[data-element],#withdraw,#spawn-methyl,#spawn-heme,#spawn-polyethylene,#spawn-rna,#spawn-fullerene,#spawn-dna,#spawn-unknown').forEach(b=>{b.disabled=!active;});
     find<HTMLButtonElement>('#restart').disabled=!state;find<HTMLButtonElement>('#replay').disabled=!state;
   },dispose:()=>root.replaceChildren()};
 }

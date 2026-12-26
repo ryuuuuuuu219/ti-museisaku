@@ -153,6 +153,12 @@ export function battleConfigFromProfile(
     reactionLevels: reactionLevelsFrom(profile.levels),
     enchantA: profile.levels.enchantA ?? 0,
     enchantB: profile.levels.enchantB ?? 0,
+    interferenceHpA: profile.levels.interferenceHpA ?? 0,
+    interferenceHpB: profile.levels.interferenceHpB ?? 0,
+    interferenceCapacityA: profile.levels.interferenceCapacityA ?? 0,
+    interferenceCapacityB: profile.levels.interferenceCapacityB ?? 0,
+    timeA: profile.levels.timeA ?? 0,
+    timeB: profile.levels.timeB ?? 0,
     weapons: profileEquipment(profile),
   };
 }

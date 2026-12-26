@@ -2,14 +2,23 @@ import { upgradeCatalog, type CombatLevels, type UpgradeKey } from './catalog';
 import type { ReactionKind } from './battle';
 
 /**
- * Purchasable upgrade fields (phase04 / K09).
+ * Purchasable upgrade fields (phase04 / K09, phase09 / K17).
  * Sources: めも/03_強化要素/01_強化共通ルールと試算条件.txt (tower 3,
  * base shot 8, attribute = reaction coefficient + 9 reaction multipliers,
  * all bought outside runs), 02_タワー.txt, 03_ベースショット.txt (A01 a/b
  * caps), 04_属性と反応係数.txt (U22 independent a/b, N07 quench),
- * 07_強化コスト.txt (common cost 100*10^(level/100)).
- * Enemy interference and QoL fields are not part of K09 and are not sold here.
- * The S01 enchant a/b levels are stored but have no purchase item in K09.
+ * 05_敵ステータス干渉.txt (HP / capacity correction, S01 integrated rate),
+ * 06_QoL.txt (S02 time multiplier), 07_強化コスト.txt (common cost
+ * 100*10^(level/100)).
+ * Provisional readings (phase09, reported for confirmation):
+ * - The S01 enchant rate and the Au20 cargo overspawn rate share one a/b
+ *   pair (enchantA/enchantB, stored since phase04); whether the two items
+ *   share levels or are independent is undecided (Q16), so one purchase
+ *   item drives both judgments, as before.
+ * - Interference and QoL levels have no stated cap in the memo; the
+ *   formulas cap themselves (-99.9% correction, time multiplier max 10).
+ * - The ^(2/3) interference candidate (N62) is not adopted; the existing
+ *   formula is used as-is.
  */
 
 export const REACTION_KINDS: readonly ReactionKind[] = [
@@ -33,7 +42,7 @@ export const REACTION_LABELS: Readonly<Record<ReactionKind, string>> = {
 /** N07: quench takes no multiplier m, so its multiplier upgrade has no effect. */
 export const QUENCH_DISABLED_REASON = '急冷破砕には反応時ダメージ倍率が掛からないため、効果がなく購入できません';
 
-export type UpgradeGroup = 'タワー' | 'ベースショット' | '属性';
+export type UpgradeGroup = 'タワー' | 'ベースショット' | '属性' | '敵ステータス干渉' | 'QoL';
 
 export interface UpgradeField {
   readonly id: string;
@@ -71,18 +80,24 @@ export const UPGRADE_FIELDS: readonly UpgradeField[] = Object.freeze([
       disabledReason: kind === 'fire>water' ? QUENCH_DISABLED_REASON : null,
     },
   ])),
+  { id: 'interferenceHpA', name: 'HP補正 a', group: '敵ステータス干渉', cap: null, disabledReason: null },
+  { id: 'interferenceHpB', name: 'HP補正 b', group: '敵ステータス干渉', cap: null, disabledReason: null },
+  { id: 'interferenceCapacityA', name: '属性キャパシティ補正 a', group: '敵ステータス干渉', cap: null, disabledReason: null },
+  { id: 'interferenceCapacityB', name: '属性キャパシティ補正 b', group: '敵ステータス干渉', cap: null, disabledReason: null },
+  { id: 'enchantA', name: '属性エンチャント／貨物船オーバースポーン率 a', group: '敵ステータス干渉', cap: null, disabledReason: null },
+  { id: 'enchantB', name: '属性エンチャント／貨物船オーバースポーン率 b', group: '敵ステータス干渉', cap: null, disabledReason: null },
+  { id: 'timeA', name: 'タイムスケール a', group: 'QoL', cap: null, disabledReason: null },
+  { id: 'timeB', name: 'タイムスケール b', group: 'QoL', cap: null, disabledReason: null },
 ]);
 
 export function upgradeField(id: string): UpgradeField | undefined {
   return UPGRADE_FIELDS.find(f => f.id === id);
 }
 
-/** All stored level fields, including non-purchasable S01 enchant a/b. */
-export const LEVEL_FIELD_IDS: readonly string[] = Object.freeze([
-  ...UPGRADE_FIELDS.map(f => f.id),
-  'enchantA',
-  'enchantB',
-]);
+/** All stored level fields; every field is purchasable since phase09. */
+export const LEVEL_FIELD_IDS: readonly string[] = Object.freeze(
+  UPGRADE_FIELDS.map(f => f.id),
+);
 
 export type LevelMap = Readonly<Record<string, number>>;
 
