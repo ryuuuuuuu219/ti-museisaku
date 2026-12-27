@@ -50,20 +50,25 @@ describe('graph definitions (K13 検算)', () => {
 });
 
 describe('graph common mechanism (K12)', () => {
-  it('allocates total HP / node count, shared core pool, and counts 1 active', () => {
+  it('part HP is role-based on reference R, shared core pool R x20, counts 1 active', () => {
     let s = createBattle(config);
     s = advanceBattle(s, [{ type: 'spawn-graph', kind: 'test-graph', angle: 0, distance: 1400 }]);
     const boss = s.bosses[0]!;
     expect(boss.phase).toBe('approach');
-    // Tier1 wave1: enemyBase (1+1) x10^(1/50), core category HP x20.
-    expect(scalar(boss.totalHp)).toBeCloseTo(2 * 10 ** (1 / 50) * 20, 6);
+    // Tier1 wave1 reference R = enemyBase (1+1) x10^(1/50). Part HP
+    // (2026-12-27): core pool R x20 for the whole shared group,
+    // canister R x1.5, actuator R x15, turret R x1. totalHp is only
+    // the sum of part maxima with the shared pool counted once.
+    const reference = 2 * 10 ** (1 / 50);
+    expect(scalar(boss.totalHp)).toBeCloseTo(reference * (20 + 1 + 1.5 + 15), 6);
     const nodes = s.enemies.filter(e => e.graphId === boss.id);
     expect(nodes).toHaveLength(5);
-    for (const node of nodes.filter(e => e.role !== 'core')) {
-      expect(scalar(node.maxHp!)).toBeCloseTo(scalar(boss.totalHp) / 5, 6);
-    }
-    for (const node of nodes.filter(e => e.role === 'core')) {
-      expect(scalar(node.maxHp!)).toBeCloseTo(scalar(boss.totalHp) / 5 * 2, 6);
+    const expected: Record<string, number> = {
+      core: 20, canister: 1.5, actuator: 15, turret: 1,
+    };
+    for (const node of nodes) {
+      expect(scalar(node.maxHp!)).toBeCloseTo(reference * expected[node.role!]!, 6);
+      expect(scalar(node.capacityLimit!)).toBeCloseTo(scalar(node.maxHp!), 6);
     }
     expect(countedActiveCount(s.enemies, s.bosses)).toBe(1);
     // Approach at 100 U/s x speed correction, then stationary at range x1.2
@@ -76,17 +81,20 @@ describe('graph common mechanism (K12)', () => {
     for (const core of cores) expect(core.position.x).toBeCloseTo(600, 6);
   });
 
-  it('methyl pool is total/3 and independent H is total/36 outside the denominator', () => {
+  it('methyl core pool is R x20 and independent H follows the actuator value', () => {
     let s = createBattle(config);
     s = advanceBattle(s, [{ type: 'spawn-graph', kind: 'methyl-orange', angle: 0, distance: 600 }]);
     const boss = s.bosses[0]!;
     const cores = s.enemies.filter(e => e.graphId === boss.id && e.role === 'core');
     expect(cores).toHaveLength(12);
-    expect(scalar(cores[0]!.maxHp!)).toBeCloseTo(scalar(boss.totalHp) / 3, 6);
+    const reference = 2 * 10 ** (1 / 50);
+    expect(scalar(cores[0]!.maxHp!)).toBeCloseTo(reference * 20, 6);
     const orbitH = s.enemies.filter(e => e.graphId === boss.id && e.independentNode);
     expect(orbitH).toHaveLength(3);
     for (const h of orbitH) {
-      expect(scalar(h.maxHp!)).toBeCloseTo(scalar(boss.totalHp) / 36, 6);
+      // Reading: independent H is role actuator, so R x15 (the old
+      // total/36 allocation is abolished; awaiting confirmation).
+      expect(scalar(h.maxHp!)).toBeCloseTo(reference * 15, 6);
       expect(Math.hypot(h.position.x - boss.center.x, h.position.y - boss.center.y)).toBeCloseTo(500, 4);
     }
     expect(countedActiveCount(s.enemies, s.bosses)).toBe(1);
@@ -122,8 +130,9 @@ describe('graph common mechanism (K12)', () => {
     expect(s.events.filter(e => e.type === 'enemy-death' && e.glyph === 'Na')).toHaveLength(1);
     expect(scalar(s.currency)).toBe(currencyBefore);
     expect(s.enemies.some(e => e.id === canister.id)).toBe(false);
-    // The neighbor inside 100U took the explosion (own max HP x1)
-    // plus the reaction AoE.
+    // The neighbor inside 100U is a non-graph enemy, so the canister
+    // explosion (canister/turret parts only since 2026-12-27) does
+    // not hit it; the capacity reaction AoE still does.
     const neighbor = s.enemies.find(e => e.id === 900)!;
     expect(scalar(neighbor.hp)).toBeLessThan(100000 - 1);
   });
@@ -140,6 +149,38 @@ describe('graph common mechanism (K12)', () => {
     // Core reward once: increment 0.5 x10^tier = 5, reward 150 x 5 = 750.
     expect(scalar(s.currency)).toBeCloseTo(750, 6);
     expect(s.events.filter(e => e.type === 'enemy-death' && e.glyph === 'C')).toHaveLength(1);
+  });
+
+  it('canister explosion is R x1 and damages only canister/turret parts', () => {
+    const part = (id: number, role: NonNullable<Enemy['role']>, x: number): Enemy => ({
+      ...normalEnemy(id, 'cross', 1, 1, { x, y: 0 }),
+      hp: magnitude(100), maxHp: magnitude(100), speed: 0, role,
+      capacity: { water: magnitude(0), fire: magnitude(0), lightning: magnitude(0) },
+      capacityLimit: magnitude(100),
+    });
+    const source: Enemy = {
+      ...part(1, 'canister', 300), hp: magnitude(0.5), canisterElement: 'fire',
+    };
+    let s = createBattle({ ...config, speedLevel: 1000 });
+    s = advanceBattle(s, [
+      { type: 'spawn-test', enemy: source },
+      { type: 'spawn-test', enemy: part(2, 'turret', 350) },
+      { type: 'spawn-test', enemy: { ...part(3, 'canister', 360), canisterElement: 'water' } },
+      { type: 'spawn-test', enemy: part(4, 'core', 370) },
+      { type: 'spawn-test', enemy: part(5, 'actuator', 380) },
+      { type: 'spawn-test', enemy: { ...normalEnemy(6, 'cross', 1, 1, { x: 390, y: 0 }),
+        hp: magnitude(100), maxHp: magnitude(100), speed: 0 } },
+    ]);
+    // Base shot kills the source canister; its explosion (reference
+    // R = 2 x10^(1/50) at T1/W1, no m) hits only canister/turret.
+    const reference = 2 * 10 ** (1 / 50);
+    expect(s.enemies.some(e => e.id === 1)).toBe(false);
+    expect(scalar(s.enemies.find(e => e.id === 2)!.hp)).toBeCloseTo(100 - reference, 6);
+    expect(scalar(s.enemies.find(e => e.id === 3)!.hp)).toBeCloseTo(100 - reference, 6);
+    for (const id of [4, 5, 6]) {
+      expect(scalar(s.enemies.find(e => e.id === id)!.hp)).toBeCloseTo(100, 6);
+    }
+    expect(s.events.some(e => e.type === 'explosion' && e.element === 'fire' && e.radius === 100)).toBe(true);
   });
 
   it('turrets fire uncounted enemy projectiles', () => {

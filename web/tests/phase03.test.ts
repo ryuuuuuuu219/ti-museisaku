@@ -4,7 +4,7 @@ import { normalEnemy, ZERO_LEVELS } from '../src/sim/catalog';
 import { compare, magnitude } from '../src/sim/numeric';
 import { createSeededRandom } from '../src/sim/random';
 import {
-  drawWeaponInstance, dropTable, linkWarnings, validateEquipment, weaponPerformance,
+  drawWeaponInstance, dropTable, linkWarnings, validateEquipment, weaponDropEligible, weaponPerformance,
   type WeaponEntryId, type WeaponInstance,
 } from '../src/sim/weapons';
 
@@ -190,16 +190,49 @@ describe('rewards and settlement (K08)', () => {
     expect(scalar(s.rewardMultiplier)).toBeCloseTo(0.2);
     expect(scalar(s.currency)).toBeCloseTo(0.3);
   });
-  it('withdrawal settles once and draws one weapon', () => {
+  it('withdrawal settles once; no weapon below the drop conditions', () => {
     let s = createBattle({ ...config, mode: 'normal' });
     s = advanceBattle(s, [{ type: 'withdraw' }, { type: 'withdraw' }]);
     expect(s.status).toBe('withdrawn');
     expect(s.settlement).not.toBeNull();
     expect(s.settlement!.reason).toBe('withdrawn');
     expect(s.settlement!.reachedWave).toBe(1);
-    expect(s.settlement!.weapon.points).toBeCloseTo(10 + 10 * (1 + (1 / 50) ** (2 / 3)));
+    // Drop conditions (2026-12-27): reached wave >= 10 and reward
+    // multiplier >= 1. W1 / multiplier 0 draws nothing.
+    expect(s.settlement!.weapon).toBeNull();
     const again = advanceBattle(s, [{ type: 'withdraw' }]);
     expect(again).toBe(s); // terminal state: no second settlement or draw
+  });
+  it('weapon drop conditions: both bounds inclusive, currency still settles', () => {
+    expect(weaponDropEligible(10, magnitude(1))).toBe(true);
+    expect(weaponDropEligible(9, magnitude(1))).toBe(false);
+    expect(weaponDropEligible(10, magnitude(0.999))).toBe(false);
+    expect(weaponDropEligible(11, magnitude(2))).toBe(true);
+    const settleAt = (wave: number, multiplier: number) => {
+      const base = createBattle({ ...config, mode: 'normal' });
+      return advanceBattle(
+        { ...base, wave, rewardMultiplier: magnitude(multiplier), currency: magnitude(123) },
+        [{ type: 'withdraw' }],
+      );
+    };
+    // Boundary exactly W10 / multiplier 1: draws one weapon.
+    const boundary = settleAt(10, 1);
+    expect(boundary.settlement!.weapon).not.toBeNull();
+    expect(boundary.settlement!.weapon!.points)
+      .toBeCloseTo(10 + 10 * (1 + (10 / 50) ** (2 / 3)));
+    // Wave short: no draw, currency settlement unchanged.
+    const shortWave = settleAt(9, 5);
+    expect(shortWave.settlement!.weapon).toBeNull();
+    expect(scalar(shortWave.settlement!.currency)).toBeCloseTo(123);
+    // Multiplier short: no draw, currency settlement unchanged.
+    const shortMultiplier = settleAt(20, 0.5);
+    expect(shortMultiplier.settlement!.weapon).toBeNull();
+    expect(scalar(shortMultiplier.settlement!.currency)).toBeCloseTo(123);
+    // No draw means no random consumption: rng stays at the pre-settle value.
+    const base = createBattle(config); // test mode: no other rng use this tick
+    const noDraw = advanceBattle(
+      { ...base, wave: 9, rewardMultiplier: magnitude(5) }, [{ type: 'withdraw' }]);
+    expect(noDraw.rng).toBe(base.rng);
   });
   it('failure and withdrawal in the same tick settle once as failure', () => {
     let s = createBattle(config);
@@ -219,9 +252,10 @@ describe('rewards and settlement (K08)', () => {
     expect(scalar(s.settlement!.currency)).toBeGreaterThan(0);
   });
   it('acquired weapon can be equipped and used in the next run', () => {
-    let s = createBattle({ ...config, mode: 'normal' });
-    s = advanceBattle(s, [{ type: 'withdraw' }]);
-    const acquired = s.settlement!.weapon;
+    const base = createBattle({ ...config, mode: 'normal' });
+    let s = advanceBattle(
+      { ...base, wave: 10, rewardMultiplier: magnitude(1) }, [{ type: 'withdraw' }]);
+    const acquired = s.settlement!.weapon!;
     const next = createBattle({ ...config, weapons: [acquired, null, null, null, null] });
     expect(next.weaponSlots[0]!.instance).toEqual(acquired);
   });

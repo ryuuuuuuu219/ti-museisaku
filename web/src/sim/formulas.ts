@@ -24,7 +24,23 @@ export function enemyBase(t: number,w: number): Magnitude { tier(t);level(w);ret
  *  accumulated amount x to R*(x/H), where H is the source capacity limit.
  *  The capacity limit itself stays on the source's own HP. */
 export function reactionDamageReference(t: number,w: number): Magnitude { return enemyBase(t,w); }
+/** Boss part HP multipliers (2026-12-27 owner design): part HP is a
+ *  multiple of the reference HP R = enemyBase(tier, spawn wave), with
+ *  no category multiplier. The old allocation (total HP / body nodes,
+ *  shared pool = total / 3) is abolished. A shared group's pool maximum
+ *  is the role value itself (core pool = R x20 for the whole group,
+ *  not per core node); non-shared nodes each hold their role value.
+ *  Capacity limit H stays on the part's own HP (pool maximum for a
+ *  shared group). */
+export const bossPartHpMultipliers = {
+  core: 20, canister: 1.5, actuator: 15, turret: 1,
+} as const;
+export type BossPartRole = keyof typeof bossPartHpMultipliers;
 export function upgradeCost(l: number): Magnitude { return power10(2+level(l)/100); }
+/** Category table. Since 2026-12-27 the core row's HP x20 is no longer
+ *  a boss total to allocate: boss part HP uses bossPartHpMultipliers
+ *  against R. The core damage x4, reward increment +0.5 and reward 150
+ *  are kept as-is. Au20 keeps its gold row (HP x10 shared pool). */
 export const categories = {
   shape: [1,1,.01,1], special:[2,2,.015,1], elemental:[4,1,.02,1], core:[20,4,.5,150], projectile:[1,2,.001,0], gold:[10,0,0,200],
 } as const;

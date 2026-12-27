@@ -127,14 +127,16 @@ export function grantSettlement(
   if (profile.settledTransactions.includes(transactionKey)) {
     return { profile, ok: true, reason: 'already-settled', granted: false };
   }
-  const weapon = { ...settlement.weapon, id: profile.nextInstanceId };
+  // No weapon was drawn when the drop conditions were unmet
+  // (2026-12-27 owner decision); currency still settles exactly once.
+  const weapon = settlement.weapon ? { ...settlement.weapon, id: profile.nextInstanceId } : null;
   return {
     ...succeed({
       ...profile,
       currency: add(profile.currency, settlement.currency),
       sellMultiplier: settlement.rewardMultiplier.m > 0 ? settlement.rewardMultiplier : magnitude(1),
-      inventory: [...profile.inventory, weapon],
-      nextInstanceId: profile.nextInstanceId + 1,
+      inventory: weapon ? [...profile.inventory, weapon] : profile.inventory,
+      nextInstanceId: weapon ? profile.nextInstanceId + 1 : profile.nextInstanceId,
       settledTransactions: [...profile.settledTransactions, transactionKey],
     }),
     granted: true,

@@ -86,7 +86,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
   <details open><summary>開発用の試験条件</summary><p>W1固定・自動スポーンなし。初弾は対象取得時、通常弾は点状。命中・撃破 → 接触 → 回復の順で処理します。</p>
   <div class="controls"><button type="button" data-fixture="targets">試験：静止□を2体配置</button><button type="button" data-fixture="approach">試験：接近□を2体配置</button><button type="button" data-fixture="contact">試験：現在HPの25%被弾</button><button type="button" data-fixture="failure">試験：致死被弾</button><button type="button" data-fixture="swarm">試験：150体配置</button><button type="button" id="spawn-methyl">試験：メチルオレンジ出現</button><button type="button" id="spawn-heme">試験：ヘム出現</button><button type="button" id="spawn-polyethylene">試験：ポリエチレン出現</button><button type="button" id="spawn-rna">試験：RNA出現</button><button type="button" id="spawn-fullerene">試験：(C59N)2出現</button><button type="button" id="spawn-dna">試験：DNA出現</button><button type="button" id="spawn-unknown">試験：Unknown出現</button><button type="button" id="replay">再現ログ保存</button></div>
   <p>敵クリックで優先、空白クリックで解除。水・火・雷は次弾から。敵の被弾円は20U、タワーは${COMBAT_RULES.towerRadius}U、回復は毎秒。静止・被弾・150体は専用データです。被弾/150体試験の敵HPは1e100。接近□には確定したT/W速度補正を適用します。</p>
-  <p>追加弾は発射ごとに判定し、奇数IDは＋散布角・偶数IDは－散布角。同方向の弾は重なります。通常モードは18秒ウェーブ・13プリセット・化学反応が接続済みです。超兵器はラン終了時の抽選で取得し、装備して次のランで使えます。</p></details>
+  <p>追加弾は発射ごとに判定し、奇数IDは＋散布角・偶数IDは－散布角。同方向の弾は重なります。通常モードは18秒ウェーブ・13プリセット・化学反応が接続済みです。超兵器は到達W10以上・報酬倍率1以上でランを終了したときの抽選で取得し、装備して次のランで使えます。</p></details>
   <footer class="page-footer">Web / K00–K18 · フェーズ09の検証画面（エリート実体は白金以外）</footer>
   </aside></div></section></main>`;
   const find=<T extends HTMLElement>(selector:string)=>{const el=root.querySelector<T>(selector);if(!el)throw new Error(selector);return el;};
@@ -157,7 +157,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
     set('#equipped-summary','装備中：'+equipped.map((instance,i)=>
       `スロット${i+1} ${instance?weaponLabel(instance):'空き'}`).join(' ／ '));
     const box=find('#inventory');
-    if(profile.inventory.length===0){box.innerHTML='<p class="hint">まだ所持していません。ランを終了すると1個抽選します。</p>';return;}
+    if(profile.inventory.length===0){box.innerHTML='<p class="hint">まだ所持していません。到達W10以上・報酬倍率1以上でランを終了すると1個抽選します。</p>';return;}
     box.innerHTML=profile.inventory.map(instance=>{
       const equippedSlot=profile.equipment.findIndex(id=>id===instance.id);
       const options=Array.from({length:SLOT_COUNT},(_,i)=>`<option value="${i}">スロット${i+1}</option>`).join('');
@@ -307,7 +307,8 @@ export function mountShell(root:HTMLElement,actions:Actions){
     if(state?.settlement){
       const st=state.settlement;
       settlementBox.hidden=false;
-      const text=`ラン終了（${st.reason==='failed'?'失敗':'撤退'}）· 到達W${st.reachedWave} · 報酬倍率 ${formatMagnitude(st.rewardMultiplier)} · 獲得通貨 ${formatMagnitude(st.currency)} · 取得：${weaponLabel(st.weapon)}`;
+      const acquired=st.weapon?weaponLabel(st.weapon):'なし（ドロップ条件未達：到達W10以上・報酬倍率1以上）';
+      const text=`ラン終了（${st.reason==='failed'?'失敗':'撤退'}）· 到達W${st.reachedWave} · 報酬倍率 ${formatMagnitude(st.rewardMultiplier)} · 獲得通貨 ${formatMagnitude(st.currency)} · 取得：${acquired}`;
       if(settlementBox.textContent!==text)settlementBox.textContent=text;
     }else settlementBox.hidden=true;
     renderInventory(meta,active);

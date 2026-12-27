@@ -1,5 +1,6 @@
 import type { Element } from './input';
 import { distribute, performanceValue, points, tier } from './formulas';
+import { compare, magnitude, type Magnitude } from './numeric';
 
 /**
  * Superweapon foundation (phase03 / K06-K08).
@@ -97,6 +98,20 @@ export interface WeaponInstance {
 }
 
 const ELEMENTS: readonly Element[] = ['water', 'fire', 'lightning'];
+
+/**
+ * Superweapon drop conditions (2026-12-27 owner decision): a weapon is
+ * drawn at settlement only when the reached wave is at least 10 AND the
+ * reward multiplier at settlement is at least 1 (both bounds inclusive).
+ * When unmet, no draw happens at all (no random consumption); the currency
+ * settlement itself still proceeds as usual.
+ */
+export const WEAPON_DROP_MIN_REACHED_WAVE = 10;
+export const WEAPON_DROP_MIN_REWARD_MULTIPLIER = magnitude(1);
+export function weaponDropEligible(reachedWave: number, rewardMultiplier: Magnitude): boolean {
+  return reachedWave >= WEAPON_DROP_MIN_REACHED_WAVE
+    && compare(rewardMultiplier, WEAPON_DROP_MIN_REWARD_MULTIPLIER) >= 0;
+}
 
 /**
  * Draw one weapon at run end. Draw order: entry (tier weights), element

@@ -3,11 +3,11 @@ import { FIXED_STEP_SECONDS as DT } from './step';
 import { createSeededRandom } from './random';
 import { ENEMY_RADIUS } from './definitions';
 import { au20NodePositions, COMBAT_RULES, goldEnemy, normalEnemy, upgradeCatalog, type Au20Node, type CombatLevels } from './catalog';
-import { additionalBurst, additionalChance, additionalCount, barrierResistancePercent, baseDamage, bulletSpeed, criticalChance, criticalMultiplier, enchantChance, health, interferenceMultiplier, level, range, reactionCoefficient, reactionDamageReference, reactionMultiplier, recovery, shotsPerSecond, spreadDegrees, tier } from './formulas';
+import { additionalBurst, additionalChance, additionalCount, barrierResistancePercent, baseDamage, bossPartHpMultipliers, bulletSpeed, criticalChance, criticalMultiplier, enchantChance, health, interferenceMultiplier, level, range, reactionCoefficient, reactionDamageReference, reactionMultiplier, recovery, shotsPerSecond, spreadDegrees, tier } from './formulas';
 import { add, compare, magnitude, minimum, multiply, power10, subtract, ZERO, type Magnitude } from './numeric';
 import { categories } from './formulas';
 import {
-  drawWeaponInstance, PROVISIONAL_WEAPON_READINGS, SLOT_COUNT, validateEquipment,
+  drawWeaponInstance, PROVISIONAL_WEAPON_READINGS, SLOT_COUNT, validateEquipment, weaponDropEligible,
   weaponEntry, weaponPerformance, type WeaponEntryId, type WeaponInstance,
 } from './weapons';
 import { canSpawn, planWave, SPAWN_PRESETS, WAVE_TICKS, type NormalEnemyKind, type PlannedSpawn, type SpawnClass } from './spawn';
@@ -84,7 +84,11 @@ export const MISSILE_FLIGHT_TICKS = 48;
 export interface Settlement {
   readonly transactionId:string; readonly reason:'failed'|'withdrawn';
   readonly reachedWave:number; readonly rewardMultiplier:Magnitude;
-  readonly currency:Magnitude; readonly weapon:WeaponInstance;
+  readonly currency:Magnitude;
+  /** Drawn superweapon, or null when the drop conditions (reached wave
+   *  >= 10 and reward multiplier >= 1; 2026-12-27 owner decision) were
+   *  not met and no draw happened. */
+  readonly weapon:WeaponInstance|null;
 }
 export interface Capacity { readonly water:Magnitude; readonly fire:Magnitude; readonly lightning:Magnitude }
 export interface Enemy {
@@ -207,6 +211,9 @@ export interface GraphBossState {
   readonly id:number; readonly kind:GraphKind; readonly name:string; readonly formula:string;
   readonly spawnWave:number; readonly phase:'approach'|'stationary'|'charge';
   readonly center:Point; readonly angle:number; readonly distance:number;
+  /** Sum of part HP maxima (shared groups counted once). Since
+   *  2026-12-27 there is no boss total HP to allocate; this is only the
+   *  arithmetic sum of the part-HP design values. */
   readonly totalHp:Magnitude; readonly damage:Magnitude;
   readonly nodeEnemyIds:readonly number[];
   readonly edges:readonly (readonly [number,number])[];
@@ -533,14 +540,30 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     const chainLength=layout?.chainLength??null;
     const definition=graphDefinition(kind,chainLength??undefined);
     const values=categoryValues(cfg.tier,state.wave,'core');
-    const totalHp=multiply(values.hp,magnitude(hpInterference));
-    const nodeHp=multiply(totalHp,magnitude(1/definition.bodyNodeCount));
-    // 1 node = total / body nodes; a shared group pool is that allocation
-    // summed over its members (core pool, fullerene actuator wall pool).
-    const sharedGroupSizes=new Map<string,number>();
+    // Boss part HP (2026-12-27 owner design, replacing the allocation
+    // total HP / body nodes with shared pool = total / 3): each part
+    // holds a multiple of the reference HP R = enemy base HP at the
+    // spawn-time wave (no category multiplier), fixed at spawn like
+    // other enemy HP and scaled by HP interference. Core x20 (a shared
+    // core group's pool maximum is R x20 for the whole group),
+    // canister x1.5, actuator x15, turret x1. A shared actuator wall
+    // pool likewise holds R x15 for the whole group. Independent nodes
+    // (methyl orbiting H, role actuator) follow the same role value
+    // as a reading. Core damage x4 and the core reward stay on the
+    // category row. Au20 is not a graph boss and keeps HP x10.
+    const referenceHp=multiply(reactionDamageReference(cfg.tier,state.wave),
+      magnitude(hpInterference));
+    const partMaxHp=(role:NodeRole):Magnitude=>
+      multiply(referenceHp,magnitude(bossPartHpMultipliers[role]));
+    // totalHp is now only the sum of part maxima, shared groups once.
+    let totalHp=ZERO;
+    const countedSharedGroups=new Set<string>();
     for(const node of definition.nodes){
-      if(node.sharedGroup)sharedGroupSizes.set(node.sharedGroup,
-        (sharedGroupSizes.get(node.sharedGroup)??0)+1);
+      if(node.sharedGroup){
+        if(countedSharedGroups.has(node.sharedGroup))continue;
+        countedSharedGroups.add(node.sharedGroup);
+      }
+      totalHp=add(totalHp,partMaxHp(node.role));
     }
     const graphId=state.nextGraphId++;
     // Draw order: methyl element permutation, then canister elements.
@@ -603,8 +626,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const enemyId=state.nextEnemyId++;
       nodeEnemyIds.push(enemyId);
       const isCore=node.role==='core';
-      const maxHp=node.sharedGroup
-        ?multiply(nodeHp,magnitude(sharedGroupSizes.get(node.sharedGroup)!)):nodeHp;
+      const maxHp=partMaxHp(node.role);
       let canisterElement:Element|null=null;
       if(node.role==='canister'){
         canisterElement=node.canisterGroup
@@ -1442,17 +1464,28 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const canisterExplosion=(enemy:MutableEnemy):void=>{
         if(!enemy.canisterElement)return;
         events.push({type:'explosion',position:{...enemy.position},element:enemy.canisterElement,radius:100});
+        // Canister chain reaction (2026-12-27 owner design): power is
+        // the reference HP R x1 at the current wave (fixed element,
+        // radius 100, multiplier 1, no m), replacing own max HP x1.
+        // Reading (awaiting confirmation): the explosion counts as a
+        // damage source only toward canister and turret parts, so
+        // cores, actuators and non-graph enemies take no damage from
+        // it; canister induction still chains through generations.
+        const amount=reactionDamageReference(cfg.tier,state.wave);
         attacks.push(...state.enemies
-          .filter(e=>e.hp.m>0&&!deadIds.has(e.id)&&enemyDistance(e,enemy.position,time)<=100)
+          .filter(e=>e.hp.m>0&&!deadIds.has(e.id)
+            &&(e.role==='canister'||e.role==='turret')
+            &&enemyDistance(e,enemy.position,time)<=100)
           .map(e=>({sourceId:enemy.id,effect:0,targetId:e.id,element:enemy.canisterElement!,
-            kind:'aoe' as const,amount:enemy.maxHp,position:{...enemy.position}})));
+            kind:'aoe' as const,amount,position:{...enemy.position}})));
       };
       for(const enemy of dead){
         if(!(enemy.sharedGroupId&&enemy.rewardCategory==='none')){
           events.push({type:'enemy-death',position:{...enemy.position},glyph:enemy.glyph});
         }
-        // Canister death explosion: own max HP x1, radius 100, fixed element,
-        // multiplier 1 (no m). Coexists with the capacity reaction; canister
+        // Canister death explosion: reference HP R x1, radius 100, fixed
+        // element, multiplier 1 (no m), canister/turret parts only
+        // (2026-12-27). Coexists with the capacity reaction; canister
         // induction chains through the generation loop.
         if(enemy.role==='canister')canisterExplosion(enemy);
         // Category reward: multiplier grows by base increment x 10^tier, then
@@ -1466,12 +1499,17 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         if(enemy.kind==='caloric'||enemy.kind==='water'){
           events.push({type:'explosion',position:{...enemy.position},element:enemy.kind==='caloric'?'fire':'water',radius:120});
           const element:Element=enemy.kind==='caloric'?'fire':'water';
-          const amount=multiply(baseDamage(cfg.damageLevel),magnitude(multiplierFor(element)));
+          // Death reactions aligned to the reference HP basis
+          // (2026-12-27): R/5 x single-element multiplier, like the
+          // single-element capacity reaction, replacing base damage.
+          const amount=multiply(reactionDamageReference(cfg.tier,state.wave),
+            magnitude(multiplierFor(element)/5));
           attacks.push(...aliveAfter
             .filter(e=>enemyDistance(e,enemy.position,time)<=120)
             .map(e=>({sourceId:enemy.id,effect:0,targetId:e.id,element,kind:'aoe' as const,amount,position:{...enemy.position}})));
         }else if(enemy.kind==='lightning'){
-          const amount=multiply(baseDamage(cfg.damageLevel),magnitude(multiplierFor('lightning')));
+          const amount=multiply(reactionDamageReference(cfg.tier,state.wave),
+            magnitude(multiplierFor('lightning')/5));
           const frames=chainFrames(enemy,enemy.position).filter(e=>!deadIds.has(e.id));
           const chainAttacks=frames.map((e,i)=>({sourceId:enemy.id,effect:i,targetId:e.id,element:'lightning' as Element,kind:'single' as const,amount,position:{...e.position}}));
           if(frames.length>0)events.push({type:'conduction',from:{...enemy.position},targets:frames.map(e=>({...e.position}))});
@@ -1555,8 +1593,8 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       // source and a normal-enemy source hit equally hard. Each x in the
       // power formulas converts by accumulation ratio, R*(x/H), with H
       // the source capacity limit (own HP basis, unchanged). Quench
-      // (current HP 80%), canister explosion (own max HP x1) and death
-      // explosions (base damage) are outside this change.
+      // (current HP 80%) stayed outside; canister explosion (R x1) and
+      // death reactions (R/5 x m) were aligned to R on 2026-12-27.
       const H=trigger.limit;
       const reference=reactionDamageReference(cfg.tier,state.wave);
       const scaled=(value:Magnitude):Magnitude=>value.m===0||H.m===0?ZERO
@@ -1706,9 +1744,14 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   // Run end: failure and withdrawal share one settlement path, executed once.
   // Kills determined in this tick (same reaction generation) are counted;
   // next-generation reservations are discarded. Boss kills never end the run.
+  // Superweapon drop conditions (2026-12-27 owner decision): draw only when
+  // the reached wave (state.wave at settlement) is >= 10 and the reward
+  // multiplier at settlement is >= 1. When unmet, skip the draw entirely
+  // (no random consumption) and settle the currency as usual.
   const settle=(reason:'failed'|'withdrawn'):BattleState=>{
     if(!state.settlement){
-      const weapon=drawWeaponInstance(cfg.tier,state.wave,draw,state.tick);
+      const weapon=weaponDropEligible(state.wave,state.rewardMultiplier)
+        ?drawWeaponInstance(cfg.tier,state.wave,draw,state.tick):null;
       state.settlement={transactionId:`run-${cfg.seed}-${cfg.tier}-${state.tick}`,reason,
         reachedWave:state.wave,rewardMultiplier:state.rewardMultiplier,currency:state.currency,weapon};
       events.push({type:'settlement',reason});

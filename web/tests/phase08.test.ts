@@ -87,7 +87,7 @@ describe('DNA / Unknown definitions (K16 検算)', () => {
 });
 
 describe('DNA / Unknown entities (K16)', () => {
-  it('spawns screen-derived groups with shared core pool total/3 and no injection field', () => {
+  it('spawns screen-derived groups with shared core pool R x20 and no injection field', () => {
     for (const kind of ['dna', 'unknown'] as const) {
       let s = createBattle(config);
       s = advanceBattle(s, [{ type: 'spawn-graph', kind, angle: 0, distance: 600 }]);
@@ -103,7 +103,7 @@ describe('DNA / Unknown entities (K16)', () => {
       // Counted as one shared-core group, non-core nodes count 0.
       expect(countedActiveCount(s.enemies, s.bosses)).toBe(1);
       for (const core of nodes.filter(e => e.role === 'core')) {
-        expect(scalar(core.maxHp!)).toBeCloseTo(scalar(boss.totalHp) / 3, 6);
+        expect(scalar(core.maxHp!)).toBeCloseTo(2 * 10 ** (1 / 50) * 20, 6); // core pool R x20
       }
       // Canisters carry a fixed element of the 3 attributes only; the
       // abolished Unknown 4-attribute injection generates nothing.

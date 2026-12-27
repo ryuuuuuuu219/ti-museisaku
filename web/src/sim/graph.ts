@@ -42,7 +42,7 @@ export interface GraphNodeDefinition {
   readonly sharedGroup: string | null;
   /** Canister element-draw group (heme C/CH/CH2 non-duplication), if any. */
   readonly canisterGroup: string | null;
-  /** Independent node outside the body HP denominator (methyl orbiting H). */
+  /** Independent node outside the body (methyl orbiting H). */
   readonly independent: boolean;
   /** Fullerene only: initial 3D coordinate before Euler rotation/projection. */
   readonly local3d?: { readonly x: number; readonly y: number; readonly z: number };
@@ -66,7 +66,8 @@ export interface GraphDefinition {
   readonly kind: GraphKind;
   readonly name: string;
   readonly formula: string;
-  /** Body node count = HP denominator. Independent nodes are excluded. */
+  /** Body node count. Independent nodes are excluded. (No longer an
+   *  HP denominator: part HP is role-based since 2026-12-27.) */
   readonly bodyNodeCount: number;
   readonly nodes: readonly GraphNodeDefinition[];
   readonly edges: readonly (readonly [number, number])[];
@@ -156,9 +157,9 @@ export const PROVISIONAL_GRAPH_READINGS = Object.freeze({
    * spacings (285U), C70 elongated x1.3 along local x. The fixed atom ID
    * table (N28) is a 残件: reading fixes N at monomer ID 0 and the dimer
    * bond between the two N atoms, monomer centers offset so the N-N
-   * midpoint is the origin. Each monomer total HP is a 残件: reading is
-   * the shared boss total split by node count (1 node = total / nodes),
-   * so a dimer side holds half the total.
+   * midpoint is the origin. Part HP since 2026-12-27: an all-core cage
+   * pool is R x20 for the whole group, a substituted N core is R x20,
+   * and the shared C actuator wall pool is R x15 (see battle.ts).
    */
   fullereneRadius: 285,
   fullereneC70Elongation: 1.3,
@@ -215,8 +216,9 @@ const ELEMENTS: readonly Element[] = ['water', 'fire', 'lightning'];
  * 6 nodes per chain-unit (2 per part x 2 chains = 12/group), Unknown
  * 3 nodes per chain-unit (1 per part x 4 chains = 12/group). So body
  * nodes are 3*chainLength (polyethylene) or 12*chainLength (nucleic),
- * each nucleic part is 4*chainLength, and with 1 node = total HP /
- * body nodes the shared core pool stays total HP / 3 at any length.
+ * each nucleic part is 4*chainLength. Part HP is role-based since
+ * 2026-12-27 (core pool R x20, canister R x1.5, actuator R x15,
+ * turret R x1), so chain length no longer dilutes part HP.
  *
  * Screen size is the visible world rectangle: the renderer scales by
  * min(canvasWidth, canvasHeight) / (range * 2.5), so visible width =
@@ -351,7 +353,7 @@ function methylOrange(): GraphDefinition {
       bond(methyl, h);
     }
   }
-  // Independent orbiting H x3: outside the body, excluded from denominator 36.
+  // Independent orbiting H x3: outside the body (36 body atoms).
   for (let i = 0; i < 3; i++) {
     add('H', 'actuator', '独立周回H', 'H', 0, 0, null, true);
   }
@@ -501,7 +503,8 @@ function testGraph(): GraphDefinition {
  * Polyethylene: one H-C-H is one group and the group count is the chain
  * length (2026-12-27 owner design; screen-derived, see chainLayout).
  * Per group: C HP-shared core + H2 projectile actuators = 3 nodes, so
- * body nodes = 3*chainLength and the core pool stays total HP / 3.
+ * body nodes = 3*chainLength. Part HP is role-based since 2026-12-27
+ * (core pool R x20, actuator R x15), independent of chain length.
  * Local x is the chain (tangent) axis at the decided 95U group spacing,
  * centered; H nodes sit radially beside their carbon. Schematic layout,
  * not a decided table. (The old fixed form was chain length 20 in
@@ -539,8 +542,8 @@ function polyethylene(chainLength: number): GraphDefinition {
  * count is the chain length (2026-12-27 owner design; screen-derived,
  * see chainLayout). Per group 12 nodes (phosphate 4 / ribose 4 / base
  * 4, keeping the current composition), so each part is 4*chainLength
- * and body nodes are 12*chainLength; the shared core pool stays total
- * HP / 3. Fixed IDs run unit -> part -> part-internal ID (N26). Roles:
+ * and body nodes are 12*chainLength. Part HP is role-based since
+ * 2026-12-27. Fixed IDs run unit -> part -> part-internal ID (N26). Roles:
  * phosphate = HP-shared core, ribose = canister, base = actuator
  * (summon only; the high-speed dispenser is not implemented, N24
  * held). Base letters are drawn per unit at spawn, so the definition
@@ -586,8 +589,8 @@ function rna(chainLength: number): GraphDefinition {
  * DNA is 2 chains x chainLength units x 6 nodes (phosphate 2 / ribose
  * 2 / base 2 per chain-unit), Unknown is 4 x chainLength x 3 (1 / 1 /
  * 1), keeping the current composition: each part is 4*chainLength and
- * body nodes are 12*chainLength, so the shared core pool stays total
- * HP / 3. Fixed IDs run chain -> unit -> part -> part-internal ID
+ * body nodes are 12*chainLength. Part HP is role-based since
+ * 2026-12-27. Fixed IDs run chain -> unit -> part -> part-internal ID
  * (N26). Roles match RNA: phosphate = HP-shared core, ribose =
  * canister, base = actuator (N27). The Unknown-only 4-attribute
  * injection field is abolished and is not generated. Local x is the

@@ -162,6 +162,20 @@ describe('normal enemy behaviors', () => {
       expect(ratio).toBeGreaterThanOrEqual(0.25); expect(ratio).toBeLessThanOrEqual(0.75);
     }
   });
+  it('death reactions align to R/5 x m (2026-12-27), not base damage', () => {
+    const reference = scalar(reactionDamageReference(1, 1));
+    for (const kind of ['caloric', 'lightning'] as const) {
+      const source = { ...normalEnemy(1, kind, 1, 1, { x: 300, y: 0 }), hp: magnitude(1), speed: 0 };
+      const neighbor = { ...normalEnemy(2, 'cross', 1, 1, { x: 350, y: 0 }),
+        hp: magnitude(100000), maxHp: magnitude(100000), speed: 0 };
+      const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }),
+        [spawn(source), spawn(neighbor)]);
+      expect(s.enemies.some(e => e.id === 1)).toBe(false);
+      // m at level 0 is 101; explosion / chain frame = R/5*m.
+      expect(scalar(s.enemies.find(e => e.id === 2)!.hp))
+        .toBeCloseTo(100000 - reference / 5 * 101, 6);
+    }
+  });
   it('caloric death explosion chains to nearby caloric', () => {
     const a = { ...normalEnemy(1, 'caloric', 1, 1, { x: 300, y: 0 }), hp: magnitude(1), speed: 0 };
     const b = { ...normalEnemy(2, 'caloric', 1, 1, { x: 350, y: 0 }), hp: magnitude(1), speed: 0 };

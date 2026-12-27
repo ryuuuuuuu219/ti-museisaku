@@ -132,7 +132,7 @@ describe('polyethylene (K14)', () => {
     const nodes = s.enemies.filter(e => e.graphId === boss.id);
     expect(nodes).toHaveLength(57);
     for (const core of nodes.filter(e => e.role === 'core')) {
-      expect(scalar(core.maxHp!)).toBeCloseTo(scalar(boss.totalHp) / 3, 6);
+      expect(scalar(core.maxHp!)).toBeCloseTo(2 * 10 ** (1 / 50) * 20, 6); // core pool R x20
     }
     expect(countedActiveCount(s.enemies, s.bosses)).toBe(1);
   });
@@ -255,7 +255,7 @@ describe('RNA (K14)', () => {
     const canisters = s.enemies.filter(e => e.graphId === boss.id && e.role === 'canister');
     expect(canisters.every(e => e.canisterElement !== null && e.canisterElement !== undefined)).toBe(true);
     for (const core of s.enemies.filter(e => e.graphId === boss.id && e.role === 'core')) {
-      expect(scalar(core.maxHp!)).toBeCloseTo(scalar(boss.totalHp) / 3, 6);
+      expect(scalar(core.maxHp!)).toBeCloseTo(2 * 10 ** (1 / 50) * 20, 6); // core pool R x20
     }
   });
   it('each surviving base summons 2 shapes at tangent +/-40 every 2.3s', () => {
@@ -283,6 +283,9 @@ describe('fullerene projection, wall and dimer (K15)', () => {
     expect(nodes).toHaveLength(60);
     expect(nodes.every(e => e.role === 'core')).toBe(true);
     for (const node of nodes) {
+      // All-core cage: one shared pool of R x20; totalHp (sum of part
+      // maxima, shared group once) equals the pool.
+      expect(scalar(node.maxHp!)).toBeCloseTo(2 * 10 ** (1 / 50) * 20, 6);
       expect(scalar(node.maxHp!)).toBeCloseTo(scalar(boss.totalHp), 6);
       expect(node.depthZ).toBeDefined();
     }
@@ -314,15 +317,20 @@ describe('fullerene projection, wall and dimer (K15)', () => {
     expect(wallAfter).toBeLessThan(wallBefore);
   });
   it('dimer: one monomer collapses independently and pays its own reward', () => {
-    let s = createBattle({ ...config, weapons: [vortex] });
+    let s = createBattle({ ...config, weapons: [{ ...vortex, points: 100 }] });
     s = advanceBattle(s, [{ type: 'spawn-graph', kind: 'fullerene-c59n2', angle: 0, distance: 2000 }]);
     const bossId = s.bosses[0]!.id;
     expect(s.enemies.filter(e => e.graphId === bossId)).toHaveLength(120);
     const coreI = s.enemies.find(e => e.graphId === bossId && e.role === 'core' && e.monomer === 'I')!;
     s = advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
     s = advanceBattle(s, [{ type: 'select', point: { ...coreI.position } }]);
-    // Vortex ticks for ~6s; monomer I wall then core fall, II remains.
-    s = stepMany(s, 60 * 8);
+    // Vortex ticks for ~6s; monomer I wall (R x15 pool) then core
+    // (R x20) fall under part HP (2026-12-27), II remains. Stop as
+    // soon as I collapses so base shots cannot also finish II.
+    for (let i = 0; i < 60 * 20; i++) {
+      s = advanceBattle(s, []);
+      if (!s.enemies.some(e => e.graphId === bossId && e.monomer === 'I')) break;
+    }
     const remaining = s.enemies.filter(e => e.graphId === bossId);
     expect(remaining.length).toBeGreaterThan(0);
     expect(remaining.every(e => e.monomer === 'II')).toBe(true);

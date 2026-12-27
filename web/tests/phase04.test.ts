@@ -143,6 +143,22 @@ describe('save, backup recovery and double-grant prevention (K09/N15/N61)', () =
     expect(again.profile.inventory).toHaveLength(3);
   });
 
+  it('grants currency without a weapon when drop conditions were unmet', () => {
+    const profile = richProfile();
+    const settlement = {
+      transactionId: 'run-1-1-20', reason: 'withdrawn' as const, reachedWave: 9,
+      rewardMultiplier: magnitude(5), currency: magnitude(700), weapon: null,
+    };
+    const granted = grantSettlement(profile, '1:run-1-1-20', settlement);
+    expect(granted.granted).toBe(true);
+    expect(scalar(granted.profile.currency)).toBeCloseTo(100700);
+    expect(granted.profile.inventory).toHaveLength(profile.inventory.length);
+    expect(granted.profile.nextInstanceId).toBe(profile.nextInstanceId);
+    const again = grantSettlement(granted.profile, '1:run-1-1-20', settlement);
+    expect(again.granted).toBe(false);
+    expect(scalar(again.profile.currency)).toBeCloseTo(100700);
+  });
+
   it('reports corrupt when both slots are broken instead of silently resetting', () => {
     const storage = new FakeStorage();
     storage.map.set('reaction-td.save.v1', 'garbage');

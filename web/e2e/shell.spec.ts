@@ -82,7 +82,7 @@ test('phase02 normal wave mode spawns enemies and shows wave',async({page})=>{
  expect(errors).toEqual([]);
 });
 
-test('phase03 settlement, equip acquired weapon and restart',async({page},testInfo)=>{
+test('phase03 settlement without drop below conditions, and restart',async({page},testInfo)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
  await page.getByLabel('開始属性').selectOption('fire');
  await page.getByRole('button',{name:'開始',exact:true}).click();
@@ -92,20 +92,19 @@ test('phase03 settlement, equip acquired weapon and restart',async({page},testIn
  await page.getByRole('button',{name:'撤退',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('撤退完了');
  await expect(page.locator('#settlement')).toBeVisible();
- await expect(page.locator('#settlement')).toContainText('取得：');
+ // Drop conditions (2026-12-27): reached W>=10 and reward multiplier>=1.
+ await expect(page.locator('#settlement')).toContainText('取得：なし（ドロップ条件未達');
  await page.getByText('所持超兵器・装備・売却',{exact:true}).click();
- await expect(page.locator('#inventory')).toContainText('P');
- await page.locator('[data-equip]').first().click();
+ await expect(page.locator('#inventory')).toContainText('まだ所持していません');
  await page.getByRole('button',{name:'再開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');
- await expect(page.locator('#weapon-slot-0')).not.toContainText('空き');
- await page.locator('#weapon-slot-0').click();
+ await expect(page.locator('#weapon-slot-0')).toContainText('空き');
  await mkdir('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/phase03-weapons.png',fullPage:true});
  await testInfo.attach('phase03-weapons',{path:'artifacts/phase03-weapons.png',contentType:'image/png'});
  await page.getByRole('button',{name:'撤退',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('撤退完了');
- await expect(page.locator('#settlement')).toContainText('取得：');
+ await expect(page.locator('#settlement')).toContainText('取得：なし（ドロップ条件未達');
  expect(errors).toEqual([]);
 });
 
