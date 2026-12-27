@@ -9,4 +9,17 @@ const renderer=createBattleRenderer(shell.canvas);
 const session=createSession((state,meta)=>{renderer.draw(state);shell.update(state,meta);},shell.reportError);
 renderer.draw(null);shell.update(null,session.meta());
 const unbind=bindBattleInput(shell.canvas,renderer.project,session.enqueue);
-if(import.meta.hot)import.meta.hot.dispose(()=>{unbind();session.dispose();shell.dispose();});
+// Chain per-node wrap boundary follows the actual visible extent
+// (2026-12-27): report canvas aspect changes to the sim as commands so
+// replays stay deterministic. The session drops them outside a battle.
+let lastAspect=0;
+const aspectObserver=new ResizeObserver(entries=>{
+  const rect=entries[0]?.contentRect;
+  if(!rect||rect.height<=0)return;
+  const aspect=rect.width/rect.height;
+  if(Math.abs(aspect-lastAspect)<0.001)return;
+  lastAspect=aspect;
+  session.enqueue({type:'view-aspect',aspect});
+});
+aspectObserver.observe(shell.canvas);
+if(import.meta.hot)import.meta.hot.dispose(()=>{unbind();aspectObserver.disconnect();session.dispose();shell.dispose();});

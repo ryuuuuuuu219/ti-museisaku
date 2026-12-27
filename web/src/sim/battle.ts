@@ -12,9 +12,10 @@ import {
 } from './weapons';
 import { canSpawn, planWave, SPAWN_PRESETS, WAVE_TICKS, type NormalEnemyKind, type PlannedSpawn, type SpawnClass } from './spawn';
 import {
-  bigBossKind, drawElite, fullereneProject, graphDefinition, hemeTeleportIntervalSeconds,
-  helixDisplacement, isChainKind, isFullereneKind, isHelixKind,
-  PROVISIONAL_GRAPH_READINGS, type GraphKind, type NodeRole,
+  bigBossKind, chainGroupLocalX, chainLayout, drawElite, fullereneProject, graphDefinition,
+  hemeTeleportIntervalSeconds, helixDisplacement, isChainKind,
+  isFullereneKind, isHelixKind, PROVISIONAL_GRAPH_READINGS,
+  type GraphKind, type NodeRole,
 } from './graph';
 import { speedMultiplier } from './formulas';
 import { categoryValues } from './formulas';
@@ -36,6 +37,11 @@ export interface BattleConfig extends CombatLevels {
   readonly timeA?:number; readonly timeB?:number;
   /** Equipped superweapons, up to 5 slots (null = empty). */
   readonly weapons?:readonly (WeaponInstance|null)[];
+  /** Canvas aspect ratio (width / height) at battle start. Chain length
+   *  and the group loop threshold derive from the visible screen size
+   *  (2026-12-27 owner design); later resizes arrive as 'view-aspect'
+   *  commands so replays stay deterministic. Default 1. */
+  readonly viewAspect?:number;
 }
 export type RewardCategory = keyof typeof categories | 'none';
 export interface WeaponSlotState {
@@ -98,6 +104,8 @@ export interface Enemy {
   /** Graph boss node fields (phase06). Nodes are enemies so bullets, weapons,
    *  reactions and AoE share one path; the graph state owns movement. */
   readonly graphId?:number; readonly nodeId?:number; readonly role?:NodeRole;
+  /** Chain boss loop group ID (2026-12-27 group-unit loop). */
+  readonly groupId?:number;
   readonly symbol?:string; readonly part?:string; readonly formula?:string;
   readonly sharedGroupId?:string; readonly canisterElement?:Element|null;
   readonly independentNode?:boolean;
@@ -124,6 +132,7 @@ export type Command = {readonly type:'element';readonly element:Element}
   | {readonly type:'select';readonly point:Point} | {readonly type:'withdraw'} | {readonly type:'spawn-test';readonly enemy:Enemy}
   | {readonly type:'weapon';readonly slot:number}
   | {readonly type:'equip';readonly slot:number;readonly instance:WeaponInstance|null}
+  | {readonly type:'view-aspect';readonly aspect:number}
   | {readonly type:'spawn-graph';readonly kind:GraphKind;readonly angle?:number;readonly distance?:number;readonly spawnWave?:number};
 
 /** One determined attack inside a reaction generation. */
@@ -171,7 +180,7 @@ export type BattleEvent =
   | { readonly type:'methyl-transition'; readonly graphId:number; readonly state:'basic'|'changed'|'third'; readonly element:Element; readonly position:Point }
   | { readonly type:'teleport'; readonly from:Point; readonly to:Point; readonly actuators:readonly Point[] }
   | { readonly type:'turret-fire'; readonly from:Point }
-  | { readonly type:'boss-loop'; readonly graphId:number; readonly kind:GraphKind }
+  | { readonly type:'boss-group-wrap'; readonly graphId:number; readonly kind:GraphKind; readonly groupId:number }
   | { readonly type:'summon'; readonly graphId:number; readonly position:Point; readonly enemyKind:string };
 
 export type MethylState = 'basic'|'changed'|'third';
@@ -207,8 +216,20 @@ export interface GraphBossState {
   readonly teleports:readonly TeleportPending[];
   /** Phase07: spawn tick (fullerene Euler elapsed / chain bobbing origin). */
   readonly spawnTick:number;
-  /** Chain tangent scroll offset; logical node IDs never change on loop. */
+  /** Chain tangent scroll offset (decreases: scroll toward -tangent);
+   *  logical node IDs never change on loop. */
   readonly chainOffset:number;
+  /** Spawn-time chain length in groups (2026-12-27 owner design:
+   *  screen-derived, see chainLayout). Null for non-chain bosses.
+   *  Fixed at spawn; resizes never add or remove nodes. */
+  readonly chainLength:number|null;
+  /** Group loop shift by group ID: a group whose local X reaches the
+   *  loop threshold (-diagonal/2) moves as a whole to the destination
+   *  (+crossingLength/2). HP, missing nodes and summon timers stay on
+   *  the same enemies. */
+  readonly groupWrapShifts:Readonly<Record<number,number>>;
+  /** Cumulative group loop count (presentation / verification). */
+  readonly groupWrapCount:number;
   /** Actuator next-fire ticks by enemy ID (polyethylene H / RNA bases). */
   readonly actuatorNextTicks:Readonly<Record<number,number>>;
   /** Polyethylene shared 3s normal-enemy summon next tick. */
@@ -257,6 +278,10 @@ export interface BattleState {
   readonly bosses:readonly GraphBossState[];
   readonly bossSchedule:readonly BossScheduleEntry[];
   readonly nextGraphId:number;
+  /** Current canvas aspect ratio (width / height); drives the chain
+   *  length at spawn and the group loop threshold. Updated by
+   *  'view-aspect' commands. */
+  readonly viewAspect:number;
 }
 /** Active spawn count: shared core group counts 1, non-core nodes 0,
  *  projectiles 0 (スポーン区分). Normal enemies and Au20 count 1. */
@@ -296,6 +321,8 @@ export function createBattle(config:BattleConfig):BattleState {
   level(config.interferenceHpA??0);level(config.interferenceHpB??0);
   level(config.interferenceCapacityA??0);level(config.interferenceCapacityB??0);
   level(config.timeA??0);level(config.timeB??0);
+  const viewAspect=config.viewAspect??1;
+  if(!Number.isFinite(viewAspect)||viewAspect<=0||viewAspect>10)throw new RangeError('viewAspect must be in (0, 10]');
   for(const pair of Object.values(config.reactionLevels??{})){level(pair[0]);level(pair[1]);}
   const equipped:readonly (WeaponInstance|null)[]=
     Array.from({length:SLOT_COUNT},(_,i)=>config.weapons?.[i]??null);
@@ -307,7 +334,7 @@ export function createBattle(config:BattleConfig):BattleState {
     weaponSlots:equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:COMBAT_RULES.initialShotDelay})),
     missiles:[],vortexes:[],blackholes:[],unify:null,timeScale:1,
     orbitBits:orbitBitsAt(equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:0})),range(config.rangeLevel),0),
-    aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null,bosses:[],bossSchedule:[],nextGraphId:1};
+    aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null,bosses:[],bossSchedule:[],nextGraphId:1,viewAspect};
   if(config.mode!=='normal')return freeze(base);
   let rng=config.seed;
   const draw=()=>{const value=createSeededRandom(rng)();rng=value*0x1_0000_0000;return value;};
@@ -354,7 +381,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     orbitBits:previous.orbitBits.map(b=>({...b,position:{...b.position}})),
     pendingSpawns:[...previous.pendingSpawns] as PlannedSpawn[],pendingEffects:[...previous.pendingEffects],pendingAttacks:[...previous.pendingAttacks],
     bosses:previous.bosses.map(b=>({...b,center:{...b.center},turretNextTicks:{...b.turretNextTicks},
-      actuatorNextTicks:{...b.actuatorNextTicks},
+      actuatorNextTicks:{...b.actuatorNextTicks},groupWrapShifts:{...b.groupWrapShifts},
       nucleic:b.nucleic?{unitBases:[...b.nucleic.unitBases],
         glyphKinds:Object.fromEntries(Object.entries(b.nucleic.glyphKinds).map(([k,v])=>[k,[...v]]))}:null,
       methyl:b.methyl?{...b.methyl,transitionFrom:Object.fromEntries(Object.entries(b.methyl.transitionFrom).map(([k,v])=>[k,{...v}]))}:null,
@@ -404,11 +431,12 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   // --- Graph bosses (phase06 / K12, K13) ---
   type MutableBoss={-readonly [K in keyof GraphBossState]:GraphBossState[K]}&{
     methyl:MethylBossState|null;turretNextTicks:Record<number,number>;
-    actuatorNextTicks:Record<number,number>;teleports:TeleportPending[]};
+    actuatorNextTicks:Record<number,number>;teleports:TeleportPending[];
+    groupWrapShifts:Record<number,number>};
   const bosses=state.bosses as MutableBoss[];
   const countedActive=()=>countedActiveCount(state.enemies.filter(e=>e.hp.m>0),bosses);
   const graphNodePosition=(boss:GraphBossState,nodeId:number,atTime:number):Point=>{
-    const definition=graphDefinition(boss.kind);
+    const definition=graphDefinition(boss.kind,boss.chainLength??undefined);
     const node=definition.nodes[nodeId]!;
     const radial={x:Math.cos(boss.angle),y:Math.sin(boss.angle)};
     const tangent={x:-Math.sin(boss.angle),y:Math.cos(boss.angle)};
@@ -439,13 +467,15 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     if(isChainKind(boss.kind)){
       // Chain (U15): tangent scroll offset plus radial wave bobbing
       // cos(t*2pi/15)*15. Display position moves; logical node ID, HP and
-      // damage state stay on the same enemy across the loop (N21).
+      // damage state stay on the same enemy across the group loop
+      // (2026-12-27 owner design). The loop test uses the group scroll
+      // tangent coordinate without the helix displacement.
       // Helix bosses (K16) add R*(radial*cos + tangent*sin*0.3) with
       // theta = basedeg + chain offset + 15*unit + 16*t degrees; the
       // penalty charge only adds the radial approach (N22).
       const elapsed=(state.tick-boss.spawnTick)*DT;
       const bobbing=Math.cos(elapsed*2*Math.PI/15)*15;
-      let tangentCoord=node.local.x+boss.chainOffset;
+      let tangentCoord=node.local.x+boss.chainOffset+(boss.groupWrapShifts[node.groupId??0]??0);
       let radialCoord=boss.distance+bobbing+node.local.y;
       if(isHelixKind(boss.kind)){
         const displacement=helixDisplacement(boss.kind as 'dna'|'unknown',node,
@@ -468,7 +498,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       y:boss.center.y+tangent.y*node.local.x+radial.y*node.local.y};
   };
   const graphNodeDepth=(boss:GraphBossState,nodeId:number):number|undefined=>{
-    const node=graphDefinition(boss.kind).nodes[nodeId]!;
+    const node=graphDefinition(boss.kind,boss.chainLength??undefined).nodes[nodeId]!;
     const elapsed=(state.tick-boss.spawnTick)*DT;
     if(isHelixKind(boss.kind)){
       // N29: depth from the helix phase, draw order only, opacity constant.
@@ -497,7 +527,11 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     events.push({type:'methyl-transition',graphId:boss.id,state:next,element,position:{...boss.center}});
   };
   const spawnGraph=(kind:GraphKind,angle:number,spawnDistance:number,spawnWave=state.wave):MutableBoss=>{
-    const definition=graphDefinition(kind);
+    // Chain length is fixed at spawn from the visible screen size,
+    // tangent angle and current range (2026-12-27 owner design).
+    const layout=isChainKind(kind)?chainLayout(shotRange,state.viewAspect,angle):null;
+    const chainLength=layout?.chainLength??null;
+    const definition=graphDefinition(kind,chainLength??undefined);
     const values=categoryValues(cfg.tier,state.wave,'core');
     const totalHp=multiply(values.hp,magnitude(hpInterference));
     const nodeHp=multiply(totalHp,magnitude(1/definition.bodyNodeCount));
@@ -534,7 +568,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     let baseDeg:number|null=null;
     if(kind==='rna'||isHelixKind(kind)){
       if(isHelixKind(kind))baseDeg=draw()*360;
-      const chainUnits=kind==='rna'?10:kind==='dna'?20:40;
+      const chainUnits=(kind==='rna'?1:kind==='dna'?2:4)*(chainLength??10);
       const letters=['A','U','G','C'];
       const unitBases=Array.from({length:chainUnits},()=>letters[Math.min(3,Math.floor(draw()*4))]!);
       const shapes=[...PROVISIONAL_GRAPH_READINGS.rnaShapeKinds];
@@ -543,13 +577,25 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       letters.forEach((letter,index)=>{glyphKinds[letter]=[shapes[index*2]!,shapes[index*2+1]!];});
       nucleic={unitBases,glyphKinds};
     }
+    // Group loop (2026-12-27 owner design): groups whose center starts
+    // at or below the loop threshold (-diagonal/2) begin already moved
+    // one period toward the destination side, so no group loops on the
+    // first tick and the visible stretch stays single-density.
+    const groupWrapShifts:Record<number,number>={};
+    if(layout&&chainLength!==null){
+      for(let groupId=0;groupId<chainLength;groupId++){
+        if(chainGroupLocalX(groupId,chainLength)<=layout.loopThreshold){
+          groupWrapShifts[groupId]=layout.loopPeriod;
+        }
+      }
+    }
     const boss:MutableBoss={id:graphId,kind,name:definition.name,formula:definition.formula,
       spawnWave,phase:spawnDistance<=shotRange*1.2?'stationary':'approach',
       center:{x:Math.cos(angle)*spawnDistance,y:Math.sin(angle)*spawnDistance},
       angle,distance:spawnDistance,totalHp,damage:values.damage,
       nodeEnemyIds:[],edges:definition.edges,turretNextTicks:{},methyl,
       hemeNextTeleportTick:kind==='heme'?state.tick+Math.floor(hemeTeleportIntervalSeconds(state.wave)*60+0.5):null,
-      teleports:[],spawnTick:state.tick,chainOffset:0,actuatorNextTicks:{},
+      teleports:[],spawnTick:state.tick,chainOffset:0,chainLength,groupWrapShifts,groupWrapCount:0,actuatorNextTicks:{},
       nextSummonTick:kind==='polyethylene'?state.tick+180:null,nucleic,baseDeg};
     const nodeEnemyIds:number[]=[];
     const coreRepresentativeSeen=new Set<string>();
@@ -571,7 +617,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const representative=isCore&&!coreRepresentativeSeen.has(representativeKey);
       if(isCore)coreRepresentativeSeen.add(representativeKey);
       const baseKind=nucleic&&node.role==='actuator'
-        ?nucleic.unitBases[(node.chainId??0)*10+(node.unitId??0)]!:undefined;
+        ?nucleic.unitBases[(node.chainId??0)*(chainLength??10)+(node.unitId??0)]!:undefined;
       state.enemies.push({id:enemyId,kind:'graph-node',glyph:baseKind??node.symbol,
         position:{x:0,y:0},hp:maxHp,maxHp,damage:values.damage,speed:0,
         baseShotMultiplier:1,spawnClass:3,
@@ -579,6 +625,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         capacity:zeroCapacity(),
         capacityLimit:multiply(maxHp,magnitude(capacityInterference)),
         graphId,nodeId:node.id,role:node.role,symbol:baseKind??node.symbol,
+        ...(node.groupId!==undefined?{groupId:node.groupId}:{}),
         part:baseKind?`塩基${baseKind}`:node.part,
         formula:baseKind??node.formula,
         ...(node.sharedGroup?{sharedGroupId:`${graphId}:${node.sharedGroup}`}:{}),
@@ -870,6 +917,10 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
 
   for(const cmd of commands){
     if(cmd.type==='withdraw')pendingEnd='withdrawn';
+    if(cmd.type==='view-aspect'){
+      if(!Number.isFinite(cmd.aspect)||cmd.aspect<=0||cmd.aspect>10)throw new Error('Invalid view aspect');
+      state.viewAspect=cmd.aspect;
+    }
     if(cmd.type==='element'){
       if(!ELEMENTS.includes(cmd.element))throw new Error('Invalid element');
       if(state.element!==cmd.element)events.push({type:'element-change',element:cmd.element});
@@ -1002,19 +1053,32 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         }
       }
       boss.center={x:Math.cos(boss.angle)*boss.distance,y:Math.sin(boss.angle)*boss.distance};
-      const definition=graphDefinition(boss.kind);
-      if(isChainKind(boss.kind)){
+      const definition=graphDefinition(boss.kind,boss.chainLength??undefined);
+      if(isChainKind(boss.kind)&&boss.chainLength!==null){
         // Tangent scroll continues in every phase, including penalty
-        // charge (N22: only the radial component is added). The loop
-        // shift happens only after every node has left the display area,
-        // by a distance including the graph width (N21).
-        boss.chainOffset+=PROVISIONAL_GRAPH_READINGS.chainScrollSpeed*DT;
-        const localXs=definition.nodes.map(n=>n.local.x);
-        const graphWidth=Math.max(...localXs)-Math.min(...localXs);
-        const displayHalf=shotRange*PROVISIONAL_GRAPH_READINGS.chainDisplayHalfWidthRatio;
-        if(Math.min(...localXs)+boss.chainOffset>displayHalf){
-          boss.chainOffset-=displayHalf*2+graphWidth;
-          events.push({type:'boss-loop',graphId:boss.id,kind:boss.kind});
+        // charge (N22: only the radial component is added). Group loop
+        // (2026-12-27 owner design): the scroll runs toward -tangent;
+        // a group whose local X (group center, helix displacement
+        // excluded) reaches the loop threshold -diagonal/2 moves as a
+        // whole by one period to +crossingLength/2. Threshold and
+        // period follow the current view aspect/range, so a resize
+        // updates them without regenerating nodes. Dead nodes keep
+        // their group shift and never revive; HP, capacity and summon
+        // timers are untouched, so nothing duplicates.
+        boss.chainOffset-=PROVISIONAL_GRAPH_READINGS.chainScrollSpeed*DT;
+        const layout=chainLayout(shotRange,state.viewAspect,boss.angle);
+        for(let groupId=0;groupId<boss.chainLength;groupId++){
+          let shift=boss.groupWrapShifts[groupId]??0;
+          let moved=false;
+          while(chainGroupLocalX(groupId,boss.chainLength)+boss.chainOffset+shift
+              <=layout.loopThreshold){
+            shift+=layout.loopPeriod;moved=true;
+          }
+          if(moved){
+            boss.groupWrapShifts[groupId]=shift;
+            boss.groupWrapCount++;
+            events.push({type:'boss-group-wrap',graphId:boss.id,kind:boss.kind,groupId});
+          }
         }
       }
       for(const node of definition.nodes){
@@ -1181,7 +1245,9 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   }
   // Au20 escape completes only when every node's hit circle is outside the
   // display area (N16). Provisional reading: the display radius is the
-  // renderer's visible half-height, shotRange * 1.25.
+  // renderer's visible half-height, shotRange * 1.25. This reading is no
+  // longer shared with the chain wrap boundary (2026-12-27), which now
+  // follows the actual visible extent; Au20 is unchanged by that change.
   {
     const viewRadius=shotRange*1.25;
     const escaped=state.enemies.filter(e=>e.au20Nodes

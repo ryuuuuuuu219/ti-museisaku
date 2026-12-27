@@ -55,6 +55,11 @@ export interface GraphNodeDefinition {
   readonly chainId?: number;
   readonly unitId?: number;
   readonly partKind?: 'phosphate' | 'ribose' | 'base';
+  /** Chain bosses: loop group ID (2026-12-27 owner design). Polyethylene
+   *  group = one H-C-H; RNA/DNA/Unknown group = one unit index across all
+   *  chains (ribose + phosphate + base). The group count is the chain
+   *  length, and the loop moves whole groups. */
+  readonly groupId?: number;
 }
 
 export interface GraphDefinition {
@@ -101,17 +106,17 @@ export const PROVISIONAL_GRAPH_READINGS = Object.freeze({
   methylMountOffset: 40,
   /**
    * Phase07 readings. Decided: chain approach from range x2.8, tangent
-   * scroll, wave bobbing cos(t*2pi/15)*15, RNA tangent 100 U/s, loop only
-   * after every node leaves the display area and then shift back by a
-   * distance including the graph width (N21), HP/damage retained.
-   * Undecided: polyethylene scroll speed, the display-area boundary
-   * formula, and the exact return distance. Readings: polyethylene also
-   * scrolls at 100 U/s toward +tangent; the display half-width is the
-   * renderer's visible half-height (range x1.25, same reading as Au20);
-   * the return shift is display width + graph tangent width.
+   * scroll, wave bobbing cos(t*2pi/15)*15, RNA tangent 100 U/s,
+   * HP/damage retained across the loop.
+   * Loop rule changed twice on 2026-12-27 by the owner (N21 specification
+   * change): first to per-node wrap, then to the screen-derived chain
+   * length with group-unit loop implemented in chainLayout below.
+   * Undecided: polyethylene scroll speed. Reading: polyethylene also
+   * scrolls at 100 U/s. Direction reading: the scroll runs toward
+   * -tangent so a group's local X decreases to the owner's loop
+   * threshold (-diagonal/2) and then moves to +crossingLength/2.
    */
   chainScrollSpeed: 100,
-  chainDisplayHalfWidthRatio: 1.25,
   /**
    * Polyethylene H projectile (U16 decided: every 0.8s, HP x0.5,
    * damage x1, speed 150, diamond). The category table has no x0.5 HP
@@ -172,8 +177,10 @@ export const PROVISIONAL_GRAPH_READINGS = Object.freeze({
    *  not yet adopted; implemented as a reading). */
   fullereneAbbreviationAlphaFollowsNode: true,
   /**
-   * Phase08 readings. Decided: DNA 2 chains x 10 units x 6 nodes and
-   * Unknown 4 x 10 x 3 (each part 40, total 120, N25), fixed IDs chain ->
+   * Phase08 readings. DNA 2 chains x chainLength units x 6 nodes and
+   * Unknown 4 x chainLength x 3 (each part 4*chainLength, total
+   * 12*chainLength; chain length is screen-derived since 2026-12-27,
+   * replacing the fixed 10 units / 120 nodes of N25), fixed IDs chain ->
    * unit -> part -> part-internal (N26), phosphate = shared core, ribose =
    * canister, base = actuator summoning 2 every 2.3s at tangent +/-40U
    * (N27), basedeg uniform in [0,360) at spawn, theta = basedeg + chain
@@ -194,6 +201,92 @@ export const PROVISIONAL_GRAPH_READINGS = Object.freeze({
 });
 
 const ELEMENTS: readonly Element[] = ['water', 'fire', 'lightning'];
+
+/**
+ * Screen-derived chain length and group loop (2026-12-27 owner design,
+ * replacing the fixed chain lengths and the per-node wrap of the same
+ * day; N21/N25 specification change).
+ *
+ * Groups: polyethylene H-C-H is one group; RNA/DNA/Unknown one unit
+ * index across all chains (ribose + phosphate + base) is one group.
+ * The group count is the chain length. Group composition keeps the
+ * current implementation as its base: polyethylene 3 nodes/group
+ * (C core + H2 actuators), RNA 12 nodes/group (4 per part), DNA
+ * 6 nodes per chain-unit (2 per part x 2 chains = 12/group), Unknown
+ * 3 nodes per chain-unit (1 per part x 4 chains = 12/group). So body
+ * nodes are 3*chainLength (polyethylene) or 12*chainLength (nucleic),
+ * each nucleic part is 4*chainLength, and with 1 node = total HP /
+ * body nodes the shared core pool stays total HP / 3 at any length.
+ *
+ * Screen size is the visible world rectangle: the renderer scales by
+ * min(canvasWidth, canvasHeight) / (range * 2.5), so visible width =
+ * range*2.5*max(1, aspect) and visible height =
+ * range*2.5*max(1, 1/aspect), in U.
+ *
+ * Angle definition (implementation reading, owner left it to us):
+ * theta is the acute angle between the tangent line and the screen
+ * horizontal, theta = acos(|tangent.x|) in [0, pi/2], where the boss
+ * tangent vector is (-sin(angle), cos(angle)).
+ *
+ * Crossing length: with diagonal D = hypot(width, height), if
+ * D*cos(theta) > width then crossing = width*tan(theta) + D, else
+ * crossing = D. Chain length = ceil(crossing / 95).
+ *
+ * Loop: threshold = -D/2. The scroll runs toward -tangent, so a
+ * group's local X (group center tangent coordinate, helix displacement
+ * excluded) decreases; once it is <= threshold the whole group moves
+ * to +crossing/2 (period = (D + crossing)/2, overshoot preserved).
+ * Logical node IDs, HP, missing nodes and summon timers stay on the
+ * same enemies, so node count and summons never duplicate and missing
+ * nodes never revive. Chain length is fixed at spawn from the then
+ * current range/aspect/angle; a later resize updates only the
+ * threshold/destination/period, never adds or removes nodes.
+ */
+export interface ChainLayout {
+  readonly screenWidth: number;
+  readonly screenHeight: number;
+  readonly diagonal: number;
+  readonly tangentAngle: number;
+  readonly crossingLength: number;
+  readonly chainLength: number;
+  readonly loopThreshold: number;
+  readonly loopDestination: number;
+  readonly loopPeriod: number;
+}
+export function chainLayout(
+  shotRange: number,
+  viewAspect: number,
+  angle: number,
+): ChainLayout {
+  const screenWidth = shotRange * 2.5 * Math.max(1, viewAspect);
+  const screenHeight = shotRange * 2.5 * Math.max(1, 1 / viewAspect);
+  const diagonal = Math.hypot(screenWidth, screenHeight);
+  // cos(theta) = |sin(angle)| and sin(theta) = |cos(angle)| for the
+  // acute tangent angle theta; written with approved deterministic
+  // Math members only (architecture check).
+  const abs = (n: number) => n < 0 ? -n : n;
+  const cosTheta = abs(Math.sin(angle));
+  const sinTheta = abs(Math.cos(angle));
+  const tangentAngle = Math.atan2(sinTheta, cosTheta);
+  const crossingLength = diagonal * cosTheta > screenWidth
+    ? screenWidth * (sinTheta / cosTheta) + diagonal
+    : diagonal;
+  const chainLength = -Math.floor(-crossingLength
+    / PROVISIONAL_GRAPH_READINGS.nodeSpacing);
+  const loopThreshold = -diagonal / 2;
+  const loopDestination = crossingLength / 2;
+  return {
+    screenWidth, screenHeight, diagonal, tangentAngle, crossingLength,
+    chainLength, loopThreshold, loopDestination,
+    loopPeriod: loopDestination - loopThreshold,
+  };
+}
+
+/** Group center local X for a chain group (groups are 95U apart, centered). */
+export function chainGroupLocalX(groupId: number, chainLength: number): number {
+  return (groupId - (chainLength - 1) / 2)
+    * PROVISIONAL_GRAPH_READINGS.nodeSpacing;
+}
 
 /** Methyl orange C14H14N3NaO3S: 36 body atoms + 3 independent orbiting H. */
 function methylOrange(): GraphDefinition {
@@ -405,44 +498,55 @@ function testGraph(): GraphDefinition {
 
 
 /**
- * Polyethylene -(CH2-CH2)20-: chain length 20, C40 HP-shared cores,
- * H80 projectile actuators, 120 nodes (memo 06). Local x is the chain
- * (tangent) axis at the decided 95U spacing, centered; H nodes sit
- * radially beside their carbon. Schematic layout, not a decided table.
+ * Polyethylene: one H-C-H is one group and the group count is the chain
+ * length (2026-12-27 owner design; screen-derived, see chainLayout).
+ * Per group: C HP-shared core + H2 projectile actuators = 3 nodes, so
+ * body nodes = 3*chainLength and the core pool stays total HP / 3.
+ * Local x is the chain (tangent) axis at the decided 95U group spacing,
+ * centered; H nodes sit radially beside their carbon. Schematic layout,
+ * not a decided table. (The old fixed form was chain length 20 in
+ * -(CH2-CH2)20- notation = 40 H-C-H groups = 120 nodes.)
  */
-function polyethylene(): GraphDefinition {
+function polyethylene(chainLength: number): GraphDefinition {
   const nodes: GraphNodeDefinition[] = [];
   const edges: [number, number][] = [];
   const S = PROVISIONAL_GRAPH_READINGS.nodeSpacing;
   const carbonIds: number[] = [];
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < chainLength; i++) {
     const id = nodes.length;
     carbonIds.push(id);
-    nodes.push({ id, symbol: 'C', role: 'core', part: '主鎖', formula: '(CH2-CH2)20',
-      local: { x: (i - 19.5) * S, y: 0 }, sharedGroup: 'core', canisterGroup: null, independent: false });
+    nodes.push({ id, symbol: 'C', role: 'core', part: '主鎖', formula: `(CH2)${chainLength}`,
+      local: { x: chainGroupLocalX(i, chainLength), y: 0 }, sharedGroup: 'core',
+      canisterGroup: null, independent: false, groupId: i });
     if (i > 0) edges.push([carbonIds[i - 1]!, id]);
   }
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < chainLength; i++) {
     for (const side of [1, -1]) {
       const id = nodes.length;
       nodes.push({ id, symbol: 'H', role: 'actuator', part: '主鎖', formula: 'CH2',
-        local: { x: (i - 19.5) * S, y: side * S }, sharedGroup: null, canisterGroup: null, independent: false });
+        local: { x: chainGroupLocalX(i, chainLength), y: side * S },
+        sharedGroup: null, canisterGroup: null, independent: false, groupId: i });
       edges.push([carbonIds[i]!, id]);
     }
   }
-  return { kind: 'polyethylene', name: 'ポリエチレン', formula: '(CH2-CH2)20',
-    bodyNodeCount: 120, nodes, edges };
+  return { kind: 'polyethylene', name: 'ポリエチレン',
+    formula: `(CH2)${chainLength}（鎖長${chainLength}）`,
+    bodyNodeCount: chainLength * 3, nodes, edges };
 }
 
 /**
- * RNA: 1 chain x 10 units x 12 nodes (phosphate 4 / ribose 4 / base 4 per
- * unit, each part 40, total 120; N25). Fixed IDs run unit -> part ->
- * part-internal ID (N26). Roles: phosphate = HP-shared core, ribose =
- * canister, base = actuator (summon only; the high-speed dispenser is not
- * implemented, N24 held). Base letters are drawn per unit at spawn, so the
- * definition symbol is a placeholder replaced in battle.ts.
+ * RNA: one unit (ribose + phosphate + base) is one group and the group
+ * count is the chain length (2026-12-27 owner design; screen-derived,
+ * see chainLayout). Per group 12 nodes (phosphate 4 / ribose 4 / base
+ * 4, keeping the current composition), so each part is 4*chainLength
+ * and body nodes are 12*chainLength; the shared core pool stays total
+ * HP / 3. Fixed IDs run unit -> part -> part-internal ID (N26). Roles:
+ * phosphate = HP-shared core, ribose = canister, base = actuator
+ * (summon only; the high-speed dispenser is not implemented, N24
+ * held). Base letters are drawn per unit at spawn, so the definition
+ * symbol is a placeholder replaced in battle.ts.
  */
-function rna(): GraphDefinition {
+function rna(chainLength: number): GraphDefinition {
   const nodes: GraphNodeDefinition[] = [];
   const edges: [number, number][] = [];
   const S = PROVISIONAL_GRAPH_READINGS.nodeSpacing;
@@ -452,7 +556,7 @@ function rna(): GraphDefinition {
     { symbol: 'R', role: 'canister' as NodeRole, part: 'リボース', formula: 'リボース', y: 0, sharedGroup: null, partKind: 'ribose' as const },
     { symbol: 'B', role: 'actuator' as NodeRole, part: '塩基', formula: '塩基', y: -radial, sharedGroup: null, partKind: 'base' as const },
   ];
-  for (let unit = 0; unit < 10; unit++) {
+  for (let unit = 0; unit < chainLength; unit++) {
     const unitIds: number[][] = [];
     for (const part of parts) {
       const ids: number[] = [];
@@ -460,9 +564,9 @@ function rna(): GraphDefinition {
         const id = nodes.length;
         ids.push(id);
         nodes.push({ id, symbol: part.symbol, role: part.role, part: part.part, formula: part.formula,
-          local: { x: (unit - 4.5) * S + (i - 1.5) * (S / 4), y: part.y },
+          local: { x: chainGroupLocalX(unit, chainLength) + (i - 1.5) * (S / 4), y: part.y },
           sharedGroup: part.sharedGroup, canisterGroup: null, independent: false,
-          chainId: 0, unitId: unit, partKind: part.partKind });
+          chainId: 0, unitId: unit, partKind: part.partKind, groupId: unit });
         if (i > 0) edges.push([ids[i - 1]!, id]);
       }
       unitIds.push(ids);
@@ -471,23 +575,28 @@ function rna(): GraphDefinition {
     edges.push([unitIds[0]![1]!, unitIds[1]![1]!], [unitIds[1]![2]!, unitIds[2]![2]!]);
     if (unit > 0) edges.push([nodes.length - 12 - 9, nodes.length - 12]);
   }
-  return { kind: 'rna', name: 'RNA', formula: 'RNA（鎖長10）',
-    bodyNodeCount: 120, nodes, edges };
+  return { kind: 'rna', name: 'RNA', formula: `RNA（鎖長${chainLength}）`,
+    bodyNodeCount: chainLength * 12, nodes, edges };
 }
 
 /**
- * DNA / Unknown (K16): chain length 10, total 120 nodes, each part 40.
- * DNA is 2 chains x 10 units x 6 nodes (phosphate 2 / ribose 2 / base 2
- * per unit), Unknown is 4 x 10 x 3 (1 / 1 / 1) (N25). Fixed IDs run
- * chain -> unit -> part -> part-internal ID (N26). Roles match RNA:
- * phosphate = HP-shared core (pool = total HP / 3), ribose = canister,
- * base = actuator (N27). The Unknown-only 4-attribute injection field is
- * abolished and is not generated. Local x is the unit tangent position
- * (95*unit, centered as a reading); the helix displacement is added in
- * battle.ts from chain/unit/part. Part-internal coordinates and bonds
- * are 残件; the layout is schematic and verifiable by part/role counts.
+ * DNA / Unknown (K16): one unit index across all chains (ribose +
+ * phosphate + base) is one group and the group count is the chain
+ * length (2026-12-27 owner design; screen-derived, see chainLayout).
+ * DNA is 2 chains x chainLength units x 6 nodes (phosphate 2 / ribose
+ * 2 / base 2 per chain-unit), Unknown is 4 x chainLength x 3 (1 / 1 /
+ * 1), keeping the current composition: each part is 4*chainLength and
+ * body nodes are 12*chainLength, so the shared core pool stays total
+ * HP / 3. Fixed IDs run chain -> unit -> part -> part-internal ID
+ * (N26). Roles match RNA: phosphate = HP-shared core, ribose =
+ * canister, base = actuator (N27). The Unknown-only 4-attribute
+ * injection field is abolished and is not generated. Local x is the
+ * unit tangent position (95U group spacing, centered); the helix
+ * displacement is added in battle.ts from chain/unit/part.
+ * Part-internal coordinates and bonds are 残件; the layout is
+ * schematic and verifiable by part/role counts.
  */
-function nucleicAcid(kind: 'dna' | 'unknown'): GraphDefinition {
+function nucleicAcid(kind: 'dna' | 'unknown', chainLength: number): GraphDefinition {
   const chains = kind === 'dna' ? 2 : 4;
   const perPart = kind === 'dna' ? 2 : 1;
   const nodes: GraphNodeDefinition[] = [];
@@ -499,7 +608,7 @@ function nucleicAcid(kind: 'dna' | 'unknown'): GraphDefinition {
     { symbol: 'B', role: 'actuator' as NodeRole, part: '塩基', formula: '塩基', partKind: 'base' as const, sharedGroup: null },
   ];
   for (let chain = 0; chain < chains; chain++) {
-    for (let unit = 0; unit < 10; unit++) {
+    for (let unit = 0; unit < chainLength; unit++) {
       const unitIds: number[][] = [];
       for (const part of parts) {
         const ids: number[] = [];
@@ -507,9 +616,9 @@ function nucleicAcid(kind: 'dna' | 'unknown'): GraphDefinition {
           const id = nodes.length;
           ids.push(id);
           nodes.push({ id, symbol: part.symbol, role: part.role, part: part.part, formula: part.formula,
-            local: { x: (unit - 4.5) * S + (i - (perPart - 1) / 2) * (S / perPart), y: 0 },
+            local: { x: chainGroupLocalX(unit, chainLength) + (i - (perPart - 1) / 2) * (S / perPart), y: 0 },
             sharedGroup: part.sharedGroup, canisterGroup: null, independent: false,
-            chainId: chain, unitId: unit, partKind: part.partKind });
+            chainId: chain, unitId: unit, partKind: part.partKind, groupId: unit });
           if (i > 0) edges.push([ids[i - 1]!, id]);
         }
         unitIds.push(ids);
@@ -523,8 +632,10 @@ function nucleicAcid(kind: 'dna' | 'unknown'): GraphDefinition {
     }
   }
   return kind === 'dna'
-    ? { kind, name: 'DNA', formula: 'DNA（2重らせん・鎖長10）', bodyNodeCount: 120, nodes, edges }
-    : { kind, name: 'Unknown', formula: 'Unknown（4重らせん・鎖長10）', bodyNodeCount: 120, nodes, edges };
+    ? { kind, name: 'DNA', formula: `DNA（2重らせん・鎖長${chainLength}）`,
+        bodyNodeCount: chainLength * 12, nodes, edges }
+    : { kind, name: 'Unknown', formula: `Unknown（4重らせん・鎖長${chainLength}）`,
+        bodyNodeCount: chainLength * 12, nodes, edges };
 }
 
 /** Chain phase offsets in degrees: DNA theta1/theta3, Unknown +90 steps. */
@@ -713,10 +824,13 @@ const DEFINITIONS: Record<GraphKind, GraphDefinition> = {
   'methyl-orange': methylOrange(),
   'heme': heme(),
   'test-graph': testGraph(),
-  'polyethylene': polyethylene(),
-  'rna': rna(),
-  'dna': nucleicAcid('dna'),
-  'unknown': nucleicAcid('unknown'),
+  // Chain kinds are generated per chain length below; these entries are
+  // the legacy reference lengths (polyethylene 40 H-C-H groups, nucleic
+  // 10 groups, both 120 nodes) used only when no length is given.
+  'polyethylene': polyethylene(40),
+  'rna': rna(10),
+  'dna': nucleicAcid('dna', 10),
+  'unknown': nucleicAcid('unknown', 10),
   'fullerene-c60': fullerene('fullerene-c60'),
   'fullerene-c59n': fullerene('fullerene-c59n'),
   'fullerene-c59n2': fullerene('fullerene-c59n2'),
@@ -724,8 +838,27 @@ const DEFINITIONS: Record<GraphKind, GraphDefinition> = {
   'fullerene-c69n': fullerene('fullerene-c69n'),
   'fullerene-c69n2': fullerene('fullerene-c69n2'),
 };
-export function graphDefinition(kind: GraphKind): GraphDefinition {
-  return DEFINITIONS[kind];
+const chainDefinitionCache = new Map<string, GraphDefinition>();
+/**
+ * Graph definition. Chain kinds take the spawn-time chain length
+ * (screen-derived group count, 2026-12-27); without it they return the
+ * legacy reference length. Definitions are cached per kind+length and
+ * never mutated.
+ */
+export function graphDefinition(kind: GraphKind, chainLength?: number): GraphDefinition {
+  if (chainLength === undefined || !isChainKind(kind)) return DEFINITIONS[kind];
+  if (!Number.isInteger(chainLength) || chainLength < 1) {
+    throw new RangeError('chainLength must be a positive integer');
+  }
+  const key = `${kind}:${chainLength}`;
+  let definition = chainDefinitionCache.get(key);
+  if (!definition) {
+    definition = kind === 'polyethylene' ? polyethylene(chainLength)
+      : kind === 'rna' ? rna(chainLength)
+      : nucleicAcid(kind as 'dna' | 'unknown', chainLength);
+    chainDefinitionCache.set(key, definition);
+  }
+  return definition;
 }
 
 /** Role counts, for verification against the memo (検算). */

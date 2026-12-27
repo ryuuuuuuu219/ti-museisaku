@@ -22,6 +22,9 @@ export interface SessionMetaView {
 export interface StartRequest {
   readonly mode:'test'|'normal'; readonly seed:number; readonly tier:number;
   readonly element:'water'|'fire'|'lightning'; readonly testConfig:BattleConfig|null;
+  /** Canvas aspect ratio (width / height) at start; the chain per-node
+   *  wrap boundary follows the actual visible extent (2026-12-27). */
+  readonly viewAspect:number;
 }
 export interface Actions {
   start(request:StartRequest):void; command(command:Command):void; fixture(kind:FixtureKind):void;
@@ -104,7 +107,9 @@ export function mountShell(root:HTMLElement,actions:Actions){
       interferenceHpA:saved.interferenceHpA??0,interferenceHpB:saved.interferenceHpB??0,
       interferenceCapacityA:saved.interferenceCapacityA??0,interferenceCapacityB:saved.interferenceCapacityB??0,
       timeA:saved.timeA??0,timeB:saved.timeB??0};
-    try{actions.start({mode,seed:Number(data.get('seed')),tier:Number(data.get('tier')),element,testConfig:mode==='test'?testConfig:null});}catch(error){reportError(error instanceof Error?error.message:String(error));}
+    const rect=canvas.getBoundingClientRect();
+    const viewAspect=rect.height>0?rect.width/rect.height:1;
+    try{actions.start({mode,seed:Number(data.get('seed')),tier:Number(data.get('tier')),element,testConfig:mode==='test'?testConfig:null,viewAspect});}catch(error){reportError(error instanceof Error?error.message:String(error));}
   });
   root.querySelectorAll<HTMLButtonElement>('[data-element]').forEach(button=>button.addEventListener('click',()=>{
     const element=button.dataset.element;if(element==='water'||element==='fire'||element==='lightning')actions.command({type:'element',element});

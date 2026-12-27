@@ -208,21 +208,37 @@ test('phase06 methyl orange and heme graph bosses spawn and render',async({page}
 test('phase07 chain and fullerene bosses spawn and render',async({page},testInfo)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
  await page.getByLabel('モード').selectOption('test');
+ // Raise tower health so projectile/summon contact cannot end the run
+ // while waiting for the first group loop.
+ await page.locator('summary').filter({hasText:'試験用の強化レベル'}).click();
+ await page.locator('input[name="healthLevel"]').fill('10000');
  await page.getByLabel('開始属性').selectOption('water');
  await page.getByRole('button',{name:'開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');
  const canvas=page.locator('canvas');
  await page.getByRole('button',{name:'試験：ポリエチレン出現',exact:true}).click();
  await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(1);
- await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(120);
+ // Chain length is screen-derived (2026-12-27): node count depends on
+ // canvas aspect and spawn angle, so only positivity/stability hold.
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(0);
+ const polyethyleneNodes=Number(await canvas.getAttribute('data-boss-nodes'));
+ expect(polyethyleneNodes%3).toBe(0);
  await expect(page.locator('#boss')).toContainText('ポリエチレン');
+ // Group loop (2026-12-27): groups loop whole off-screen; the
+ // cumulative loop count advances while node count stays put.
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-group-wraps')),{timeout:5000}).toBeGreaterThan(0);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(polyethyleneNodes);
+ await mkdir('artifacts',{recursive:true});
+ await page.screenshot({path:'artifacts/chain-group-loop.png',fullPage:true});
+ await testInfo.attach('chain-group-loop',{path:'artifacts/chain-group-loop.png',contentType:'image/png'});
  await page.getByRole('button',{name:'試験：RNA出現',exact:true}).click();
  await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(2);
- await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(240);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(polyethyleneNodes);
+ const chainNodes=Number(await canvas.getAttribute('data-boss-nodes'));
  await expect(page.locator('#boss')).toContainText('RNA');
  await page.getByRole('button',{name:'試験：(C59N)2出現',exact:true}).click();
  await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(3);
- await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(240);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(chainNodes);
  await expect(page.locator('#boss')).toContainText('(C59N)2');
  await page.waitForTimeout(500);
  await mkdir('artifacts',{recursive:true});
@@ -236,17 +252,24 @@ test('phase07 chain and fullerene bosses spawn and render',async({page},testInfo
 test('phase08 DNA and Unknown big bosses spawn and render',async({page},testInfo)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
  await page.getByLabel('モード').selectOption('test');
+ // Screen-derived chain length means more bases summoning; raise tower
+ // health so summon contact cannot end the run before withdrawal.
+ await page.locator('summary').filter({hasText:'試験用の強化レベル'}).click();
+ await page.locator('input[name="healthLevel"]').fill('10000');
  await page.getByLabel('開始属性').selectOption('water');
  await page.getByRole('button',{name:'開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');
  const canvas=page.locator('canvas');
  await page.getByRole('button',{name:'試験：DNA出現',exact:true}).click();
  await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(1);
- await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(120);
+ // Screen-derived chain length: 12 nodes per group, count varies.
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(0);
+ const dnaNodes=Number(await canvas.getAttribute('data-boss-nodes'));
+ expect(dnaNodes%12).toBe(0);
  await expect(page.locator('#boss')).toContainText('DNA');
  await page.getByRole('button',{name:'試験：Unknown出現',exact:true}).click();
  await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(2);
- await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBe(240);
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(dnaNodes);
  await expect(page.locator('#boss')).toContainText('Unknown');
  await page.waitForTimeout(500);
  await mkdir('artifacts',{recursive:true});

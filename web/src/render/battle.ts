@@ -227,6 +227,10 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         case 'enemy-escape':
         case 'elite-unimplemented':
           break;
+        case 'boss-group-wrap':
+          // Group loop happens off-screen; no effect. The cumulative
+          // count is read from sim state for the dataset below.
+          break;
         case 'boss-spawn': {
           const { position } = event;
           pushEffect({
@@ -391,6 +395,12 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const ea = enemyById.get(boss.nodeEnemyIds[a]!);
           const eb = enemyById.get(boss.nodeEnemyIds[b]!);
           if (!ea || !eb) continue;
+          // Group loop (2026-12-27): a bond whose endpoint groups are
+          // on different loop shifts crosses the seam; skip it instead
+          // of drawing a line across the screen. It reappears once both
+          // groups have looped.
+          if ((boss.groupWrapShifts[ea.groupId ?? -1] ?? 0)
+            !== (boss.groupWrapShifts[eb.groupId ?? -1] ?? 0)) continue;
           c.moveTo(ea.position.x, ea.position.y);
           c.lineTo(eb.position.x, eb.position.y);
         }
@@ -683,6 +693,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     canvas.dataset.timeScale = String(state?.timeScale ?? 1);
     canvas.dataset.bosses = String(state?.bosses.length ?? 0);
     canvas.dataset.bossNodes = String(state?.enemies.filter(e => e.graphId !== undefined).length ?? 0);
+    canvas.dataset.groupWraps = String(state?.bosses.reduce((sum, b) => sum + b.groupWrapCount, 0) ?? 0);
   }
 
   return {

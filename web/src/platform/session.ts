@@ -40,6 +40,8 @@ interface StartParams {
   readonly element: BattleConfig['element'];
   /** Test-mode level overrides from the setup form; normal mode uses profile. */
   readonly testConfig: BattleConfig | null;
+  /** Canvas aspect ratio at start (chain wrap boundary, 2026-12-27). */
+  readonly viewAspect: number;
 }
 
 export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=>void,onError:(message:string)=>void) {
@@ -80,9 +82,10 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
   runSerial=profile.nextRunSerial;
   profile={...profile,nextRunSerial:profile.nextRunSerial+1};
   persist();
-  const config=params.mode==='normal'||!params.testConfig
+  const baseConfig=params.mode==='normal'||!params.testConfig
    ? battleConfigFromProfile(profile,params)
    : {...params.testConfig,weapons:profileEquipment(profile)};
+  const config={...baseConfig,viewAspect:params.viewAspect};
   state=createBattle(config);fault=false;onError('');queue=[];frames=[];nextId=1;previous=null;elapsed=0;timeMode='normal';onFrame(state,meta());
  }
  function enqueue(command:Command){
@@ -168,7 +171,7 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
  return {start,enqueue,setTimeMode,fixture,equip,unequip,buy,sell,retrySave,exportSave,importSave,resetSave,
   restart:()=>{if(lastStart)start(lastStart);},
   prepare:()=>{fault=false;onError('');state=null;queue=[];frames=[];timeMode='normal';reset();onFrame(null,meta());},
-  replay:():Replay|null=>state?{version:11,config:state.config,frames,finalTick:state.tick}:null,
+  replay:():Replay|null=>state?{version:13,config:state.config,frames,finalTick:state.tick}:null,
   meta,
   dispose:()=>{cancelAnimationFrame(frameId);document.removeEventListener('visibilitychange',reset);},
  };
