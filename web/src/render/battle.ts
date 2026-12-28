@@ -642,7 +642,8 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         const panelWidth = 300, lineHeight = 20;
         const panelHeight = lines.length * lineHeight + 34;
         const panelX = hoverSide === 'right' ? width - panelWidth - 12 : 12;
-        const panelY = height - panelHeight - 12;
+        // Clear the bottom battle-bar overlay (2026-12-28 layout).
+        const panelY = height - panelHeight - 116;
         c.save();
         c.strokeStyle = TEXT_COLOR;
         c.lineWidth = 1;

@@ -118,6 +118,33 @@ describe('T1 weapons in battle (K07)', () => {
     const again = advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
     expect(again.events.some(e => e.type === 'weapon-warning' && e.reason === 'cooldown')).toBe(true);
   });
+  it('railgun counts the tesseract barrier as one pierce (2026-12-28)', () => {
+    const run = (points: number) => {
+      const weapons = [instance('railgun', { points }), null, null, null, null];
+      let s = createBattle({ ...config, weapons });
+      const tesseract = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 600, y: 0 }),
+        hp: magnitude(10000), maxHp: magnitude(10000), speed: 0, barrierRadius: 100 };
+      const behind = { ...normalEnemy(2, 'cross', 1, 1, { x: 800, y: 0 }),
+        hp: magnitude(10000), maxHp: magnitude(10000), speed: 0 };
+      s = advanceBattle(s, [spawn(tesseract), spawn(behind)]);
+      s = advanceBattle(s, [{ type: 'select', point: { x: 600, y: 0 } },
+        { type: 'weapon', slot: 0 }]);
+      return s;
+    };
+    // points 4: pierce 0, so the barrier is the only hit (x0.1 damage).
+    const stopped = run(4);
+    expect(weaponPerformance(instance('railgun', { points: 4 })).pierce).toBe(0);
+    expect(scalar(stopped.enemies.find(e => e.id === 1)!.hp))
+      .toBeCloseTo(10000 - 1.3 ** 0.1 * 3 * 0.1, 6);
+    expect(scalar(stopped.enemies.find(e => e.id === 2)!.hp)).toBe(10000);
+    expect(stopped.enemies.find(e => e.id === 1)!.barrierRadius).toBeCloseTo(80, 9);
+    // points 40: pierce 3, so the shot continues to the enemy behind.
+    const pierced = run(40);
+    expect(scalar(pierced.enemies.find(e => e.id === 1)!.hp))
+      .toBeCloseTo(10000 - 1.3 * 3 * 0.1, 6);
+    expect(scalar(pierced.enemies.find(e => e.id === 2)!.hp))
+      .toBeCloseTo(10000 - 1.3 * 3, 6);
+  });
   it('missile bezier flight hits a moving target after 0.8s', () => {
     const weapons = [instance('missile'), null, null, null, null];
     let s = createBattle({ ...config, weapons });

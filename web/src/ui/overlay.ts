@@ -52,6 +52,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
   <label>開始属性<select name="element" required><option value="">選択してください</option><option value="water">水</option><option value="fire">火</option><option value="lightning">雷</option></select></label><button type="submit">開始</button></div>
   <details><summary>試験用の強化レベル（戦闘試験モードのみ。通常モードは保存された強化を使用）</summary><div class="level-grid">${upgradeCatalog.map(([key,name,cap])=>`<label>${name}<input name="${key}" type="number" min="0" ${cap===null?'':`max="${cap}"`} step="1" value="0" required></label>`).join('')}</div></details></form>
   <p id="error" role="alert" hidden></p>
+  <div class="field"><canvas aria-label="射撃・優先対象選択の戦場"></canvas>
   <div class="hud">
     <div class="hud-row"><span id="tier-wave">T— · W—</span><span id="enemy-base">敵基本HP — · 基本ダメージ —</span><span id="au20">Au20置換 —</span><span id="element">属性 —</span><span id="priority">優先対象 なし</span></div>
     <div class="tower-hp"><div class="gauge" id="tower-hp-gauge" role="img" aria-label="タワーHPゲージ"><div class="gauge-ghost" id="tower-hp-ghost"></div><div class="gauge-fill" id="tower-hp-fill"></div></div><span id="hp">HP —</span></div>
@@ -59,13 +60,13 @@ export function mountShell(root:HTMLElement,actions:Actions){
     <div class="wave-progress"><div class="gauge" id="wave-progress-bar" role="img" aria-label="ウェーブプログレスバー"><div class="gauge-fill wave-fill" id="wave-progress-fill"></div></div><span id="wave">W —</span></div>
     <div class="hud-row"><span id="boss">ボス —</span><span id="reward">報酬倍率 — · 獲得通貨 — · 所持通貨 —</span><span id="aiming"></span><span id="timescale"></span></div>
   </div>
-  <div class="field"><canvas aria-label="射撃・優先対象選択の戦場"></canvas><div class="field-label">60 Hz / XY PLANE</div></div>
   <div class="battle-bar">
     <div class="weapon-slots" id="weapon-slots" aria-label="超兵器スロット">${Array.from({length:SLOT_COUNT},(_,i)=>`<button type="button" id="weapon-slot-${i}" data-weapon-slot="${i}">${i+1} 空き</button>`).join('')}</div>
     <div class="battle-actions">
       <div class="controls" id="battle-controls"><button type="button" data-element="water">水 [1]</button><button type="button" data-element="fire">火 [2]</button><button type="button" data-element="lightning">雷 [3]</button><button type="button" id="withdraw">撤退</button><button type="button" id="restart">再開始</button><button type="button" id="prepare">準備へ</button></div>
-      <div class="controls" id="time-controls" aria-label="時間操作"><button type="button" data-time-mode="pause" aria-pressed="false">一時停止</button><button type="button" data-time-mode="normal" aria-pressed="true">等速</button><button type="button" data-time-mode="fast" aria-pressed="false">強化倍速</button></div>
+      <div class="controls" id="time-controls" aria-label="時間操作"><button type="button" data-time-mode="pause" aria-pressed="false">一時停止</button><button type="button" data-time-mode="normal" aria-pressed="true">等速</button><button type="button" data-time-mode="fast" aria-pressed="false">強化倍速</button><button type="button" id="debug-wave-skip">W+10（デバッグ）</button></div>
     </div>
+  </div>
   </div>
   <p class="stage-stats"><span id="counts" class="hint">射撃 0 · 追加弾 0 · 命中 0 · 撃破 0 · 被弾 0</span> <span id="shot-stats" class="hint"></span></p>
   </div>
@@ -131,6 +132,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
   find('#spawn-fullerene').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'fullerene-c59n2',angle:1.6,distance:600}));
   find('#spawn-dna').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'dna',angle:0.8,distance:900}));
   find('#spawn-unknown').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'unknown',angle:2.4,distance:900}));
+  find('#debug-wave-skip').addEventListener('click',()=>actions.command({type:'debug-wave-skip'}));
   find('#withdraw').addEventListener('click',()=>actions.command({type:'withdraw'}));find('#restart').addEventListener('click',actions.restart);
   find('#prepare').addEventListener('click',actions.prepare);find('#replay').addEventListener('click',actions.exportReplay);
   find('#save-retry').addEventListener('click',actions.retrySave);
@@ -275,6 +277,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
       button.classList.toggle('active',selected);
       button.disabled=!active;
     });
+    find<HTMLButtonElement>('#debug-wave-skip').disabled=!active||state?.config.mode!=='normal';
     root.querySelectorAll<HTMLButtonElement>('[data-element]').forEach(button=>{
       const selected=state!==null&&button.dataset.element===state.element;
       button.setAttribute('aria-pressed',String(selected));

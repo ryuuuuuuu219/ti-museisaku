@@ -7,6 +7,7 @@ test('phase01 battle controls, recovery, failure, restart and screenshot',async(
  const canvas=page.locator('canvas');await expect(canvas).toHaveAttribute('data-status','prepare');
  await page.getByLabel('モード').selectOption('test');await page.getByLabel('ティア').selectOption('6');await page.getByLabel('開始属性').selectOption('water');await page.getByRole('button',{name:'開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');await expect.poll(async()=>Number(await canvas.getAttribute('data-tick'))).toBeGreaterThan(0);
+ await expect(page.locator('#debug-wave-skip')).toBeDisabled();
  await page.getByRole('button',{name:'試験：静止□を2体配置',exact:true}).click();
  // Bullet speed is 1,300 U/s since phase02, so click before the first hit lands.
  const rect=await canvas.boundingBox();if(!rect)throw new Error('Canvas missing');const scale=Math.min(rect.width,rect.height)/1250;
@@ -366,7 +367,7 @@ test('battle buttons stay inside the viewport at target resolutions',async({page
  await page.getByLabel('開始属性').selectOption('water');
  await page.getByRole('button',{name:'開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');
- const targets=['#weapon-slot-0','#weapon-slot-4','[data-element="water"]','[data-element="lightning"]','#withdraw','#time-controls [data-time-mode="pause"]'];
+ const targets=['#weapon-slot-0','#weapon-slot-4','[data-element="water"]','[data-element="lightning"]','#withdraw','#time-controls [data-time-mode="pause"]','#debug-wave-skip'];
  for(const size of [{width:1920,height:1080},{width:1280,height:720},{width:2560,height:1440},{width:1920,height:1200},{width:1280,height:800}]){
   await page.setViewportSize(size);
   for(const selector of targets){
@@ -379,9 +380,34 @@ test('battle buttons stay inside the viewport at target resolutions',async({page
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight)).toBe(true);
  }
- await mkdir('artifacts',{recursive:true});
+ // Overlay layout (2026-12-28): HUD overlays the field top, the battle
+ // bar overlays the field bottom, and non-button overlay areas pass
+ // clicks through to the canvas.
  await page.setViewportSize({width:1920,height:1080});
+ const canvasBox=await page.locator('canvas').boundingBox();
+ const hudBox=await page.locator('.field .hud').boundingBox();
+ const barBox=await page.locator('.field .battle-bar').boundingBox();
+ if(!canvasBox||!hudBox||!barBox)throw new Error('Overlay boxes missing');
+ expect(hudBox.y).toBeGreaterThanOrEqual(canvasBox.y);
+ expect(hudBox.y+hudBox.height).toBeLessThan(canvasBox.y+canvasBox.height/2);
+ expect(barBox.y).toBeGreaterThan(canvasBox.y+canvasBox.height/2);
+ expect(barBox.y+barBox.height).toBeLessThanOrEqual(canvasBox.y+canvasBox.height+1);
+ const hitAt=async(x:number,y:number)=>page.evaluate(([px,py])=>{
+  const el=document.elementFromPoint(px,py);
+  return el?el.tagName+(el.id?'#'+el.id:''):null;
+ },[x,y] as const);
+ expect(await hitAt(hudBox.x+hudBox.width/2,hudBox.y+4)).toBe('CANVAS');
+ expect(await hitAt(barBox.x+4,barBox.y+4)).toBe('CANVAS');
+ const skipBox=await page.locator('#debug-wave-skip').boundingBox();
+ if(!skipBox)throw new Error('W+10 button missing');
+ expect(await hitAt(skipBox.x+skipBox.width/2,skipBox.y+skipBox.height/2))
+  .toBe('BUTTON#debug-wave-skip');
+ await mkdir('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/layout-1920x1080.png'});
  await page.setViewportSize({width:1280,height:720});
  await page.screenshot({path:'artifacts/layout-1280x720.png'});
+ // Debug W+10: W1 -> W11 in normal mode.
+ await expect(page.locator('#debug-wave-skip')).toBeEnabled();
+ await page.locator('#debug-wave-skip').click();
+ await expect(page.locator('#tier-wave')).toHaveText('T1 · W11');
 });

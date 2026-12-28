@@ -151,14 +151,14 @@ describe('time control (K17 / S02 / U08)', () => {
     expect(effectiveTimeScale('fast', 1.1, 1)).toBeCloseTo(1.1);
   });
 
-  it('time levels do not change the tick sequence; replay v15 reproduces it', () => {
+  it('time levels do not change the tick sequence; replay v16 reproduces it', () => {
     const cfg: BattleConfig = {
       ...ZERO_LEVELS, mode: 'normal', seed: 11, tier: 1, element: 'fire',
       timeA: 1000, timeB: 1000,
     };
     const direct = stepMany(createBattle(cfg), 240);
     const replayed = replayBattle({
-      version: 15, config: cfg,
+      version: 16, config: cfg,
       frames: [{ tick: 10, commands: [{ type: 'element', element: 'water' }] }],
       finalTick: 240,
     });

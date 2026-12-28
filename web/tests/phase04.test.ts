@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { advanceBattle, createBattle, type BattleConfig, type BattleState, type Enemy } from '../src/sim/battle';
 import { AU20_NODES, goldEnemy, normalEnemy, ZERO_LEVELS } from '../src/sim/catalog';
-import { compare, encodeMagnitude, magnitude } from '../src/sim/numeric';
+import { encodeMagnitude, magnitude } from '../src/sim/numeric';
 import {
   battleConfigFromProfile, buyUpgrade, createProfile, equipWeapon, grantSettlement,
   profileEquipment, sellPrice, sellWeapon, type Profile,
@@ -197,22 +197,24 @@ describe('special enemies and Au20 (K10)', () => {
     expect(SPAWN_PRESETS).toHaveLength(13);
   });
 
-  it('tesseract barrier shrinks per hit, absorbs the finishing hit, then body takes damage', () => {
-    const enemy = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 300, y: 0 }), speed: 0, barrierRadius: 20.1 };
+  it('tesseract barrier mitigates the finishing hit, then body takes full damage', () => {
+    const enemy = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 300, y: 0 }),
+      hp: magnitude(10000), maxHp: magnitude(10000), speed: 0, barrierRadius: 20.1 };
     let state = advanceBattle(createBattle(config), [spawn(enemy)]);
     // Shrink rate (2026-12-26): 200/10^(1+(t-1)/5) % — T1 20%, T6 2%.
     expect(barrierResistancePercent(1)).toBeCloseTo(20);
     expect(barrierResistancePercent(6)).toBeCloseTo(2);
-    // First hit: barrier 20.1 * (1 - 20%) <= 20, absorbed entirely (N16).
+    // First hit: barrier 20.1 * (1 - 20%) <= 20; that hit is still
+    // mitigated to x0.1 (2026-12-28, replacing full absorption).
     for (let i = 0; i < 600 && state.hits < 1; i++) state = advanceBattle(state, []);
     expect(state.hits).toBeGreaterThanOrEqual(1);
     const afterFirst = state.enemies.find(e => e.id === 1)!;
     expect(afterFirst.barrierRadius!).toBeLessThanOrEqual(20);
-    expect(compare(afterFirst.hp, afterFirst.maxHp!)).toBe(0);
-    // Subsequent hits reach the body; no piercing from the finishing hit.
-    state = stepMany(state, 600);
-    const later = state.enemies.find(e => e.id === 1);
-    expect(later === undefined || compare(later.hp, later.maxHp!) < 0).toBe(true);
+    expect(scalar(afterFirst.hp)).toBeCloseTo(9999.9, 9);
+    // The next hit is unmitigated base damage 1.
+    for (let i = 0; i < 600 && state.hits < 2; i++) state = advanceBattle(state, []);
+    expect(state.hits).toBeGreaterThanOrEqual(2);
+    expect(scalar(state.enemies.find(e => e.id === 1)!.hp)).toBeCloseTo(9998.9, 9);
   });
 
   it('adapter adapts to the last hit element at x0.2 without retroactive application', () => {

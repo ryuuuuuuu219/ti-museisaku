@@ -5,6 +5,7 @@ import { magnitude } from '../src/sim/numeric';
 import { canSpawn, finalSpawnCount, orderSpawnRequests, planWave, SPAWN_PRESETS, WAVE_TICKS } from '../src/sim/spawn';
 import { reactionDamageReference } from '../src/sim/formulas';
 import { createSeededRandom } from '../src/sim/random';
+import { replayBattle } from '../src/sim/replay';
 
 const config: BattleConfig = { ...ZERO_LEVELS, mode: 'test', seed: 42, tier: 1, element: 'water' };
 const scalar = (n: { m: number; e: number }) => n.m * 10 ** n.e;
@@ -190,17 +191,103 @@ describe('normal enemy behaviors', () => {
     s = stepMany(s, 20); // next shot at 3/s
     expect(scalar(s.enemies[0]!.hp)).toBeCloseTo(9999 - 0.2, 6);
   });
-  it('tesseract barrier absorbs hits and shrinks', () => {
+  it('tesseract barrier mitigates to x0.1, accumulates capacity and shrinks (2026-12-28)', () => {
+    // Tower at the origin is inside the ~310U barrier, so the bullet
+    // starts inside the circle and hits the body; damage is mitigated.
     const enemy = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 300, y: 0 }), speed: 0 };
     const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(enemy)]);
     const after = s.enemies[0]!;
-    expect(after.hp).toEqual(enemy.hp);
-    expect(after.barrierRadius!).toBeLessThan(enemy.barrierRadius!);
-    expect(after.capacity!.water.m).toBe(0);
+    expect(scalar(after.hp)).toBeCloseTo(scalar(enemy.hp) - 0.1, 9);
+    expect(after.barrierRadius!).toBeCloseTo(enemy.barrierRadius! * 0.8, 9);
+    expect(scalar(after.capacity!.water)).toBeCloseTo(0.1, 9);
+    const popup = s.events.find(e => e.type === 'direct-hit');
+    expect(popup && popup.type === 'direct-hit' ? scalar(popup.amount) : null)
+      .toBeCloseTo(0.1, 9);
+  });
+  it('barrier circle stops bullets from outside and shields enemies behind it', () => {
+    const tesseract = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 400, y: 0 }),
+      hp: magnitude(10000), maxHp: magnitude(10000), speed: 0, barrierRadius: 100 };
+    const behind = { ...normalEnemy(2, 'cross', 1, 1, { x: 470, y: 0 }),
+      hp: magnitude(10000), maxHp: magnitude(10000), speed: 0 };
+    const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }),
+      [spawn(tesseract), spawn(behind)]);
+    expect(s.hits).toBe(1);
+    expect(scalar(s.enemies.find(e => e.id === 1)!.hp)).toBeCloseTo(9999.9, 9);
+    expect(scalar(s.enemies.find(e => e.id === 2)!.hp)).toBe(10000);
+    expect(s.enemies.find(e => e.id === 1)!.barrierRadius).toBeCloseTo(80, 9);
+  });
+  it('bullets fired from inside the barrier circle are not stopped at its edge', () => {
+    const tesseract = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 300, y: 100 }),
+      hp: magnitude(10000), maxHp: magnitude(10000), speed: 0, barrierRadius: 400 };
+    const target = { ...normalEnemy(2, 'cross', 1, 1, { x: 450, y: 0 }),
+      hp: magnitude(10000), maxHp: magnitude(10000), speed: 0 };
+    const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }),
+      [spawn(tesseract), spawn(target), { type: 'select', point: { x: 450, y: 0 } }]);
+    expect(scalar(s.enemies.find(e => e.id === 2)!.hp)).toBe(9999);
+    expect(scalar(s.enemies.find(e => e.id === 1)!.hp)).toBe(10000);
+    expect(s.enemies.find(e => e.id === 1)!.barrierRadius).toBe(400);
+  });
+  it('quench through the barrier deals 80% x 0.1 of current HP (reading)', () => {
+    const enemy = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 300, y: 0 }),
+      hp: magnitude(100), maxHp: magnitude(100), speed: 0, barrierRadius: 100,
+      capacity: { water: magnitude(9.9), fire: magnitude(90), lightning: magnitude(0) } };
+    const s = advanceBattle(createBattle({ ...config, speedLevel: 1000, element: 'fire' }),
+      [spawn(enemy)]);
+    // Bullet: 99.9 HP left and capacity fills; quench: 99.9 * 0.8 * 0.1.
+    expect(s.reactions).toBe(1);
+    expect(scalar(s.enemies[0]!.hp)).toBeCloseTo(99.9 * 0.92, 6);
+    // Bullet hit and quench hit each shrink the barrier by 20%.
+    expect(s.enemies[0]!.barrierRadius).toBeCloseTo(64, 9);
   });
   it('square takes x10 base shot and x0.5 AoE; triangle x3 AoE', () => {
     const square = { ...normalEnemy(1, 'square', 1, 1, { x: 300, y: 0 }), hp: magnitude(10000), maxHp: magnitude(10000), speed: 0 };
     const s = advanceBattle(createBattle({ ...config, speedLevel: 1000 }), [spawn(square)]);
     expect(scalar(s.enemies[0]!.hp)).toBe(9990);
+  });
+});
+
+describe('debug wave +10 (2026-12-28)', () => {
+  const skip = { type: 'debug-wave-skip' as const };
+  it('lands 10 waves later with the landing plan and no skipped rewards or bosses', () => {
+    let s = createBattle({ ...config, mode: 'normal', healthLevel: 100 });
+    s = stepMany(s, 10);
+    const beforeIds = s.enemies.map(e => e.id);
+    const before = { kills: s.kills, currency: s.currency, reward: s.rewardMultiplier };
+    s = advanceBattle(s, [skip]);
+    expect(s.wave).toBe(11); expect(s.waveTick).toBe(0);
+    expect(s.presetId).not.toBeNull();
+    expect(s.pendingSpawns).toHaveLength(s.waveSpawnCount);
+    expect(s.kills).toBe(before.kills);
+    expect(s.currency).toEqual(before.currency);
+    expect(s.rewardMultiplier).toEqual(before.reward);
+    // No elite draws for the skipped W5 / W10; existing enemies stay.
+    expect(s.bossSchedule).toEqual([]);
+    for (const id of beforeIds) expect(s.enemies.some(e => e.id === id)).toBe(true);
+  });
+  it('runs elite and big-boss wave-start processing on a multiple-of-50 landing', () => {
+    const s0 = createBattle({ ...config, mode: 'normal', healthLevel: 100 });
+    const s = advanceBattle({ ...s0, wave: 40 }, [skip]);
+    expect(s.wave).toBe(50); expect(s.waveTick).toBe(0);
+    expect(s.bossSchedule.map(e => [e.wave, e.kind]))
+      .toEqual([[50, 'elite'], [50, 'bigboss']]);
+    expect(s.bosses).toHaveLength(2);
+  });
+  it('triggers the boss penalty charge when the landing wave reaches spawn+10', () => {
+    let s = createBattle({ ...config, mode: 'normal', healthLevel: 100 });
+    s = advanceBattle(s, [{ type: 'spawn-graph', kind: 'methyl-orange', angle: 0.8, distance: 600 }]);
+    expect(s.bosses[0]!.spawnWave).toBe(1);
+    expect(s.bosses[0]!.phase).not.toBe('charge');
+    s = advanceBattle(s, [skip]);
+    expect(s.wave).toBe(11);
+    expect(s.bosses[0]!.phase).toBe('charge');
+    expect(s.events.some(e => e.type === 'boss-charge')).toBe(true);
+  });
+  it('is ignored in test mode and reproduces through replay v16', () => {
+    const test = advanceBattle(createBattle(config), [skip]);
+    expect(test.wave).toBe(1); expect(test.presetId).toBeNull();
+    const normal = { ...config, mode: 'normal' as const, healthLevel: 100 };
+    const replayed = replayBattle({ version: 16, config: normal,
+      frames: [{ tick: 0, commands: [skip] }], finalTick: 1 });
+    expect(replayed.wave).toBe(11); expect(replayed.waveTick).toBe(0);
   });
 });

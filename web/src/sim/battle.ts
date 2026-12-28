@@ -137,6 +137,9 @@ export type Command = {readonly type:'element';readonly element:Element}
   | {readonly type:'weapon';readonly slot:number}
   | {readonly type:'equip';readonly slot:number;readonly instance:WeaponInstance|null}
   | {readonly type:'view-aspect';readonly aspect:number}
+  /** Debug only (2026-12-28): advance the wave counter by 10 at once.
+   *  Ignored outside normal mode; recorded in the replay (v16). */
+  | {readonly type:'debug-wave-skip'}
   | {readonly type:'spawn-graph';readonly kind:GraphKind;readonly angle?:number;readonly distance?:number;readonly spawnWave?:number};
 
 /** One determined attack inside a reaction generation. */
@@ -423,6 +426,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   // Attacks determined before the generation loop (weapon fire, missile impacts).
   const weaponAttacks:Attack[]=[];
   let pendingEnd:'withdrawn'|null=null;
+  let debugWaveSkips=0;
   let nextMissileId=state.missiles.reduce((max,m)=>Math.max(max,m.id+1),0);
   let nextVortexId=state.vortexes.reduce((max,v)=>Math.max(max,v.id+1),0);
   let nextBlackholeId=state.blackholes.reduce((max,b)=>Math.max(max,b.id+1),0);
@@ -786,16 +790,35 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const dist=Math.max(1,Math.hypot(target.position.x-from.x,target.position.y-from.y));
       const dir={x:(target.position.x-from.x)/dist,y:(target.position.y-from.y)/dist};
       const halfWidth=perf.scale!;
-      const hits=aliveEnemies().map(e=>{
+      // Tesseract barrier (2026-12-28): from outside, the barrier circle
+      // is a hit target that consumes one pierce; the body is not counted
+      // again. Sorting by the barrier entry point lets it shield enemies
+      // behind it. From inside the circle only the body counts, matching
+      // the bullet rule.
+      const hits=aliveEnemies().flatMap(e=>{
         const rel={x:e.position.x-from.x,y:e.position.y-from.y};
         const projection=rel.x*dir.x+rel.y*dir.y;
         const cross=rel.x*dir.y-rel.y*dir.x;
-        return {enemy:e,projection,perpendicular:cross<0?-cross:cross};
-      }).filter(h=>h.projection>=0&&h.projection<=PROVISIONAL_WEAPON_READINGS.railgunRange&&h.perpendicular<=halfWidth+ENEMY_RADIUS)
-        .sort((a,b)=>a.projection-b.projection||a.enemy.id-b.enemy.id)
+        const perpendicular=cross<0?-cross:cross;
+        const barrier=e.barrierRadius!==undefined&&e.barrierRadius>ENEMY_RADIUS
+          ?e.barrierRadius:null;
+        if(barrier!==null&&Math.hypot(rel.x,rel.y)>barrier){
+          const reach=halfWidth+barrier;
+          if(perpendicular>reach)return [];
+          const halfChord=Math.sqrt(reach*reach-perpendicular*perpendicular);
+          const entry=projection-halfChord;
+          if(entry>PROVISIONAL_WEAPON_READINGS.railgunRange||projection+halfChord<0)return [];
+          const at=Math.max(0,entry);
+          return [{enemy:e,sortKey:entry,
+            position:{x:from.x+dir.x*at,y:from.y+dir.y*at}}];
+        }
+        if(projection<0||projection>PROVISIONAL_WEAPON_READINGS.railgunRange
+          ||perpendicular>halfWidth+ENEMY_RADIUS)return [];
+        return [{enemy:e,sortKey:projection,position:{...e.position}}];
+      }).sort((a,b)=>a.sortKey-b.sortKey||a.enemy.id-b.enemy.id)
         .slice(0,1+perf.pierce!);
       hits.forEach((hit,i)=>weaponAttacks.push({sourceId:1_000_000_000+slot*1000,effect:i,targetId:hit.enemy.id,
-        element:instance.element,kind:'single',amount,position:{...hit.enemy.position},weaponSlot:slot}));
+        element:instance.element,kind:'single',amount,position:{...hit.position},weaponSlot:slot}));
       events.push({type:'weapon-fire',slot,entryId:entry.id,element:instance.element,from:{...from},
         to:{x:from.x+dir.x*PROVISIONAL_WEAPON_READINGS.railgunRange,y:from.y+dir.y*PROVISIONAL_WEAPON_READINGS.railgunRange}});
       context={targetId:target.id,point:null};
@@ -939,6 +962,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
 
   for(const cmd of commands){
     if(cmd.type==='withdraw')pendingEnd='withdrawn';
+    if(cmd.type==='debug-wave-skip'&&cfg.mode==='normal')debugWaveSkips++;
     if(cmd.type==='view-aspect'){
       if(!Number.isFinite(cmd.aspect)||cmd.aspect<=0||cmd.aspect>10)throw new Error('Invalid view aspect');
       state.viewAspect=cmd.aspect;
@@ -1319,12 +1343,25 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const enemyEnd={x:old.x+(e.position.x-old.x)*fraction,y:old.y+(e.position.y-old.y)*fraction};
       // Au20: each projected node is a radius-20 hit circle (shared HP).
       const circles=e.au20Nodes?au20NodePositions(e.position,time):[e.position];
-      return circles.map(circle=>{
+      const bodyCircles=circles.map(circle=>{
         const offset={x:circle.x-e.position.x,y:circle.y-e.position.y};
         return {enemy:e,t:intersect(
           {x:bullet.position.x-(old.x+offset.x),y:bullet.position.y-(old.y+offset.y)},
           {x:end.x-(enemyEnd.x+offset.x),y:end.y-(enemyEnd.y+offset.y)},{x:0,y:0},ENEMY_RADIUS)};
       });
+      // Tesseract barrier (2026-12-28): the barrier circle blocks player
+      // bullets entering from outside, shielding enemies behind it. A
+      // bullet that starts the tick inside the circle (fired from inside,
+      // e.g. the tower is enveloped) is not stopped at the edge; the
+      // body circle and passage out of the circle stay normal.
+      if(e.barrierRadius!==undefined&&e.barrierRadius>ENEMY_RADIUS){
+        const startRel={x:bullet.position.x-old.x,y:bullet.position.y-old.y};
+        if(Math.hypot(startRel.x,startRel.y)>e.barrierRadius){
+          bodyCircles.push({enemy:e,t:intersect(startRel,
+            {x:end.x-enemyEnd.x,y:end.y-enemyEnd.y},{x:0,y:0},e.barrierRadius)});
+        }
+      }
+      return bodyCircles;
     }).filter((x):x is {enemy:typeof state.enemies[number];t:number}=>x.t!==null).sort((a,b)=>a.t-b.t||a.enemy.id-b.enemy.id);
     const hit=collisions[0];
     if(hit){
@@ -1413,21 +1450,30 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         if(aoeApplied.has(key))continue;
         aoeApplied.add(key);
       }
-      if(enemy.barrierRadius!==undefined&&enemy.barrierRadius>ENEMY_RADIUS){
-        const shrunk=enemy.barrierRadius*(1-barrierResistancePercent(cfg.tier)/100);
-        enemy.barrierRadius=shrunk;
-        if(attack.element&&enemy.kind==='adapter')enemy.adaptedTo=attack.element;
-        events.push({type:'enemy-hit',enemyId:enemy.id,position:{...enemy.position}});
-        continue; // barrier absorbs the hit; no HP loss, no accumulation
+      // Tesseract barrier (2026-12-28, replacing full absorption): while
+      // the barrier radius exceeds the body radius, damage to the
+      // tesseract is mitigated to x0.1 and the barrier shrinks per hit
+      // at the existing rate. The hit that shrinks it to <=20U is still
+      // mitigated; the next hit is full damage. Actual HP loss feeds
+      // capacity accumulation and the direct-hit popup as usual.
+      // Non-projectile attacks (missile / zanpa / branch / vortex /
+      // reactions / chain / AoE / quench) are not blocked by the circle;
+      // only this mitigation and shrink apply (reading, to confirm).
+      const barrierActive=enemy.barrierRadius!==undefined
+        &&enemy.barrierRadius>ENEMY_RADIUS;
+      if(barrierActive){
+        enemy.barrierRadius=enemy.barrierRadius!
+          *(1-barrierResistancePercent(cfg.tier)/100);
       }
-      let factor=1;
+      let factor=barrierActive?0.1:1;
       if(attack.kind==='base')factor*=enemy.baseShotMultiplier;
       if(attack.kind==='aoe'&&enemy.kind==='square')factor*=0.5;
       if(attack.kind==='aoe'&&enemy.kind==='triangle')factor*=3;
       if(attack.element&&enemy.vulnerableTo===attack.element)factor*=3;
       if(attack.element&&enemy.kind==='adapter'&&enemy.adaptedTo===attack.element)factor*=0.2;
       const raw=attack.currentHpFraction!==undefined
-        ? multiply(enemy.hp,magnitude(attack.currentHpFraction))
+        ? multiply(enemy.hp,magnitude(
+            attack.currentHpFraction*(barrierActive?0.1:1)))
         : multiply(attack.amount,magnitude(factor));
       const before=enemy.hp;
       enemy.hp=subtract(enemy.hp,raw);
@@ -1634,36 +1680,12 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   // Wave spawns (class 1) run after actuator spawns (class 2): simultaneous
   // requests resolve larger class first, so splits already took their slots.
   if(cfg.mode==='normal'){
-    const due=state.pendingSpawns.filter(s=>s.tickOffset===state.waveTick);
-    state.pendingSpawns=state.pendingSpawns.filter(s=>s.tickOffset!==state.waveTick);
-    for(const spawn of due){
-      if(!canSpawn(1,countedActive()))continue;
-      // U10: after the spawn is determined, roll Au20 replacement at the S01
-      // integrated rate. Provisional reading: replacement is rolled first and
-      // a replaced spawn gets no attribute-enchant roll.
-      if(draw()<enchantChance(cfg.enchantA??0,cfg.enchantB??0)){
-        const inner=shotRange*0.9;
-        const gold=goldEnemy(state.nextEnemyId++,cfg.tier,state.wave,
-          {x:Math.cos(spawn.angle)*inner,y:Math.sin(spawn.angle)*inner});
-        state.enemies.push({...withInterference(gold),capacity:zeroCapacity()} as MutableEnemy);
-        events.push({type:'spawn',position:{...gold.position},spawnClass:1});
-        continue;
-      }
-      const radius=shotRange*1.8;
-      const enemy={...withInterference(normalEnemy(state.nextEnemyId++,spawn.kind,cfg.tier,state.wave,
-        {x:Math.cos(spawn.angle)*radius,y:Math.sin(spawn.angle)*radius}))};
-      if(draw()<enchantChance(cfg.enchantA??0,cfg.enchantB??0)){
-        const element=ELEMENTS[Math.floor(draw()*3)]!;
-        // Initial accumulation is 25-75% of the capacity limit H (S01).
-        const initial=multiply(enemy.capacityLimit!,magnitude(0.25+0.5*draw()));
-        enemy.capacity={...zeroCapacity(),[element]:initial};
-      }
-      state.enemies.push(enemy as MutableEnemy);
-      events.push({type:'spawn',position:{...enemy.position},spawnClass:1});
-    }
-    state.waveTick++;
-    if(state.waveTick>=WAVE_TICKS){
-      state.wave++;state.waveTick=0;
+    // Wave-start processing shared by the natural 18s transition and the
+    // debug W+10 skip (2026-12-28): spawn plan for the landing wave,
+    // one methyl transition judgment, penalty charge at spawn wave +10,
+    // elite every 5 waves, big boss every 50.
+    const startWave=(newWave:number):void=>{
+        state.wave=newWave;state.waveTick=0;
       const plan=planWave(cfg.tier,state.wave,countedActive(),draw);
       state.presetId=plan.presetId;state.pendingSpawns=[...plan.spawns];state.waveSpawnCount=plan.spawns.length;
       // Wave-start boss processing: methyl transition judgment (one per
@@ -1722,6 +1744,43 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         state.bossSchedule=[...state.bossSchedule,
           {wave:state.wave,kind:'bigboss',name:boss.name,implemented:true,spawned:true}];
       }
+    };
+    if(debugWaveSkips>0){
+      // Debug W+10: the current wave plan is discarded and no rewards,
+      // kills or boss spawns occur for the skipped waves; existing
+      // enemies and bosses stay. Each press lands 10 waves later and
+      // runs the wave-start processing once for that landing wave.
+      for(let skip=0;skip<debugWaveSkips;skip++)startWave(state.wave+10);
+    }else{
+      const due=state.pendingSpawns.filter(s=>s.tickOffset===state.waveTick);
+      state.pendingSpawns=state.pendingSpawns.filter(s=>s.tickOffset!==state.waveTick);
+      for(const spawn of due){
+        if(!canSpawn(1,countedActive()))continue;
+        // U10: after the spawn is determined, roll Au20 replacement at the S01
+        // integrated rate. Provisional reading: replacement is rolled first and
+        // a replaced spawn gets no attribute-enchant roll.
+        if(draw()<enchantChance(cfg.enchantA??0,cfg.enchantB??0)){
+          const inner=shotRange*0.9;
+          const gold=goldEnemy(state.nextEnemyId++,cfg.tier,state.wave,
+            {x:Math.cos(spawn.angle)*inner,y:Math.sin(spawn.angle)*inner});
+          state.enemies.push({...withInterference(gold),capacity:zeroCapacity()} as MutableEnemy);
+          events.push({type:'spawn',position:{...gold.position},spawnClass:1});
+          continue;
+        }
+        const radius=shotRange*1.8;
+        const enemy={...withInterference(normalEnemy(state.nextEnemyId++,spawn.kind,cfg.tier,state.wave,
+          {x:Math.cos(spawn.angle)*radius,y:Math.sin(spawn.angle)*radius}))};
+        if(draw()<enchantChance(cfg.enchantA??0,cfg.enchantB??0)){
+          const element=ELEMENTS[Math.floor(draw()*3)]!;
+          // Initial accumulation is 25-75% of the capacity limit H (S01).
+          const initial=multiply(enemy.capacityLimit!,magnitude(0.25+0.5*draw()));
+          enemy.capacity={...zeroCapacity(),[element]:initial};
+        }
+        state.enemies.push(enemy as MutableEnemy);
+        events.push({type:'spawn',position:{...enemy.position},spawnClass:1});
+      }
+      state.waveTick++;
+        if(state.waveTick>=WAVE_TICKS)startWave(state.wave+1);
     }
   }
 

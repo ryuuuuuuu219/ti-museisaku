@@ -68,3 +68,11 @@ body{overflow:hidden}
   .battle-actions button{padding:7px 12px}
   .weapon-slots button{padding:8px 4px}
 }
+
+/* Run-screen overlay (2026-12-28): HUD rows overlay the top of the field
+   and the weapon / element / withdraw / time rows overlay the bottom, so
+   the canvas takes the height they used to occupy. Non-button parts pass
+   clicks through to the canvas (priority select / coordinate aiming). */
+.field .hud{position:absolute;top:8px;left:8px;right:8px;z-index:2;pointer-events:none;background:rgba(11,18,25,.72);border:1px solid rgba(60,88,102,.55);border-radius:8px;padding:8px 10px}
+.field .battle-bar{position:absolute;left:8px;right:8px;bottom:8px;z-index:2;pointer-events:none;background:rgba(11,18,25,.72);border:1px solid rgba(60,88,102,.55);border-radius:8px;padding:8px}
+.field .battle-bar button{pointer-events:auto}
