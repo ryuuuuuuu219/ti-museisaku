@@ -247,11 +247,16 @@ describe('special enemies and Au20 (K10)', () => {
     expect(found!.au20Nodes).toHaveLength(20);
   });
 
-  it('Au20 escape completes only after every node circle leaves the display area', () => {
+  it('Au20 escape completes only after every node circle leaves the 3R display area', () => {
     const gold = { ...goldEnemy(1, 1, 1, { x: 600, y: 0 }), hp: magnitude(1, 50), maxHp: magnitude(1, 50) };
     let state = advanceBattle(createBattle(config), [spawn(gold)]);
+    // Log display (2026-12-28): the display radius is 3R = 1500, so Au20
+    // is still present well past the old 1.25R = 625 boundary.
+    for (let i = 0; i < 300; i++) state = advanceBattle(state, []);
+    expect(state.enemies.find(e => e.id === 1)!.position.x).toBeGreaterThan(625);
+    expect(state.enemies.some(e => e.id === 1)).toBe(true);
     let escapedAt = -1;
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 900; i++) {
       state = advanceBattle(state, []);
       if (state.events.some(e => e.type === 'enemy-escape')) { escapedAt = i; break; }
       // Still present while any node circle remains inside the display area.

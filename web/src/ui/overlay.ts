@@ -45,21 +45,27 @@ function weaponLabel(instance:WeaponInstance):string{
 export function mountShell(root:HTMLElement,actions:Actions){
   root.innerHTML=`<main class="shell">
   <header class="topbar"><div class="identity"><span class="mark">反</span><div><p class="eyebrow">REACTION TOWER DEFENSE</p><h1>反応TD</h1></div></div><span id="status" role="status">準備</span><span class="badge">フェーズ09 / 全強化・時間制御・正式UI</span></header>
-  <section class="workspace"><div class="layout"><div class="stage">
+  <section class="workspace"><div class="layout">
+  <aside class="left">
   <form id="setup"><div class="controls"><label>モード<select name="mode"><option value="normal">通常（ウェーブ）</option><option value="test">戦闘試験</option></select></label>
   <label>ティア<select name="tier">${[1,2,3,4,5,6].map(x=>`<option value="${x}">T${x}</option>`).join('')}</select></label>
   <label>再現シード<input name="seed" type="number" min="0" max="4294967295" step="1" value="1" required></label>
   <label>開始属性<select name="element" required><option value="">選択してください</option><option value="water">水</option><option value="fire">火</option><option value="lightning">雷</option></select></label><button type="submit">開始</button></div>
   <details><summary>試験用の強化レベル（戦闘試験モードのみ。通常モードは保存された強化を使用）</summary><div class="level-grid">${upgradeCatalog.map(([key,name,cap])=>`<label>${name}<input name="${key}" type="number" min="0" ${cap===null?'':`max="${cap}"`} step="1" value="0" required></label>`).join('')}</div></details></form>
   <p id="error" role="alert" hidden></p>
-  <div class="field"><canvas aria-label="射撃・優先対象選択の戦場"></canvas>
-  <div class="hud">
+  <div class="hud" aria-label="戦闘情報">
     <div class="hud-row"><span id="tier-wave">T— · W—</span><span id="enemy-base">敵基本HP — · 基本ダメージ —</span><span id="au20">Au20置換 —</span><span id="element">属性 —</span><span id="priority">優先対象 なし</span></div>
     <div class="tower-hp"><div class="gauge" id="tower-hp-gauge" role="img" aria-label="タワーHPゲージ"><div class="gauge-ghost" id="tower-hp-ghost"></div><div class="gauge-fill" id="tower-hp-fill"></div></div><span id="hp">HP —</span></div>
     <div class="hud-row basic-damage-row"><span id="basic-damage">基本ダメージ（1ヒット） —</span></div>
     <div class="wave-progress"><div class="gauge" id="wave-progress-bar" role="img" aria-label="ウェーブプログレスバー"><div class="gauge-fill wave-fill" id="wave-progress-fill"></div></div><span id="wave">W —</span></div>
     <div class="hud-row"><span id="boss">ボス —</span><span id="reward">報酬倍率 — · 獲得通貨 — · 所持通貨 —</span><span id="aiming"></span><span id="timescale"></span></div>
   </div>
+  <p class="stage-stats"><span id="counts" class="hint">射撃 0 · 追加弾 0 · 命中 0 · 撃破 0 · 被弾 0</span> <span id="shot-stats" class="hint"></span></p>
+  </aside>
+  <div class="stage">
+  <div class="field"><canvas aria-label="射撃・優先対象選択の戦場"></canvas></div>
+  </div>
+  <aside class="side">
   <div class="battle-bar">
     <div class="weapon-slots" id="weapon-slots" aria-label="超兵器スロット">${Array.from({length:SLOT_COUNT},(_,i)=>`<button type="button" id="weapon-slot-${i}" data-weapon-slot="${i}">${i+1} 空き</button>`).join('')}</div>
     <div class="battle-actions">
@@ -67,10 +73,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
       <div class="controls" id="time-controls" aria-label="時間操作"><button type="button" data-time-mode="pause" aria-pressed="false">一時停止</button><button type="button" data-time-mode="normal" aria-pressed="true">等速</button><button type="button" data-time-mode="fast" aria-pressed="false">強化倍速</button><button type="button" id="debug-wave-skip">W+10（デバッグ）</button></div>
     </div>
   </div>
-  </div>
-  <p class="stage-stats"><span id="counts" class="hint">射撃 0 · 追加弾 0 · 命中 0 · 撃破 0 · 被弾 0</span> <span id="shot-stats" class="hint"></span></p>
-  </div>
-  <aside class="side">
+  <div class="management">
   <div id="settlement" class="settlement" hidden></div>
   <details id="upgrade-box"><summary>永続強化（ラン外のみ・次のランへ反映）</summary>
     <p class="hint" id="upgrade-currency"></p><div id="upgrades"></div></details>
@@ -89,6 +92,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
   <p>敵クリックで優先、空白クリックで解除。水・火・雷は次弾から。敵の被弾円は20U、タワーは${COMBAT_RULES.towerRadius}U、回復は毎秒。静止・被弾・150体は専用データです。被弾/150体試験の敵HPは1e100。接近□には確定したT/W速度補正を適用します。</p>
   <p>追加弾は発射ごとに判定し、奇数IDは＋散布角・偶数IDは－散布角。同方向の弾は重なります。通常モードは18秒ウェーブ・13プリセット・化学反応が接続済みです。超兵器は到達W10以上・報酬倍率1以上でランを終了したときの抽選で取得し、装備して次のランで使えます。</p></details>
   <footer class="page-footer">Web / K00–K18 · フェーズ09の検証画面（エリート実体は白金以外）</footer>
+  </div>
   </aside></div></section></main>`;
   const find=<T extends HTMLElement>(selector:string)=>{const el=root.querySelector<T>(selector);if(!el)throw new Error(selector);return el;};
   const canvas=find<HTMLCanvasElement>('canvas'),form=find<HTMLFormElement>('#setup');
@@ -144,8 +148,21 @@ export function mountShell(root:HTMLElement,actions:Actions){
   find('#save-reset').addEventListener('click',()=>{
     if(window.confirm('保存データを初期化しますか？（直前のデータはバックアップに残ります）'))actions.resetSave();
   });
-  const set=(id:string,text:string)=>{const el=find(id);if(el.textContent!==text)el.textContent=text;};
-  const setWidth=(id:string,ratio:number)=>{find<HTMLElement>(id).style.width=`${Math.max(0,Math.min(1,ratio))*100}%`;};
+  // Cached element lookups: update() runs every frame, and repeated
+  // querySelectorAll over the whole shell measurably costs frame time
+  // when hundreds of boss nodes are on screen (2026-12-28).
+  const elementCache=new Map<string,HTMLElement>();
+  const cached=(id:string):HTMLElement=>{
+    let el=elementCache.get(id);
+    if(!el){el=find(id);elementCache.set(id,el);}
+    return el;
+  };
+  const timeButtons=[...root.querySelectorAll<HTMLButtonElement>('[data-time-mode]')];
+  const elementButtons=[...root.querySelectorAll<HTMLButtonElement>('[data-element]')];
+  const weaponButtons=Array.from({length:SLOT_COUNT},(_,i)=>find<HTMLButtonElement>(`#weapon-slot-${i}`));
+  const activeOnlyButtons=[...root.querySelectorAll<HTMLButtonElement>('[data-fixture],[data-element],#withdraw,#spawn-methyl,#spawn-heme,#spawn-polyethylene,#spawn-rna,#spawn-fullerene,#spawn-dna,#spawn-unknown')];
+  const set=(id:string,text:string)=>{const el=cached(id);if(el.textContent!==text)el.textContent=text;};
+  const setWidth=(id:string,ratio:number)=>{cached(id).style.width=`${Math.max(0,Math.min(1,ratio))*100}%`;};
   const magnitudeRatio=(value:Magnitude,max:Magnitude):number=>max.m===0?0:Math.max(0,Math.min(1,(value.m/max.m)*10**(value.e-max.e)));
   let ghostRatio=1,ghostAt=0;
   let inventorySignature='';
@@ -271,21 +288,21 @@ export function mountShell(root:HTMLElement,actions:Actions){
       :'');
     canvas.dataset.timeMode=meta.timeMode;
     canvas.dataset.effectiveTimeScale=String(effective);
-    root.querySelectorAll<HTMLButtonElement>('[data-time-mode]').forEach(button=>{
+    timeButtons.forEach(button=>{
       const selected=button.dataset.timeMode===meta.timeMode;
       button.setAttribute('aria-pressed',String(selected));
       button.classList.toggle('active',selected);
       button.disabled=!active;
     });
-    find<HTMLButtonElement>('#debug-wave-skip').disabled=!active||state?.config.mode!=='normal';
-    root.querySelectorAll<HTMLButtonElement>('[data-element]').forEach(button=>{
+    (cached('#debug-wave-skip') as HTMLButtonElement).disabled=!active||state?.config.mode!=='normal';
+    elementButtons.forEach(button=>{
       const selected=state!==null&&button.dataset.element===state.element;
       button.setAttribute('aria-pressed',String(selected));
       button.classList.toggle('active',selected);
     });
     const warnings=new Map(linkWarnings((state?.weaponSlots.map(w=>w.instance)??profileEquipment(meta.profile))).map(w=>[w.slot,w.reason]));
     for(let i=0;i<SLOT_COUNT;i++){
-      const button=find<HTMLButtonElement>(`#weapon-slot-${i}`);
+      const button=weaponButtons[i]!;
       const slotState=state?.weaponSlots[i];
       const instance=slotState?.instance??profileEquipment(meta.profile)[i]??null;
       let text=`${i+1} 空き`;
@@ -301,12 +318,12 @@ export function mountShell(root:HTMLElement,actions:Actions){
         if(warnings.has(i))text+=' ⚠起点なし';
         if(state?.aimingSlot===i)text+=' 座標指定中';
       }
-      if(button.textContent!==text)button.textContent=text;
+      if(button.textContent!==text){button.textContent=text;button.title=text;}
       button.classList.toggle('warning',warnings.has(i));
       button.classList.toggle('aiming',state?.aimingSlot===i);
       button.disabled=!active||!instance;
     }
-    const settlementBox=find('#settlement');
+    const settlementBox=cached('#settlement');
     if(state?.settlement){
       const st=state.settlement;
       settlementBox.hidden=false;
@@ -317,11 +334,11 @@ export function mountShell(root:HTMLElement,actions:Actions){
     renderInventory(meta,active);
     renderUpgrades(meta,active);
     set('#save-status',meta.saveMessage+(meta.savePending?'（未保存の変更があります）':''));
-    find<HTMLButtonElement>('#save-retry').hidden=!meta.savePending;
-    find<HTMLButtonElement>('#save-export').disabled=active;
-    find<HTMLInputElement>('#save-import').disabled=active;
-    find<HTMLButtonElement>('#save-reset').disabled=active;
-    root.querySelectorAll<HTMLButtonElement>('[data-fixture],[data-element],#withdraw,#spawn-methyl,#spawn-heme,#spawn-polyethylene,#spawn-rna,#spawn-fullerene,#spawn-dna,#spawn-unknown').forEach(b=>{b.disabled=!active;});
-    find<HTMLButtonElement>('#restart').disabled=!state;find<HTMLButtonElement>('#replay').disabled=!state;
+    (cached('#save-retry') as HTMLButtonElement).hidden=!meta.savePending;
+    (cached('#save-export') as HTMLButtonElement).disabled=active;
+    (cached('#save-import') as HTMLInputElement).disabled=active;
+    (cached('#save-reset') as HTMLButtonElement).disabled=active;
+    activeOnlyButtons.forEach(b=>{b.disabled=!active;});
+    (cached('#restart') as HTMLButtonElement).disabled=!state;(cached('#replay') as HTMLButtonElement).disabled=!state;
   },dispose:()=>root.replaceChildren()};
 }

@@ -24,9 +24,12 @@
 button.active{border-color:#FFD84D;color:#FFD84D;background:#2a2a1a}
 #time-controls{margin:0}
 
-/* Full-viewport battle layout (2026-12-26): the stage fills the window so
-   weapon slots, element switch and withdraw stay on screen; management
-   panels move to a scrollable side column. */
+/* Full-viewport battle layout (2026-12-26), left/right columns with a
+   central field (2026-12-28): HUD and setup in the left column, weapon
+   slots / element / withdraw / time controls at the top of the right
+   column with management panels scrolling below them, and the canvas
+   alone in the center so the 3R log-display circle fits its short side.
+   The earlier top/bottom overlay is abolished. */
 html,body{height:100%}
 body{overflow:hidden}
 .shell{max-width:none;height:100dvh;margin:0;padding:10px 14px;display:flex;flex-direction:column}
@@ -35,44 +38,46 @@ body{overflow:hidden}
 .eyebrow{margin:0 0 2px}h1{font-size:20px}
 #status{margin-left:auto}
 .workspace{flex:1;min-height:0;padding-top:10px}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;height:100%;min-height:0}
-.stage{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
-.stage .controls{margin:0}
-.hud{margin:0;gap:4px;font-size:12.5px}
-.hud-row{gap:16px}
-.gauge{max-width:none}
+.layout{display:grid;grid-template-columns:280px minmax(0,1fr) 350px;grid-template-areas:"left stage side";gap:12px;height:100%;min-height:0}
+.left{grid-area:left;display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0;overflow-y:auto;padding-right:2px}
+.stage{grid-area:stage;display:flex;flex-direction:column;min-height:0;min-width:0}
+.side{grid-area:side;display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.management{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow-y:auto;padding-right:2px}
+.left .controls{margin:0;flex-direction:column;align-items:stretch;gap:8px}
+.left .controls input,.left .controls select{width:100%}
+.left details{flex:none}
+.hud{margin:0;gap:8px;font-size:12.5px;border:1px solid #2c3c47;border-radius:8px;padding:10px;background:#101a23}
+.hud-row{flex-direction:column;gap:4px;overflow-wrap:anywhere}
+.tower-hp,.wave-progress{flex-direction:column;align-items:stretch;gap:4px}
+.gauge{max-width:none;flex:none}
 .basic-damage-row{font-size:12px;color:#a8bec5}
 .field{flex:1;min-height:160px}
 .field canvas{width:100%;height:100%}
-.battle-bar{display:flex;flex-direction:column;gap:6px}
-.weapon-slots{flex-wrap:nowrap}
-.weapon-slots button{flex:1 1 0;min-width:0;padding:10px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.battle-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
-.battle-actions .controls{gap:6px}
-.battle-actions button{padding:9px 14px}
+.battle-bar{display:flex;flex-direction:column;gap:8px;flex:none;border:1px solid #2c3c47;border-radius:8px;padding:10px;background:#101a23}
+.weapon-slots{flex-direction:column;flex-wrap:nowrap;gap:6px}
+.weapon-slots button{width:100%;min-width:0;padding:9px 10px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.battle-actions{display:flex;flex-direction:column;gap:6px}
+.battle-actions .controls{gap:6px;margin:0}
+.battle-actions button{padding:8px 10px;flex:1 1 auto}
 #withdraw{border-color:#ca7780;color:#ffd0d0}
-.stage-stats{margin:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.side{display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;padding-right:2px}
+.stage-stats{margin:0;font-size:11px;overflow-wrap:anywhere}
 .side .settlement{margin:0}
-.side .page-footer{margin-top:auto}
+.management .page-footer{margin-top:auto}
+@media(max-width:1500px){
+  .layout{grid-template-columns:240px minmax(0,1fr) 300px}
+}
 @media(max-width:1100px){
-  .layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
-  .side{max-height:32dvh}
+  .layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"stage stage" "left side"}
+  .left,.side{max-height:38dvh}
+  .side{overflow-y:auto}
   .badge{display:none}
 }
 @media(max-height:760px){
   .shell{padding:8px 12px}
   .topbar{padding-bottom:6px}.mark{width:28px;height:28px}h1{font-size:17px}.eyebrow{display:none}
   .workspace{padding-top:6px}
-  .hud{font-size:12px;gap:3px}
-  .battle-actions button{padding:7px 12px}
-  .weapon-slots button{padding:8px 4px}
+  .hud{font-size:12px;gap:6px;padding:8px}
+  .battle-bar{padding:8px;gap:6px}
+  .weapon-slots button{padding:7px 8px}
+  .battle-actions button{padding:7px 8px}
 }
-
-/* Run-screen overlay (2026-12-28): HUD rows overlay the top of the field
-   and the weapon / element / withdraw / time rows overlay the bottom, so
-   the canvas takes the height they used to occupy. Non-button parts pass
-   clicks through to the canvas (priority select / coordinate aiming). */
-.field .hud{position:absolute;top:8px;left:8px;right:8px;z-index:2;pointer-events:none;background:rgba(11,18,25,.72);border:1px solid rgba(60,88,102,.55);border-radius:8px;padding:8px 10px}
-.field .battle-bar{position:absolute;left:8px;right:8px;bottom:8px;z-index:2;pointer-events:none;background:rgba(11,18,25,.72);border:1px solid rgba(60,88,102,.55);border-radius:8px;padding:8px}
-.field .battle-bar button{pointer-events:auto}

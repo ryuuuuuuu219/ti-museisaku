@@ -10,8 +10,13 @@ test('phase01 battle controls, recovery, failure, restart and screenshot',async(
  await expect(page.locator('#debug-wave-skip')).toBeDisabled();
  await page.getByRole('button',{name:'試験：静止□を2体配置',exact:true}).click();
  // Bullet speed is 1,300 U/s since phase02, so click before the first hit lands.
- const rect=await canvas.boundingBox();if(!rect)throw new Error('Canvas missing');const scale=Math.min(rect.width,rect.height)/1250;
- await canvas.click({position:{x:rect.width/2+350*scale,y:rect.height/2-100*scale}});
+ const rect=await canvas.boundingBox();if(!rect)throw new Error('Canvas missing');
+ // Log display (2026-12-28): click the fixture enemy at world (350,100)
+ // through the radial log mapping, rho=ln(1+r/(R/2))/ln(7), R=500.
+ const displayRadius=Number(await canvas.getAttribute('data-display-radius'));
+ const worldR=Math.hypot(350,100);
+ const shown=Math.log1p(worldR/250)/Math.log(7)*displayRadius;
+ await canvas.click({position:{x:rect.width/2+shown*350/worldR,y:rect.height/2-shown*100/worldR}});
  await expect(page.locator('#priority')).toContainText('優先対象 □');
  await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/射撃 (\d+)/)?.[1])).toBeGreaterThan(0);
  await page.getByRole('button',{name:'火 [2]',exact:true}).click();await expect(page.locator('#element')).toHaveText('属性 火');
@@ -231,6 +236,9 @@ test('phase07 chain and fullerene bosses spawn and render',async({page},testInfo
  await mkdir('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/chain-group-loop.png',fullPage:true});
  await testInfo.attach('chain-group-loop',{path:'artifacts/chain-group-loop.png',contentType:'image/png'});
+ // Log-display check shot (2026-12-28): guide circles, chain distortion.
+ await page.screenshot({path:'artifacts/log-view-chain.png'});
+ await testInfo.attach('log-view-chain',{path:'artifacts/log-view-chain.png',contentType:'image/png'});
  await page.getByRole('button',{name:'試験：RNA出現',exact:true}).click();
  await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(2);
  await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(polyethyleneNodes);
@@ -260,15 +268,26 @@ test('phase08 DNA and Unknown big bosses spawn and render',async({page},testInfo
  await page.getByRole('button',{name:'開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');
  const canvas=page.locator('canvas');
- await page.getByRole('button',{name:'試験：DNA出現',exact:true}).click();
- await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(1);
+ // Reaction cascades can collapse a chain boss within seconds of sim
+ // time, so freeze the run in-page the moment each boss appears, assert
+ // while paused, then resume only to spawn the next one.
+ const spawnAndFreeze=async(buttonName:string,bossCount:number)=>{
+  await page.getByRole('button',{name:buttonName,exact:true}).click();
+  await page.waitForFunction((count)=>{
+   const el=document.querySelector('canvas');
+   if(el?.dataset.bosses!==String(count))return false;
+   document.querySelector<HTMLButtonElement>('[data-time-mode="pause"]')?.click();
+   return true;
+  },bossCount);
+ };
+ await spawnAndFreeze('試験：DNA出現',1);
  // Screen-derived chain length: 12 nodes per group, count varies.
- await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(0);
  const dnaNodes=Number(await canvas.getAttribute('data-boss-nodes'));
+ expect(dnaNodes).toBeGreaterThan(0);
  expect(dnaNodes%12).toBe(0);
  await expect(page.locator('#boss')).toContainText('DNA');
- await page.getByRole('button',{name:'試験：Unknown出現',exact:true}).click();
- await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(2);
+ await page.getByRole('button',{name:'等速',exact:true}).click();
+ await spawnAndFreeze('試験：Unknown出現',2);
  await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(dnaNodes);
  await expect(page.locator('#boss')).toContainText('Unknown');
  await page.waitForTimeout(500);
@@ -339,6 +358,7 @@ test('phase09 interference/QoL purchase, time control, weapon compare and hover 
  await page.getByRole('button',{name:'開始',exact:true}).click();
  await page.getByRole('button',{name:'試験：メチルオレンジ出現',exact:true}).click();
  await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(1);
+ await page.getByRole('button',{name:'一時停止',exact:true}).click();
  const hoverPoint=await canvas.evaluate(async(el)=>{
   const rect=el.getBoundingClientRect();
   for(let y=20;y<rect.height-20;y+=14){
@@ -380,28 +400,34 @@ test('battle buttons stay inside the viewport at target resolutions',async({page
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight)).toBe(true);
  }
- // Overlay layout (2026-12-28): HUD overlays the field top, the battle
- // bar overlays the field bottom, and non-button overlay areas pass
- // clicks through to the canvas.
+ // Left/right layout + log display (2026-12-28): HUD in the left
+ // column, battle controls at the top of the right column, canvas alone
+ // in the center; weapon slots stack vertically; the 3R guide circle
+ // (diameter = 2 * data-display-radius) fits the canvas short side.
  await page.setViewportSize({width:1920,height:1080});
  const canvasBox=await page.locator('canvas').boundingBox();
- const hudBox=await page.locator('.field .hud').boundingBox();
- const barBox=await page.locator('.field .battle-bar').boundingBox();
- if(!canvasBox||!hudBox||!barBox)throw new Error('Overlay boxes missing');
- expect(hudBox.y).toBeGreaterThanOrEqual(canvasBox.y);
- expect(hudBox.y+hudBox.height).toBeLessThan(canvasBox.y+canvasBox.height/2);
- expect(barBox.y).toBeGreaterThan(canvasBox.y+canvasBox.height/2);
- expect(barBox.y+barBox.height).toBeLessThanOrEqual(canvasBox.y+canvasBox.height+1);
+ const hudBox=await page.locator('.left .hud').boundingBox();
+ const barBox=await page.locator('.side .battle-bar').boundingBox();
+ const slot0Box=await page.locator('#weapon-slot-0').boundingBox();
+ const slot1Box=await page.locator('#weapon-slot-1').boundingBox();
+ if(!canvasBox||!hudBox||!barBox||!slot0Box||!slot1Box)throw new Error('Layout boxes missing');
+ expect(hudBox.x+hudBox.width).toBeLessThanOrEqual(canvasBox.x+1);
+ expect(barBox.x).toBeGreaterThanOrEqual(canvasBox.x+canvasBox.width-1);
+ expect(slot1Box.y).toBeGreaterThan(slot0Box.y+slot0Box.height-1);
+ const displayRadius=Number(await page.locator('canvas').getAttribute('data-display-radius'));
+ const shotRange=Number(await page.locator('canvas').getAttribute('data-shot-range'));
+ expect(shotRange).toBe(500);
+ expect(displayRadius*2).toBeLessThanOrEqual(Math.min(canvasBox.width,canvasBox.height));
+ expect(displayRadius*2).toBeGreaterThan(Math.min(canvasBox.width,canvasBox.height)-30);
+ const skipBox=await page.locator('#debug-wave-skip').boundingBox();
+ if(!skipBox)throw new Error('W+10 button missing');
  const hitAt=async(x:number,y:number)=>page.evaluate(([px,py])=>{
   const el=document.elementFromPoint(px,py);
   return el?el.tagName+(el.id?'#'+el.id:''):null;
  },[x,y] as const);
- expect(await hitAt(hudBox.x+hudBox.width/2,hudBox.y+4)).toBe('CANVAS');
- expect(await hitAt(barBox.x+4,barBox.y+4)).toBe('CANVAS');
- const skipBox=await page.locator('#debug-wave-skip').boundingBox();
- if(!skipBox)throw new Error('W+10 button missing');
  expect(await hitAt(skipBox.x+skipBox.width/2,skipBox.y+skipBox.height/2))
   .toBe('BUTTON#debug-wave-skip');
+ expect(await hitAt(canvasBox.x+canvasBox.width/2,canvasBox.y+canvasBox.height/2)).toBe('CANVAS');
  await mkdir('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/layout-1920x1080.png'});
  await page.setViewportSize({width:1280,height:720});

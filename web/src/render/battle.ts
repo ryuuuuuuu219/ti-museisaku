@@ -5,6 +5,10 @@ import { au20NodePositions, COMBAT_RULES } from '../sim/catalog';
 import { ENEMY_RADIUS } from '../sim/definitions';
 import { formatMagnitude, type Magnitude } from '../sim/numeric';
 import type { NodeRole } from '../sim/graph';
+import {
+  displayRatio, glyphFontPx, localScales, projectToScreen, screenToWorld,
+  type Viewport,
+} from './projection';
 
 /** Adopted element colors (N51). */
 const COLORS: Record<Element, string> = { water: '#4DA6FF', fire: '#FF684D', lightning: '#FFD84D' };
@@ -12,7 +16,9 @@ const TEXT_COLOR = '#F2F2F2';
 const FONT_FAMILY = 'system-ui,"Yu Gothic",sans-serif';
 const BARRIER_COLOR = '#7FD4FF'; // tesseract barrier: light blue (2026-12-26)
 export const ROLE_ABBR: Record<NodeRole, string> = { core: 'Core', turret: 'Tret', canister: 'Cnst', actuator: 'Actr' };
-/** Node main-symbol size (provisional 16, N52) and abbreviation scale. */
+/** Node main-symbol size (provisional 16, N52) and abbreviation scale.
+ *  Since the log display (2026-12-28) this is the nominal screen size at
+ *  shot-range distance, softened/clamped by glyphFontPx. */
 export const NODE_MAIN_FONT_PX = 16;
 export const ROLE_ABBR_SCALE = 0.6;
 /** Hover panel side: outside the central 45-55% band the panel goes to the
@@ -36,11 +42,17 @@ export function capacityBarFractions(
 }
 const EFFECT_LIMIT = 120;
 const POPUP_LIMIT = 60;
+/** Margin between the 3R guide circle and the canvas short edge. */
+const DISPLAY_MARGIN_PX = 10;
+/** Tower drawing cap: the log mapping expands the center, so the tower
+ *  disc is capped in screen pixels instead of following its world
+ *  radius all the way (reading, 2026-12-28). */
+const TOWER_MAX_RADIUS_PX = 32;
 
 interface Effect {
   readonly startedAt: number;
   readonly durationMs: number;
-  readonly draw: (c: CanvasRenderingContext2D, progress: number, scale: number) => void;
+  readonly draw: (progress: number) => void;
 }
 interface Popup {
   readonly startedAt: number;
@@ -50,27 +62,23 @@ interface Popup {
   readonly critical: boolean;
 }
 
-function ring(c: CanvasRenderingContext2D, at: Point, radius: number, color: string, alpha: number, width: number, scale: number): void {
-  c.save();
-  c.globalAlpha = Math.max(0, alpha);
-  c.strokeStyle = color;
-  c.lineWidth = width / scale;
-  c.beginPath();
-  c.arc(at.x, at.y, Math.max(0.1, radius), 0, Math.PI * 2);
-  c.stroke();
-  c.restore();
-}
-
 /**
  * Presentation only: effects and damage popups live here, consume the
  * simulation's per-tick events, and never affect sim results or its RNG.
  * Simultaneous events are shown simultaneously (no time-shifted staging).
+ *
+ * Display uses the logarithmic radial mapping of ./projection
+ * (2026-12-28): the world radius 3R (R = shot range) fits the canvas
+ * short side. Everything is drawn in screen coordinates; world circles
+ * are drawn as their mapped outline so the shown area matches the
+ *判定 area, and world straight lines are subdivided before mapping.
  */
 export function createBattleRenderer(canvas: HTMLCanvasElement) {
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas unavailable');
   const c = context;
-  let scale = 1, width = 1, height = 1;
+  let width = 1, height = 1;
+  let view: Viewport = { centerX: 0.5, centerY: 0.5, displayRadius: 1, shotRange: 500 };
   let effects: Effect[] = [];
   let popups: Popup[] = [];
   const hitFlashUntil = new Map<number, number>();
@@ -83,6 +91,59 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     mouse = { x: event.clientX - rect.left, y: event.clientY - rect.top };
   });
   canvas.addEventListener('mouseleave', () => { mouse = null; });
+
+  const P = (point: Point): Point => projectToScreen(point, view);
+  const flashingColor = (nowMs: number, enemyId: number, until: Map<number, number>): string =>
+    nowMs < (until.get(enemyId) ?? 0) ? '#FFFFFF' : TEXT_COLOR;
+
+  /** Path of a world circle under the mapping (ellipse-like off-center).
+   *  Small circles use the local radial/tangential scales as an ellipse;
+   *  larger areas (barrier, AoE) use the mapped polygon outline so the
+   *  shown area matches the判定 area. */
+  function pathWorldCircle(center: Point, radius: number): void {
+    if (radius <= 60) {
+      const p = P(center);
+      const scales = localScales(center, view);
+      const rotation = Math.atan2(p.y - view.centerY, p.x - view.centerX);
+      c.beginPath();
+      c.ellipse(p.x, p.y, Math.max(0.5, scales.radial * radius),
+        Math.max(0.5, scales.tangential * radius), rotation, 0, Math.PI * 2);
+      return;
+    }
+    const segments = radius <= 100 ? 24 : radius <= 250 ? 36 : 48;
+    c.beginPath();
+    for (let i = 0; i <= segments; i++) {
+      const angle = (i / segments) * Math.PI * 2;
+      const p = P({ x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius });
+      if (i === 0) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y);
+    }
+    c.closePath();
+  }
+
+  /** Subdivided world straight line, mapped segment by segment. */
+  function pathWorldLine(from: Point, to: Point, step = 40): void {
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const segments = Math.max(1, Math.min(64, Math.ceil(length / step)));
+    const start = P(from);
+    c.moveTo(start.x, start.y);
+    for (let i = 1; i <= segments; i++) {
+      const p = P({
+        x: from.x + ((to.x - from.x) * i) / segments,
+        y: from.y + ((to.y - from.y) * i) / segments,
+      });
+      c.lineTo(p.x, p.y);
+    }
+  }
+
+  function ring(at: Point, radius: number, color: string, alpha: number, lineWidthPx: number): void {
+    c.save();
+    c.globalAlpha = Math.max(0, alpha);
+    c.strokeStyle = color;
+    c.lineWidth = lineWidthPx;
+    pathWorldCircle(at, Math.max(0.1, radius));
+    c.stroke();
+    c.restore();
+  }
 
   function pushEffect(effect: Effect): void {
     effects.push(effect);
@@ -108,17 +169,17 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { position, glyph } = event;
           pushEffect({
             startedAt: now, durationMs: 200,
-            draw: (ctx, progress) => {
-              ctx.save();
-              ctx.translate(position.x, position.y);
-              ctx.scale(1, -1);
-              ctx.globalAlpha = 1 - progress;
-              ctx.fillStyle = TEXT_COLOR;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.font = `${30 * (1 - progress * 0.8)}px ${FONT_FAMILY}`;
-              ctx.fillText(glyph, 0, 0);
-              ctx.restore();
+            draw: (progress) => {
+              const p = P(position);
+              c.save();
+              c.globalAlpha = 1 - progress;
+              c.fillStyle = TEXT_COLOR;
+              c.textAlign = 'center';
+              c.textBaseline = 'middle';
+              const font = glyphFontPx(20, position, view, 13, 26) * (1 - progress * 0.8);
+              c.font = `${font}px ${FONT_FAMILY}`;
+              c.fillText(glyph, p.x, p.y);
+              c.restore();
             },
           });
           break;
@@ -129,27 +190,29 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
             // Quench: white cracks on the single target, no ring.
             pushEffect({
               startedAt: now, durationMs: 300,
-              draw: (ctx, progress, s) => {
-                ctx.save();
-                ctx.globalAlpha = 1 - progress;
-                ctx.strokeStyle = '#FFFFFF';
-                ctx.lineWidth = 1.5 / s;
-                ctx.beginPath();
+              draw: (progress) => {
+                c.save();
+                c.globalAlpha = 1 - progress;
+                c.strokeStyle = '#FFFFFF';
+                c.lineWidth = 1.5;
+                c.beginPath();
                 for (let i = 0; i < 6; i++) {
                   const angle = i * Math.PI / 3 + 0.4;
                   const length = ENEMY_RADIUS * (0.5 + progress);
-                  ctx.moveTo(origin.x, origin.y);
-                  ctx.lineTo(origin.x + Math.cos(angle) * length, origin.y + Math.sin(angle) * length);
+                  pathWorldLine(origin, {
+                    x: origin.x + Math.cos(angle) * length,
+                    y: origin.y + Math.sin(angle) * length,
+                  });
                 }
-                ctx.stroke();
-                ctx.restore();
+                c.stroke();
+                c.restore();
               },
             });
           } else if (kind !== 'lightning>water') {
             const primary = kind.split('>')[0] as Element;
             pushEffect({
               startedAt: now, durationMs: 300,
-              draw: (ctx, progress, s) => ring(ctx, origin, 100 * progress, COLORS[primary], 1 - progress, 2.5, s),
+              draw: (progress) => ring(origin, 100 * progress, COLORS[primary], 1 - progress, 2.5),
             });
           }
           break;
@@ -158,12 +221,12 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { from, targets } = event;
           pushEffect({
             startedAt: now, durationMs: 200,
-            draw: (ctx, progress, s) => {
-              ctx.save();
-              ctx.globalAlpha = 1 - progress;
-              ctx.strokeStyle = COLORS.lightning;
-              ctx.lineWidth = 2 / s;
-              ctx.beginPath();
+            draw: (progress) => {
+              c.save();
+              c.globalAlpha = 1 - progress;
+              c.strokeStyle = COLORS.lightning;
+              c.lineWidth = 2;
+              c.beginPath();
               let previous = from;
               for (const target of targets) {
                 const midX = (previous.x + target.x) / 2;
@@ -171,13 +234,13 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
                 const dx = target.x - previous.x, dy = target.y - previous.y;
                 const length = Math.hypot(dx, dy) || 1;
                 const bend = Math.min(30, length * 0.15);
-                ctx.moveTo(previous.x, previous.y);
-                ctx.lineTo(midX - dy / length * bend, midY + dx / length * bend);
-                ctx.lineTo(target.x, target.y);
+                const mid = { x: midX - (dy / length) * bend, y: midY + (dx / length) * bend };
+                pathWorldLine(previous, mid);
+                pathWorldLine(mid, target);
                 previous = target;
               }
-              ctx.stroke();
-              ctx.restore();
+              c.stroke();
+              c.restore();
             },
           });
           break;
@@ -186,7 +249,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { position, element, radius } = event;
           pushEffect({
             startedAt: now, durationMs: 350,
-            draw: (ctx, progress, s) => ring(ctx, position, radius * progress, COLORS[element], 1 - progress, 3, s),
+            draw: (progress) => ring(position, radius * progress, COLORS[element], 1 - progress, 3),
           });
           break;
         }
@@ -194,9 +257,9 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { position, spawnClass } = event;
           pushEffect({
             startedAt: now, durationMs: 300,
-            draw: (ctx, progress, s) => ring(
-              ctx, position, ENEMY_RADIUS * (0.5 + progress), TEXT_COLOR,
-              0.5 * (1 - progress), spawnClass === 3 ? 4 : 1.5, s,
+            draw: (progress) => ring(
+              position, ENEMY_RADIUS * (0.5 + progress), TEXT_COLOR,
+              0.5 * (1 - progress), spawnClass === 3 ? 4 : 1.5,
             ),
           });
           break;
@@ -208,16 +271,15 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { from, to, element } = event;
           pushEffect({
             startedAt: now, durationMs: 250,
-            draw: (ctx, progress, s) => {
-              ctx.save();
-              ctx.globalAlpha = 1 - progress;
-              ctx.strokeStyle = COLORS[element];
-              ctx.lineWidth = 3 / s;
-              ctx.beginPath();
-              ctx.moveTo(from.x, from.y);
-              ctx.lineTo(to.x, to.y);
-              ctx.stroke();
-              ctx.restore();
+            draw: (progress) => {
+              c.save();
+              c.globalAlpha = 1 - progress;
+              c.strokeStyle = COLORS[element];
+              c.lineWidth = 3;
+              c.beginPath();
+              pathWorldLine(from, to);
+              c.stroke();
+              c.restore();
             },
           });
           break;
@@ -228,14 +290,14 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         case 'elite-unimplemented':
           break;
         case 'boss-group-wrap':
-          // Group loop happens off-screen; no effect. The cumulative
-          // count is read from sim state for the dataset below.
+          // Group loop happens at the display edge; no effect. The
+          // cumulative count is read from sim state for the dataset below.
           break;
         case 'boss-spawn': {
           const { position } = event;
           pushEffect({
             startedAt: now, durationMs: 500,
-            draw: (ctx, progress, sc) => ring(ctx, position, 120 * progress, TEXT_COLOR, 1 - progress, 4, sc),
+            draw: (progress) => ring(position, 120 * progress, TEXT_COLOR, 1 - progress, 4),
           });
           break;
         }
@@ -244,7 +306,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { position } = event;
           pushEffect({
             startedAt: now, durationMs: 500,
-            draw: (ctx, progress, sc) => ring(ctx, position, 200 * progress, '#FF3B30', 1 - progress, 4, sc),
+            draw: (progress) => ring(position, 200 * progress, '#FF3B30', 1 - progress, 4),
           });
           break;
         }
@@ -252,7 +314,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { position } = event;
           pushEffect({
             startedAt: now, durationMs: 500,
-            draw: (ctx, progress, sc) => ring(ctx, position, 160 * (1 - progress), '#FF3B30', 1 - progress, 4, sc),
+            draw: (progress) => ring(position, 160 * (1 - progress), '#FF3B30', 1 - progress, 4),
           });
           break;
         }
@@ -260,7 +322,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { position, element } = event;
           pushEffect({
             startedAt: now, durationMs: 1000,
-            draw: (ctx, progress, sc) => ring(ctx, position, 300 * progress, COLORS[element], 1 - progress, 3, sc),
+            draw: (progress) => ring(position, 300 * progress, COLORS[element], 1 - progress, 3),
           });
           break;
         }
@@ -268,20 +330,16 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { from, to, actuators } = event;
           pushEffect({
             startedAt: now, durationMs: 600,
-            draw: (ctx, progress, sc) => {
-              ctx.save();
-              ctx.globalAlpha = 1 - progress;
-              ctx.strokeStyle = COLORS.lightning;
-              ctx.lineWidth = 2 / sc;
-              ctx.beginPath();
-              for (const actuator of actuators) {
-                ctx.moveTo(actuator.x, actuator.y);
-                ctx.lineTo(from.x, from.y);
-              }
-              ctx.moveTo(from.x, from.y);
-              ctx.lineTo(to.x, to.y);
-              ctx.stroke();
-              ctx.restore();
+            draw: (progress) => {
+              c.save();
+              c.globalAlpha = 1 - progress;
+              c.strokeStyle = COLORS.lightning;
+              c.lineWidth = 2;
+              c.beginPath();
+              for (const actuator of actuators) pathWorldLine(actuator, from);
+              pathWorldLine(from, to);
+              c.stroke();
+              c.restore();
             },
           });
           break;
@@ -290,7 +348,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { from } = event;
           pushEffect({
             startedAt: now, durationMs: 150,
-            draw: (ctx, progress, sc) => ring(ctx, from, ENEMY_RADIUS * (0.5 + progress), TEXT_COLOR, 0.6 * (1 - progress), 1.5, sc),
+            draw: (progress) => ring(from, ENEMY_RADIUS * (0.5 + progress), TEXT_COLOR, 0.6 * (1 - progress), 1.5),
           });
           break;
         }
@@ -298,18 +356,15 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { segments, element } = event;
           pushEffect({
             startedAt: now, durationMs: 300,
-            draw: (ctx, progress, sc) => {
-              ctx.save();
-              ctx.globalAlpha = 1 - progress;
-              ctx.strokeStyle = COLORS[element];
-              ctx.lineWidth = 2 / sc;
-              ctx.beginPath();
-              for (const segment of segments) {
-                ctx.moveTo(segment.from.x, segment.from.y);
-                ctx.lineTo(segment.to.x, segment.to.y);
-              }
-              ctx.stroke();
-              ctx.restore();
+            draw: (progress) => {
+              c.save();
+              c.globalAlpha = 1 - progress;
+              c.strokeStyle = COLORS[element];
+              c.lineWidth = 2;
+              c.beginPath();
+              for (const segment of segments) pathWorldLine(segment.from, segment.to);
+              c.stroke();
+              c.restore();
             },
           });
           break;
@@ -318,7 +373,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { position, radius, element } = event;
           pushEffect({
             startedAt: now, durationMs: 300,
-            draw: (ctx, progress, sc) => ring(ctx, position, radius * progress, COLORS[element], 1 - progress, 2.5, sc),
+            draw: (progress) => ring(position, radius * progress, COLORS[element], 1 - progress, 2.5),
           });
           break;
         }
@@ -326,7 +381,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { center, element } = event;
           pushEffect({
             startedAt: now, durationMs: 300,
-            draw: (ctx, progress, sc) => ring(ctx, center, 60 * progress, COLORS[element], 1 - progress, 2.5, sc),
+            draw: (progress) => ring(center, 60 * progress, COLORS[element], 1 - progress, 2.5),
           });
           break;
         }
@@ -334,7 +389,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const color = COLORS[event.element];
           pushEffect({
             startedAt: now, durationMs: 400,
-            draw: (ctx, progress, sc) => ring(ctx, { x: 0, y: 0 }, COMBAT_RULES.towerRadius * (1 + progress * 2), color, 1 - progress, 3, sc),
+            draw: (progress) => ring({ x: 0, y: 0 }, COMBAT_RULES.towerRadius * (1 + progress * 2), color, 1 - progress, 3),
           });
           break;
         }
@@ -342,7 +397,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const color = COLORS[event.element];
           pushEffect({
             startedAt: now, durationMs: 300,
-            draw: (ctx, progress, s) => ring(ctx, { x: 0, y: 0 }, COMBAT_RULES.towerRadius * (1 + progress), color, 1 - progress, 2.5, s),
+            draw: (progress) => ring({ x: 0, y: 0 }, COMBAT_RULES.towerRadius * (1 + progress), color, 1 - progress, 2.5),
           });
           break;
         }
@@ -350,8 +405,38 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     }
   }
 
+  /** Priority-target corner marker in screen space around a world point. */
+  function priorityMarker(position: Point, worldHalfSize: number): void {
+    const p = P(position);
+    const half = Math.max(14, Math.min(44, localScales(position, view).tangential * worldHalfSize));
+    const arm = 10;
+    c.save();
+    c.strokeStyle = COLORS.lightning;
+    c.lineWidth = 2;
+    c.beginPath();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      const cx = p.x + sx * half, cy = p.y + sy * half;
+      c.moveTo(cx - sx * arm, cy);
+      c.lineTo(cx, cy);
+      c.lineTo(cx, cy - sy * arm);
+    }
+    c.stroke();
+    c.restore();
+  }
+
   function draw(state: BattleState | null): void {
     const now = performance.now();
+    const rect = canvas.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
+    width = rect.width; height = rect.height;
+    const w = Math.round(width * ratio), h = Math.round(height * ratio);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const shotRange = state ? range(state.config.rangeLevel) : 500;
+    view = {
+      centerX: width / 2,
+      centerY: height / 2,
+      displayRadius: Math.max(1, Math.min(width, height) / 2 - DISPLAY_MARGIN_PX),
+      shotRange,
+    };
     if (state !== lastState) {
       if (state && lastState && state.tick < lastState.tick) {
         effects = []; popups = []; hitFlashUntil.clear(); towerFlashUntil = 0;
@@ -359,37 +444,53 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
       if (state) consume(state.events, now);
       lastState = state;
     }
-    const rect = canvas.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
-    width = rect.width; height = rect.height;
-    const w = Math.round(width * ratio), h = Math.round(height * ratio);
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const shotRange = state ? range(state.config.rangeLevel) : 500;
-    scale = Math.min(width, height) / (shotRange * 2.5);
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.fillStyle = '#101a23';
     c.fillRect(0, 0, width, height);
+    // Guide circles at 1R / 2R / 3R (log display, 2026-12-28): the 3R
+    // circle fits the canvas short side; labels sit at each top point.
+    const guides = [
+      { multiple: 1, label: '射程', color: '#33505e' },
+      { multiple: 2, label: '×2', color: '#243a45' },
+      { multiple: 3, label: '×3', color: '#2c4653' },
+    ] as const;
     c.save();
-    c.translate(width / 2, height / 2);
-    c.scale(scale, -scale);
-    c.strokeStyle = '#2a414c';
-    c.lineWidth = 1 / scale;
-    c.beginPath(); c.arc(0, 0, shotRange, 0, Math.PI * 2); c.stroke();
+    c.lineWidth = 1;
+    c.font = `11px ${FONT_FAMILY}`;
+    c.textAlign = 'left';
+    c.textBaseline = 'top';
+    for (const guide of guides) {
+      const r = displayRatio(shotRange * guide.multiple, shotRange) * view.displayRadius;
+      c.strokeStyle = guide.color;
+      c.beginPath();
+      c.arc(view.centerX, view.centerY, r, 0, Math.PI * 2);
+      c.stroke();
+      c.fillStyle = '#7f929d';
+      c.fillText(guide.label, view.centerX + 6, view.centerY - r + 4);
+    }
+    c.restore();
+    // Tower: mapped disc, capped in screen pixels (see TOWER_MAX_RADIUS_PX).
+    const towerRadiusPx = Math.min(
+      TOWER_MAX_RADIUS_PX,
+      displayRatio(COMBAT_RULES.towerRadius, shotRange) * view.displayRadius,
+    );
     c.fillStyle = state ? COLORS[state.element] : '#b5ded8';
-    c.beginPath(); c.arc(0, 0, COMBAT_RULES.towerRadius, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(view.centerX, view.centerY, towerRadiusPx, 0, Math.PI * 2); c.fill();
     if (now < towerFlashUntil) {
       c.strokeStyle = '#FF3B30';
-      c.lineWidth = 4 / scale;
-      c.beginPath(); c.arc(0, 0, COMBAT_RULES.towerRadius, 0, Math.PI * 2); c.stroke();
+      c.lineWidth = 4;
+      c.beginPath(); c.arc(view.centerX, view.centerY, towerRadiusPx, 0, Math.PI * 2); c.stroke();
     }
     c.fillStyle = '#101a23';
-    c.fillRect(-10, -10, 20, 20);
+    const coreHalf = towerRadiusPx * 0.32;
+    c.fillRect(view.centerX - coreHalf, view.centerY - coreHalf, coreHalf * 2, coreHalf * 2);
     if (state) {
       // Graph bonds under the nodes.
       const enemyById = new Map(state.enemies.map(e => [e.id, e]));
       for (const boss of state.bosses) {
         c.save();
         c.strokeStyle = '#4b6973';
-        c.lineWidth = 1.5 / scale;
+        c.lineWidth = 1.5;
         c.beginPath();
         for (const [a, b] of boss.edges) {
           const ea = enemyById.get(boss.nodeEnemyIds[a]!);
@@ -401,8 +502,10 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           // groups have looped.
           if ((boss.groupWrapShifts[ea.groupId ?? -1] ?? 0)
             !== (boss.groupWrapShifts[eb.groupId ?? -1] ?? 0)) continue;
-          c.moveTo(ea.position.x, ea.position.y);
-          c.lineTo(eb.position.x, eb.position.y);
+          const pa = P(ea.position), pb = P(eb.position);
+          const outside = (q: Point) => q.x < -90 || q.x > width + 90 || q.y < -90 || q.y > height + 90;
+          if (outside(pa) && outside(pb)) continue;
+          pathWorldLine(ea.position, eb.position, 120);
         }
         c.stroke();
         c.restore();
@@ -410,39 +513,48 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
       // Draw order follows depth (fullerene z / helix sin(theta), N29):
       // back nodes first, front nodes last. Stable for equal depth.
       for (const enemy of [...state.enemies].sort((a, b) => (a.depthZ ?? 0) - (b.depthZ ?? 0))) {
+        // Cull far off-canvas enemies (chain ends beyond 3R, fleeing
+        // Au20); a barrier may still reach in, so allow for its extent.
+        const centerScreen = P(enemy.position);
+        const reach = enemy.barrierRadius !== undefined && enemy.barrierRadius > ENEMY_RADIUS
+          ? localScales(enemy.position, view).tangential * enemy.barrierRadius : 0;
+        if (centerScreen.x < -90 - reach || centerScreen.x > width + 90 + reach
+          || centerScreen.y < -90 - reach || centerScreen.y > height + 90 + reach) continue;
+        if (enemy.kind === 'enemy-projectile') {
+          // Enemy projectiles are numerous; a small filled diamond keeps
+          // them readable without a hit circle or glyph text.
+          c.save();
+          c.fillStyle = flashingColor(now, enemy.id, hitFlashUntil);
+          c.beginPath();
+          c.moveTo(centerScreen.x, centerScreen.y - 5);
+          c.lineTo(centerScreen.x + 5, centerScreen.y);
+          c.lineTo(centerScreen.x, centerScreen.y + 5);
+          c.lineTo(centerScreen.x - 5, centerScreen.y);
+          c.closePath();
+          c.fill();
+          c.restore();
+          if (state.priority === enemy.id) priorityMarker(enemy.position, ENEMY_RADIUS + 8);
+          continue;
+        }
         if (enemy.au20Nodes) {
           // Au20: 20 shared-HP cores, projected tetrahedron lattice, z<0 alpha 0.4.
           const flashing = now < (hitFlashUntil.get(enemy.id) ?? 0);
           for (const node of au20NodePositions(enemy.position, state.tick / 60)) {
             c.save();
             c.globalAlpha = node.z < 0 ? 0.4 : 1;
-            c.translate(node.x, node.y);
-            c.scale(1, -1);
             c.strokeStyle = flashing ? '#FFFFFF' : '#FFD84D';
-            c.lineWidth = (flashing ? 2.5 : 1.5) / scale;
-            c.beginPath(); c.arc(0, 0, ENEMY_RADIUS, 0, Math.PI * 2); c.stroke();
+            c.lineWidth = flashing ? 2.5 : 1.5;
+            pathWorldCircle(node, ENEMY_RADIUS);
+            c.stroke();
+            const p = P(node);
             c.fillStyle = flashing ? '#FFFFFF' : '#FFD84D';
             c.textAlign = 'center';
             c.textBaseline = 'middle';
-            c.font = `16px ${FONT_FAMILY}`;
-            c.fillText('Au', 0, 0);
+            c.font = `${glyphFontPx(13, node, view, 10, 16)}px ${FONT_FAMILY}`;
+            c.fillText('Au', p.x, p.y);
             c.restore();
           }
-          if (state.priority === enemy.id) {
-            const r = ENEMY_RADIUS + 8, arm = 10;
-            c.save();
-            c.strokeStyle = COLORS.lightning;
-            c.lineWidth = 2 / scale;
-            c.beginPath();
-            for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-              const cx = enemy.position.x + sx * r, cy = enemy.position.y + sy * r;
-              c.moveTo(cx - sx * arm, cy);
-              c.lineTo(cx, cy);
-              c.lineTo(cx, cy - sy * arm);
-            }
-            c.stroke();
-            c.restore();
-          }
+          if (state.priority === enemy.id) priorityMarker(enemy.position, ENEMY_RADIUS + 50);
           continue;
         }
         if (enemy.graphId !== undefined) {
@@ -455,144 +567,128 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           // abbreviation included (U18; abbreviation link is a reading).
           // Helix depth changes draw order only; opacity is constant (N29).
           if (boss?.kind.startsWith('fullerene') && enemy.depthZ !== undefined && enemy.depthZ < 0) c.globalAlpha = 0.4;
-          c.translate(enemy.position.x, enemy.position.y);
-          c.scale(1, -1);
           c.strokeStyle = flashing ? '#FFFFFF' : '#4b6973';
-          c.lineWidth = (flashing ? 2.5 : 1) / scale;
-          c.beginPath(); c.arc(0, 0, ENEMY_RADIUS, 0, Math.PI * 2); c.stroke();
+          c.lineWidth = flashing ? 2.5 : 1;
+          pathWorldCircle(enemy.position, ENEMY_RADIUS);
+          c.stroke();
+          const p = P(enemy.position);
+          const fontPx = glyphFontPx(14, enemy.position, view, 11, 17);
           c.fillStyle = flashing ? '#FFFFFF' : TEXT_COLOR;
           c.textAlign = 'center';
           c.textBaseline = 'middle';
-          c.font = `${NODE_MAIN_FONT_PX}px ${FONT_FAMILY}`;
-          c.fillText(enemy.symbol ?? enemy.glyph, 0, 0);
+          c.font = `${fontPx}px ${FONT_FAMILY}`;
+          c.fillText(enemy.symbol ?? enemy.glyph, p.x, p.y);
           if (enemy.role && !allSameRole) {
             // Role abbreviation: 60% size, offset 0.6x width/height to the
             // upper right; only Cnst takes the (fixed) element color.
             const abbr = ROLE_ABBR[enemy.role];
-            c.font = `${NODE_MAIN_FONT_PX * ROLE_ABBR_SCALE}px ${FONT_FAMILY}`;
-            const width = c.measureText(enemy.symbol ?? '').width;
+            c.font = `${fontPx * ROLE_ABBR_SCALE}px ${FONT_FAMILY}`;
+            const symbolWidth = c.measureText(enemy.symbol ?? '').width;
             c.fillStyle = enemy.role === 'canister' && enemy.canisterElement
               ? COLORS[enemy.canisterElement] : TEXT_COLOR;
-            c.fillText(abbr, width * ROLE_ABBR_SCALE + 10,
-              -NODE_MAIN_FONT_PX * ROLE_ABBR_SCALE - 4);
+            c.fillText(abbr, p.x + symbolWidth * ROLE_ABBR_SCALE + fontPx * 0.6,
+              p.y - fontPx * ROLE_ABBR_SCALE - 4);
           }
           c.restore();
-          if (state.priority === enemy.id) {
-            const r = ENEMY_RADIUS + 8, arm = 10;
-            c.save();
-            c.strokeStyle = COLORS.lightning;
-            c.lineWidth = 2 / scale;
-            c.beginPath();
-            for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-              const cx = enemy.position.x + sx * r, cy = enemy.position.y + sy * r;
-              c.moveTo(cx - sx * arm, cy);
-              c.lineTo(cx, cy);
-              c.lineTo(cx, cy - sy * arm);
-            }
-            c.stroke();
-            c.restore();
-          }
+          if (state.priority === enemy.id) priorityMarker(enemy.position, ENEMY_RADIUS + 8);
           continue;
         }
         if (enemy.barrierRadius !== undefined && enemy.barrierRadius > ENEMY_RADIUS) {
           c.save();
-          c.globalAlpha = 0.18;
+          c.globalAlpha = 0.07;
           c.fillStyle = BARRIER_COLOR;
-          c.beginPath(); c.arc(enemy.position.x, enemy.position.y, enemy.barrierRadius, 0, Math.PI * 2); c.fill();
+          pathWorldCircle(enemy.position, enemy.barrierRadius);
+          c.fill();
           c.globalAlpha = 0.8;
           c.strokeStyle = BARRIER_COLOR;
-          c.lineWidth = 2 / scale;
-          c.beginPath(); c.arc(enemy.position.x, enemy.position.y, enemy.barrierRadius, 0, Math.PI * 2); c.stroke();
+          c.lineWidth = 2;
+          pathWorldCircle(enemy.position, enemy.barrierRadius);
+          c.stroke();
           c.restore();
         }
         const flashing = now < (hitFlashUntil.get(enemy.id) ?? 0);
         c.save();
-        c.translate(enemy.position.x, enemy.position.y);
-        c.scale(1, -1);
         c.strokeStyle = flashing ? '#FFFFFF' : '#4b6973';
-        c.lineWidth = (flashing ? 2.5 : 1) / scale;
-        c.beginPath(); c.arc(0, 0, ENEMY_RADIUS, 0, Math.PI * 2); c.stroke();
+        c.lineWidth = flashing ? 2.5 : 1;
+        pathWorldCircle(enemy.position, ENEMY_RADIUS);
+        c.stroke();
+        const p = P(enemy.position);
         c.fillStyle = flashing ? '#FFFFFF' : TEXT_COLOR;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.font = `30px ${FONT_FAMILY}`;
-        c.fillText(enemy.glyph, 0, 0);
+        c.font = `${glyphFontPx(18, enemy.position, view, 12, 24)}px ${FONT_FAMILY}`;
+        c.fillText(enemy.glyph, p.x, p.y);
         c.restore();
-        if (state.priority === enemy.id) {
-          const r = ENEMY_RADIUS + 8, arm = 10;
-          c.save();
-          c.strokeStyle = COLORS.lightning;
-          c.lineWidth = 2 / scale;
-          c.beginPath();
-          for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-            const cx = enemy.position.x + sx * r, cy = enemy.position.y + sy * r;
-            c.moveTo(cx - sx * arm, cy);
-            c.lineTo(cx, cy);
-            c.lineTo(cx, cy - sy * arm);
-          }
-          c.stroke();
-          c.restore();
-        }
+        if (state.priority === enemy.id) priorityMarker(enemy.position, ENEMY_RADIUS + 8);
       }
       for (const vortex of state.vortexes) {
         c.save();
         c.globalAlpha = 0.12;
         c.fillStyle = COLORS[vortex.element];
-        c.beginPath(); c.arc(vortex.position.x, vortex.position.y, vortex.radius, 0, Math.PI * 2); c.fill();
+        pathWorldCircle(vortex.position, vortex.radius);
+        c.fill();
         c.globalAlpha = 0.7;
         c.strokeStyle = COLORS[vortex.element];
-        c.lineWidth = 2 / scale;
-        c.beginPath(); c.arc(vortex.position.x, vortex.position.y, vortex.radius, 0, Math.PI * 2); c.stroke();
+        c.lineWidth = 2;
+        pathWorldCircle(vortex.position, vortex.radius);
+        c.stroke();
         c.restore();
       }
       for (const blackhole of state.blackholes) {
         c.save();
         c.strokeStyle = COLORS[blackhole.element];
-        c.lineWidth = 1.5 / scale;
-        c.beginPath(); c.arc(blackhole.center.x, blackhole.center.y, 12 / scale, 0, Math.PI * 2); c.stroke();
+        c.lineWidth = 1.5;
+        const center = P(blackhole.center);
+        c.beginPath(); c.arc(center.x, center.y, 10, 0, Math.PI * 2); c.stroke();
         for (const bit of blackhole.bits) {
           c.globalAlpha = 0.05;
           c.fillStyle = COLORS[blackhole.element];
-          c.beginPath(); c.arc(bit.x, bit.y, blackhole.radius, 0, Math.PI * 2); c.fill();
+          pathWorldCircle(bit, blackhole.radius);
+          c.fill();
           c.globalAlpha = 0.9;
-          c.beginPath(); c.arc(bit.x, bit.y, 8 / scale, 0, Math.PI * 2); c.fill();
+          const p = P(bit);
+          c.beginPath(); c.arc(p.x, p.y, 7, 0, Math.PI * 2); c.fill();
         }
         c.restore();
       }
       for (const bit of state.orbitBits) {
         c.save();
         c.fillStyle = COLORS[bit.element];
-        c.beginPath(); c.arc(bit.position.x, bit.position.y, 7 / scale, 0, Math.PI * 2); c.fill();
+        const p = P(bit.position);
+        c.beginPath(); c.arc(p.x, p.y, 6, 0, Math.PI * 2); c.fill();
         c.strokeStyle = TEXT_COLOR;
-        c.lineWidth = 1 / scale;
-        c.beginPath(); c.arc(bit.position.x, bit.position.y, 7 / scale, 0, Math.PI * 2); c.stroke();
+        c.lineWidth = 1;
+        c.beginPath(); c.arc(p.x, p.y, 6, 0, Math.PI * 2); c.stroke();
         c.restore();
       }
       for (const missile of state.missiles) {
         c.fillStyle = COLORS[missile.element];
-        c.beginPath(); c.arc(missile.position.x, missile.position.y, 6 / scale, 0, Math.PI * 2); c.fill();
+        const p = P(missile.position);
+        c.beginPath(); c.arc(p.x, p.y, 5, 0, Math.PI * 2); c.fill();
         c.strokeStyle = COLORS[missile.element];
-        c.lineWidth = 1.5 / scale;
-        c.beginPath(); c.arc(missile.lastKnown.x, missile.lastKnown.y, missile.blastRadius, 0, Math.PI * 2); c.stroke();
+        c.lineWidth = 1.5;
+        pathWorldCircle(missile.lastKnown, missile.blastRadius);
+        c.stroke();
       }
       for (const b of state.bullets) {
         c.fillStyle = COLORS[b.element];
-        c.beginPath(); c.arc(b.position.x, b.position.y, 4 / scale, 0, Math.PI * 2); c.fill();
+        const p = P(b.position);
+        c.beginPath(); c.arc(p.x, p.y, 3.5, 0, Math.PI * 2); c.fill();
       }
     }
     effects = effects.filter(effect => now - effect.startedAt < effect.durationMs);
     for (const effect of effects) {
-      effect.draw(c, (now - effect.startedAt) / effect.durationMs, scale);
+      effect.draw((now - effect.startedAt) / effect.durationMs);
     }
-    c.restore();
     popups = popups.filter(popup => now - popup.startedAt < 800);
     c.save();
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     for (const popup of popups) {
       const ageMs = now - popup.startedAt;
-      const x = width / 2 + (popup.position.x + popup.offsetX) * scale;
-      const y = height / 2 - (popup.position.y + 20 + 40 * ageMs / 1000) * scale;
+      const p = P(popup.position);
+      const x = p.x + popup.offsetX;
+      const y = p.y - 18 - 40 * ageMs / 1000;
       c.globalAlpha = ageMs <= 500 ? 1 : 1 - (ageMs - 500) / 300;
       c.fillStyle = popup.critical ? '#FF3B30' : '#FFFFFF';
       c.font = `${popup.critical ? 20 : 16}px ${FONT_FAMILY}`;
@@ -600,11 +696,12 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     }
     c.restore();
     // Node hover panel: role -> additional info -> part -> formula, HP and
-    // capacity, actuator CD. Opposite bottom corner, leader line, no
+    // capacity, actuator CD. Opposite bottom corner of the canvas (the
+    // left/right UI columns are outside the canvas), leader line, no
     // reaction prediction. Central 45-55% band keeps the previous side.
     let hoverNodeId = '';
     if (state && mouse) {
-      const world = { x: (mouse.x - width / 2) / scale, y: (height / 2 - mouse.y) / scale };
+      const world = screenToWorld(mouse, view);
       const node = state.enemies
         .filter(e => e.graphId !== undefined && Math.hypot(e.position.x - world.x, e.position.y - world.y) <= ENEMY_RADIUS)
         .sort((a, b) => Math.hypot(a.position.x - world.x, a.position.y - world.y)
@@ -612,8 +709,8 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           || (b.depthZ ?? 0) - (a.depthZ ?? 0) || a.id - b.id)[0];
       if (node) {
         hoverNodeId = String(node.id);
-        const screenX = width / 2 + node.position.x * scale;
-        hoverSide = hoverSideForRatio(screenX / width, hoverSide);
+        const nodeScreen = P(node.position);
+        hoverSide = hoverSideForRatio(nodeScreen.x / width, hoverSide);
         const boss = state.bosses.find(b => b.id === node.graphId);
         const roleName = { core: 'コア', turret: 'タレット', canister: 'キャニスター', actuator: 'アクチュエーター' }[node.role ?? 'core'];
         const additional = [
@@ -639,16 +736,15 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
             ? [`${boss.nucleic ? '召喚' : '発射'}CD ${Math.max(0, (boss.actuatorNextTicks[node.id]! - state.tick) / 60).toFixed(1)}s`] : []),
           ...(boss?.methyl ? [`属性状態 ${{ basic: '基本', changed: '変化後', third: '第3' }[boss.methyl.state]}`] : []),
         ];
-        const panelWidth = 300, lineHeight = 20;
+        const panelWidth = Math.min(300, width - 24), lineHeight = 20;
         const panelHeight = lines.length * lineHeight + 34;
         const panelX = hoverSide === 'right' ? width - panelWidth - 12 : 12;
-        // Clear the bottom battle-bar overlay (2026-12-28 layout).
-        const panelY = height - panelHeight - 116;
+        const panelY = height - panelHeight - 12;
         c.save();
         c.strokeStyle = TEXT_COLOR;
         c.lineWidth = 1;
         c.beginPath();
-        c.moveTo(screenX, height / 2 - node.position.y * scale);
+        c.moveTo(nodeScreen.x, nodeScreen.y);
         c.lineTo(panelX + panelWidth / 2, panelY);
         c.stroke();
         c.fillStyle = 'rgba(16,26,35,0.92)';
@@ -695,10 +791,13 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     canvas.dataset.bosses = String(state?.bosses.length ?? 0);
     canvas.dataset.bossNodes = String(state?.enemies.filter(e => e.graphId !== undefined).length ?? 0);
     canvas.dataset.groupWraps = String(state?.bosses.reduce((sum, b) => sum + b.groupWrapCount, 0) ?? 0);
+    // Log-display geometry for E2E click math (2026-12-28).
+    canvas.dataset.displayRadius = String(view.displayRadius);
+    canvas.dataset.shotRange = String(view.shotRange);
   }
 
   return {
     draw,
-    project: (x: number, y: number): Point => ({ x: (x - width / 2) / scale, y: (height / 2 - y) / scale }),
+    project: (x: number, y: number): Point => screenToWorld({ x, y }, view),
   };
 }

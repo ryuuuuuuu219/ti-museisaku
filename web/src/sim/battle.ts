@@ -138,7 +138,7 @@ export type Command = {readonly type:'element';readonly element:Element}
   | {readonly type:'equip';readonly slot:number;readonly instance:WeaponInstance|null}
   | {readonly type:'view-aspect';readonly aspect:number}
   /** Debug only (2026-12-28): advance the wave counter by 10 at once.
-   *  Ignored outside normal mode; recorded in the replay (v16). */
+   *  Ignored outside normal mode; recorded in the replay (v17). */
   | {readonly type:'debug-wave-skip'}
   | {readonly type:'spawn-graph';readonly kind:GraphKind;readonly angle?:number;readonly distance?:number;readonly spawnWave?:number};
 
@@ -1290,12 +1290,12 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     });
   }
   // Au20 escape completes only when every node's hit circle is outside the
-  // display area (N16). Provisional reading: the display radius is the
-  // renderer's visible half-height, shotRange * 1.25. This reading is no
-  // longer shared with the chain wrap boundary (2026-12-27), which now
-  // follows the actual visible extent; Au20 is unchanged by that change.
+  // display area (N16). The display radius is shotRange * 3 since the
+  // logarithmic display (2026-12-28), so Au20 no longer vanishes inside
+  // the visible 3R circle. This is not shared with the chain wrap
+  // boundary (2026-12-27), which still follows the canvas aspect.
   {
-    const viewRadius=shotRange*1.25;
+    const viewRadius=shotRange*3;
     const escaped=state.enemies.filter(e=>e.au20Nodes
       &&au20NodePositions(e.position,time).every(node=>Math.hypot(node.x,node.y)-ENEMY_RADIUS>viewRadius));
     for(const e of escaped)events.push({type:'enemy-escape',position:{...e.position}});
