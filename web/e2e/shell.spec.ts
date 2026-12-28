@@ -11,11 +11,11 @@ test('phase01 battle controls, recovery, failure, restart and screenshot',async(
  await page.getByRole('button',{name:'試験：静止□を2体配置',exact:true}).click();
  // Bullet speed is 1,300 U/s since phase02, so click before the first hit lands.
  const rect=await canvas.boundingBox();if(!rect)throw new Error('Canvas missing');
- // Log display (2026-12-28): click the fixture enemy at world (350,100)
- // through the radial log mapping, rho=ln(1+r/(R/2))/ln(7), R=500.
+ // Square-root display (2026-12-28): click the fixture enemy at world
+ // (350,100) through the mapping; r<R so rho=(r/R)/sqrt(3), R=500.
  const displayRadius=Number(await canvas.getAttribute('data-display-radius'));
  const worldR=Math.hypot(350,100);
- const shown=Math.log1p(worldR/250)/Math.log(7)*displayRadius;
+ const shown=worldR/(Math.sqrt(3)*500)*displayRadius;
  await canvas.click({position:{x:rect.width/2+shown*350/worldR,y:rect.height/2-shown*100/worldR}});
  await expect(page.locator('#priority')).toContainText('優先対象 □');
  await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/射撃 (\d+)/)?.[1])).toBeGreaterThan(0);
@@ -26,7 +26,7 @@ test('phase01 battle controls, recovery, failure, restart and screenshot',async(
  await expect.poll(async()=>Number((await page.locator('#counts').innerText()).match(/命中 (\d+)/)?.[1])).toBeGreaterThan(0);
  await page.getByRole('button',{name:'再開始',exact:true}).click();
  await page.getByRole('button',{name:'試験：現在HPの25%被弾',exact:true}).click();await expect(page.locator('#counts')).toContainText('被弾 1');
- await expect(page.locator('#hp')).not.toHaveText('HP 001.000×10^0 / 001.000×10^0');await expect(page.locator('#hp')).toHaveText('HP 001.000×10^0 / 001.000×10^0');
+ await expect(page.locator('#hp')).not.toHaveText('HP 001.000 / 001.000');await expect(page.locator('#hp')).toHaveText('HP 001.000 / 001.000');
  await page.getByRole('button',{name:'試験：致死被弾',exact:true}).click();await expect(page.locator('#status')).toHaveText('失敗');
  await page.getByRole('button',{name:'再開始',exact:true}).click();await expect(page.locator('#status')).toHaveText('戦闘中');
  await page.getByRole('button',{name:'撤退',exact:true}).click();await expect(page.locator('#status')).toHaveText('撤退完了');
@@ -221,6 +221,9 @@ test('phase07 chain and fullerene bosses spawn and render',async({page},testInfo
  await page.getByRole('button',{name:'開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');
  const canvas=page.locator('canvas');
+ // Base shot OFF (superweapon test panel) so reaction chains cannot
+ // kill boss nodes while the test waits; node counts stay stable.
+ await page.locator('#wt-base-shot-off').check();
  await page.getByRole('button',{name:'試験：ポリエチレン出現',exact:true}).click();
  await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(1);
  // Chain length is screen-derived (2026-12-27): node count depends on
@@ -236,9 +239,9 @@ test('phase07 chain and fullerene bosses spawn and render',async({page},testInfo
  await mkdir('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/chain-group-loop.png',fullPage:true});
  await testInfo.attach('chain-group-loop',{path:'artifacts/chain-group-loop.png',contentType:'image/png'});
- // Log-display check shot (2026-12-28): guide circles, chain distortion.
- await page.screenshot({path:'artifacts/log-view-chain.png'});
- await testInfo.attach('log-view-chain',{path:'artifacts/log-view-chain.png',contentType:'image/png'});
+ // Square-root-display check shot (2026-12-28): guide circles, chain distortion.
+ await page.screenshot({path:'artifacts/sqrt-view-chain.png'});
+ await testInfo.attach('sqrt-view-chain',{path:'artifacts/sqrt-view-chain.png',contentType:'image/png'});
  await page.getByRole('button',{name:'試験：RNA出現',exact:true}).click();
  await expect.poll(async()=>Number(await canvas.getAttribute('data-bosses'))).toBe(2);
  await expect.poll(async()=>Number(await canvas.getAttribute('data-boss-nodes'))).toBeGreaterThan(polyethyleneNodes);
@@ -400,7 +403,7 @@ test('battle buttons stay inside the viewport at target resolutions',async({page
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight)).toBe(true);
  }
- // Left/right layout + log display (2026-12-28): HUD in the left
+ // Left/right layout + square-root display (2026-12-28): HUD in the left
  // column, battle controls at the top of the right column, canvas alone
  // in the center; weapon slots stack vertically; the 3R guide circle
  // (diameter = 2 * data-display-radius) fits the canvas short side.
@@ -436,4 +439,56 @@ test('battle buttons stay inside the viewport at target resolutions',async({page
  await expect(page.locator('#debug-wave-skip')).toBeEnabled();
  await page.locator('#debug-wave-skip').click();
  await expect(page.locator('#tier-wave')).toHaveText('T1 · W11');
+});
+
+test('superweapon test panel equips, fires and resets CD in test mode only',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ // Disabled before any battle and during a normal-mode battle.
+ await expect(page.locator('#wt-equip')).toBeDisabled();
+ await expect(page.locator('#wt-entry')).toBeDisabled();
+ await page.getByLabel('開始属性').selectOption('water');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ await expect(page.locator('#wt-equip')).toBeDisabled();
+ await expect(page.locator('#wt-link-always')).toBeDisabled();
+ await expect(page.locator('#wt-link-always')).not.toBeChecked();
+ await expect(page.locator('#wt-base-shot-off')).not.toBeChecked();
+ await page.getByRole('button',{name:'準備へ',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('準備');
+ // Test mode: panel enabled, toggles start OFF.
+ await page.getByLabel('モード').selectOption('test');
+ await page.getByLabel('開始属性').selectOption('water');
+ await page.getByRole('button',{name:'開始',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('戦闘中');
+ await expect(page.locator('#wt-equip')).toBeEnabled();
+ await expect(page.locator('#wt-link-always')).not.toBeChecked();
+ await expect(page.locator('#wt-base-shot-off')).not.toBeChecked();
+ await page.locator('#wt-base-shot-off').check();
+ await page.locator('#wt-link-always').check();
+ await page.locator('#wt-entry').selectOption('railgun');
+ await page.locator('#wt-element').selectOption('fire');
+ await page.locator('#wt-tier').selectOption('6');
+ await page.locator('#wt-wave').fill('50');
+ await page.locator('#wt-preset').selectOption('power');
+ await page.locator('#wt-slot').selectOption('1');
+ await page.locator('#wt-equip').click();
+ await expect(page.locator('#weapon-slot-0')).toContainText('レールガン');
+ await expect(page.locator('#weapon-slot-0')).toContainText('発射可');
+ await expect(page.locator('#wt-status')).toContainText('スロット1へ生成して装備');
+ // Place targets and fire; CD appears, then CD reset makes it ready.
+ await page.getByRole('button',{name:'試験：静止□を2体配置',exact:true}).click();
+ await page.locator('#weapon-slot-0').click();
+ await expect(page.locator('#weapon-slot-0')).toContainText('CD');
+ await page.locator('#wt-reset-cd').click();
+ await expect(page.locator('#weapon-slot-0')).toContainText('発射可');
+ // The test instance is not in the profile inventory.
+ await page.getByText('所持超兵器・装備・売却',{exact:true}).click();
+ await expect(page.locator('#inventory')).toContainText('まだ所持していません');
+ await page.setViewportSize({width:1920,height:1080});
+ await page.locator('#weapon-test-panel').scrollIntoViewIfNeeded();
+ await expect(page.locator('#weapon-test-panel')).toBeVisible();
+ await mkdir('artifacts',{recursive:true});
+ await page.screenshot({path:'artifacts/weapon-test-panel.png'});
+ await testInfo.attach('weapon-test-panel',{path:'artifacts/weapon-test-panel.png',contentType:'image/png'});
+ expect(errors).toEqual([]);
 });

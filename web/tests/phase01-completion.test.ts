@@ -45,12 +45,12 @@ describe('adopted A01 shooting',()=>{
   expect(changed.bullets.every(b=>b.element==='water')).toBe(true);
   const later=stepMany(changed,22);expect(later.bullets.filter(b=>b.shotId===1).every(b=>b.element==='fire')).toBe(true);
  });
- it('records deterministic critical and additional draws in replay v17',()=>{
+ it('records deterministic critical and additional draws in replay v19',()=>{
   const cfg={...config,countA:240,chanceA:100,chanceB:500,criticalLevel:2500};
   const frames=[{tick:0,commands:[spawn(enemy(1))]},{tick:30,commands:[{type:'element' as const,element:'lightning' as const}]}];
   let actual=createBattle(cfg);
   for(let tick=0;tick<240;tick++)actual=advanceBattle(actual,frames.find(f=>f.tick===tick)?.commands??[]);
-  const record=JSON.parse(JSON.stringify({version:17,config:cfg,frames,finalTick:240}));
+  const record=JSON.parse(JSON.stringify({version:19,config:cfg,frames,finalTick:240}));
   expect(replayBattle(record)).toEqual(actual);expect(()=>replayBattle({...record,version:1})).toThrow('Unsupported replay');
  });
 });
@@ -112,8 +112,8 @@ describe('finite-decimal persistence and economy boundaries',()=>{
  });
  it('keeps display and save independent, including exact half-way rounding',()=>{
   const value=decimal('999.9995');const before=encodeMagnitude(value);
-  expect(formatMagnitude(value)).toBe('001.000×10^3');expect(encodeMagnitude(value)).toEqual(before);
-  expect(formatMagnitude(decimal('999.999499999999999999'))).toBe('999.999×10^0');
+  expect(formatMagnitude(value)).toBe('001.000k');expect(encodeMagnitude(value)).toEqual(before);
+  expect(formatMagnitude(decimal('999.999499999999999999'))).toBe('999.999');
  });
  it('reports capacity exhaustion rather than silently discarding low digits',()=>{
   expect(()=>add(magnitude(1,100001),magnitude(1))).toThrow(NumericCapacityError);

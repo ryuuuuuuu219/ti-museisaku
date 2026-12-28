@@ -205,7 +205,11 @@ describe('methyl orange transitions (K13)', () => {
     for (let seed = 0; seed < 40 && !changed; seed++) {
       let s = createBattle({ ...config, mode: 'normal', seed, healthLevel: 1000 });
       s = advanceBattle(s, [{ type: 'spawn-graph', kind: 'methyl-orange', angle: 0, distance: 600 }]);
-      s = stepMany(s, WAVE_TICKS);
+      // Jump straight to a wave start (shared wave-start processing):
+      // a full wave of combat at 1.2R now kills the attached-H candidates
+      // through the out-of-range AoE bonus (2026-12-28) before the
+      // natural wave transition, which is not what this test is about.
+      s = advanceBattle(s, [{ type: 'debug-wave-skip' }]);
       if (s.bosses[0]?.methyl?.state === 'changed') changed = s;
     }
     expect(changed).not.toBeNull();

@@ -141,6 +141,69 @@ export function drawWeaponInstance(t: number, reachedWave: number, draw: () => n
   });
 }
 
+/**
+ * Allocation presets for the superweapon test panel (2026-12-29, owner
+ * approved the minimal in-game test panel; the preset values themselves
+ * are a reading awaiting confirmation). Share order is
+ * [power, rotation, scale, count]. Every preset sums to 1 and its
+ * smallest share (0.15) stays above the 0.05 minimum guarantee that
+ * distribute() applies to drawn instances.
+ */
+export type WeaponSharePreset = 'equal' | 'power' | 'rotation' | 'scale' | 'count';
+export function weaponSharePresetShares(
+  preset: WeaponSharePreset,
+): readonly [number, number, number, number] {
+  switch (preset) {
+    case 'equal': return [0.25, 0.25, 0.25, 0.25];
+    case 'power': return [0.55, 0.15, 0.15, 0.15];
+    case 'rotation': return [0.15, 0.55, 0.15, 0.15];
+    case 'scale': return [0.15, 0.15, 0.55, 0.15];
+    case 'count': return [0.15, 0.15, 0.15, 0.55];
+    default: throw new RangeError(`Unknown share preset: ${String(preset)}`);
+  }
+}
+
+/** Upper bound for the test panel's reference wave input. */
+export const TEST_WEAPON_MAX_WAVE = 100_000;
+
+export interface TestWeaponSpec {
+  readonly id: number;
+  readonly entryId: WeaponEntryId;
+  readonly element: Element;
+  /** Tier 1..6 and reference wave; P = points(tier, wave). */
+  readonly tier: number;
+  readonly wave: number;
+  readonly preset: WeaponSharePreset;
+  /** Origin slot 1..5 for linked entries; ignored (stored null) otherwise. */
+  readonly linkedSlot: number;
+}
+
+/**
+ * Build one test-panel instance. It exists only inside the battle: it is
+ * never added to the profile inventory or save data, and its negative id
+ * (assigned by the battle) cannot collide with profile instance ids.
+ */
+export function createTestWeaponInstance(spec: TestWeaponSpec): WeaponInstance {
+  const entry = weaponEntry(spec.entryId);
+  if (!ELEMENTS.includes(spec.element)) throw new RangeError('Invalid element');
+  if (!Number.isSafeInteger(spec.wave) || spec.wave < 0 || spec.wave > TEST_WEAPON_MAX_WAVE) {
+    throw new RangeError(`Reference wave must be an integer in 0..${TEST_WEAPON_MAX_WAVE}`);
+  }
+  let linkedSlot: number | null = null;
+  if (entry.activation === 'linked') {
+    if (!Number.isInteger(spec.linkedSlot) || spec.linkedSlot < 1 || spec.linkedSlot > 5) {
+      throw new RangeError('Linked slot must be an integer in 1..5');
+    }
+    linkedSlot = spec.linkedSlot;
+  }
+  return Object.freeze({
+    id: spec.id, entryId: entry.id, element: spec.element,
+    points: points(spec.tier, spec.wave),
+    shares: weaponSharePresetShares(spec.preset),
+    linkedSlot, decoration: null,
+  });
+}
+
 export interface PerformanceItem { readonly x: number; readonly d: number; readonly r: number; readonly s: number }
 export type PerformanceItems = readonly [PerformanceItem, PerformanceItem, PerformanceItem, PerformanceItem];
 

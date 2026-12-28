@@ -6,7 +6,7 @@ import { additionalChance, additionalCount, au20ReplacementChance, baseDamage, e
 import { effectiveTimeScale, type TimeMode } from '../sim/time-control';
 import { WAVE_TICKS } from '../sim/spawn';
 import type { Magnitude } from '../sim/numeric';
-import { linkWarnings, SLOT_COUNT, weaponEntry, type WeaponInstance } from '../sim/weapons';
+import { linkWarnings, SLOT_COUNT, WEAPON_ENTRIES, weaponEntry, type WeaponEntryId, type WeaponInstance, type WeaponSharePreset } from '../sim/weapons';
 import { profileEquipment, sellPrice, type Profile } from '../sim/profile';
 import { reactionLevelsFrom, UPGRADE_FIELDS } from '../sim/upgrades';
 import { compare } from '../sim/numeric';
@@ -89,6 +89,23 @@ export function mountShell(root:HTMLElement,actions:Actions){
     <p class="hint">保存はlocalStorage（本体＋直前の正常バックアップ）。破損時はバックアップから復旧し、黙って初期化しません。</p></details>
   <details open><summary>開発用の試験条件</summary><p>W1固定・自動スポーンなし。初弾は対象取得時、通常弾は点状。命中・撃破 → 接触 → 回復の順で処理します。</p>
   <div class="controls"><button type="button" data-fixture="targets">試験：静止□を2体配置</button><button type="button" data-fixture="approach">試験：接近□を2体配置</button><button type="button" data-fixture="contact">試験：現在HPの25%被弾</button><button type="button" data-fixture="failure">試験：致死被弾</button><button type="button" data-fixture="swarm">試験：150体配置</button><button type="button" id="spawn-methyl">試験：メチルオレンジ出現</button><button type="button" id="spawn-heme">試験：ヘム出現</button><button type="button" id="spawn-polyethylene">試験：ポリエチレン出現</button><button type="button" id="spawn-rna">試験：RNA出現</button><button type="button" id="spawn-fullerene">試験：(C59N)2出現</button><button type="button" id="spawn-dna">試験：DNA出現</button><button type="button" id="spawn-unknown">試験：Unknown出現</button><button type="button" id="replay">再現ログ保存</button></div>
+  <div id="weapon-test-panel">
+  <p><strong>超兵器試験</strong>（戦闘試験モードの戦闘中のみ有効。生成した試験用インスタンスは所持品・保存データに残りません）</p>
+  <div class="controls">
+  <label>エントリ<select id="wt-entry">${WEAPON_ENTRIES.map(entry=>`<option value="${entry.id}">${entry.name}</option>`).join('')}</select></label>
+  <label>属性<select id="wt-element"><option value="water">水</option><option value="fire">火</option><option value="lightning">雷</option></select></label>
+  <label>参照T<select id="wt-tier">${[1,2,3,4,5,6].map(x=>`<option value="${x}">T${x}</option>`).join('')}</select></label>
+  <label>参照ウェーブ<input id="wt-wave" type="number" min="0" max="100000" step="1" value="10" required></label>
+  <label>性能分配<select id="wt-preset"><option value="equal">等分</option><option value="power">威力特化</option><option value="rotation">回転特化</option><option value="scale">規模特化</option><option value="count">数特化</option></select></label>
+  <label>連接先スロット<select id="wt-linked-slot">${[1,2,3,4,5].map(x=>`<option value="${x}">スロット${x}</option>`).join('')}</select></label>
+  <label>装備先スロット<select id="wt-slot">${[1,2,3,4,5].map(x=>`<option value="${x}">スロット${x}</option>`).join('')}</select></label>
+  <button type="button" id="wt-equip">生成して装備</button>
+  <button type="button" id="wt-reset-cd">CDリセット</button>
+  <label class="check"><input type="checkbox" id="wt-link-always">連接確率100%</label>
+  <label class="check"><input type="checkbox" id="wt-base-shot-off">ベースショットOFF</label>
+  </div>
+  <p class="hint" id="wt-status" role="status"></p>
+  </div>
   <p>敵クリックで優先、空白クリックで解除。水・火・雷は次弾から。敵の被弾円は20U、タワーは${COMBAT_RULES.towerRadius}U、回復は毎秒。静止・被弾・150体は専用データです。被弾/150体試験の敵HPは1e100。接近□には確定したT/W速度補正を適用します。</p>
   <p>追加弾は発射ごとに判定し、奇数IDは＋散布角・偶数IDは－散布角。同方向の弾は重なります。通常モードは18秒ウェーブ・13プリセット・化学反応が接続済みです。超兵器は到達W10以上・報酬倍率1以上でランを終了したときの抽選で取得し、装備して次のランで使えます。</p></details>
   <footer class="page-footer">Web / K00–K18 · フェーズ09の検証画面（エリート実体は白金以外）</footer>
@@ -97,6 +114,12 @@ export function mountShell(root:HTMLElement,actions:Actions){
   const find=<T extends HTMLElement>(selector:string)=>{const el=root.querySelector<T>(selector);if(!el)throw new Error(selector);return el;};
   const canvas=find<HTMLCanvasElement>('canvas'),form=find<HTMLFormElement>('#setup');
   let lastMeta:SessionMetaView|null=null;
+  let lastState:BattleState|null=null;
+  // Test-panel toggles are sim commands: while paused they apply on the
+  // first tick after resuming, so the checkbox shows the pending value
+  // until the state catches up. Cleared when a battle (re)starts.
+  let pendingLinkAlways:boolean|null=null;
+  let pendingBaseShotOff:boolean|null=null;
   const reportError=(message:string)=>{const el=find('#error');el.textContent=message?`実装上の制限により進行を停止しました。値は切り捨てていません。${message}`:'';el.hidden=!message;};
   form.addEventListener('submit',event=>{
     event.preventDefault();if(!form.reportValidity())return;
@@ -137,6 +160,47 @@ export function mountShell(root:HTMLElement,actions:Actions){
   find('#spawn-dna').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'dna',angle:0.8,distance:900}));
   find('#spawn-unknown').addEventListener('click',()=>actions.command({type:'spawn-graph',kind:'unknown',angle:2.4,distance:900}));
   find('#debug-wave-skip').addEventListener('click',()=>actions.command({type:'debug-wave-skip'}));
+  // Superweapon test panel (2026-12-29): controls are disabled unless a
+  // test-mode battle is running (see update); the sim also ignores
+  // these commands outside test mode.
+  const wtStatus=find('#wt-status');
+  find('#wt-equip').addEventListener('click',()=>{
+    const waveInput=find<HTMLInputElement>('#wt-wave');
+    if(!waveInput.reportValidity())return;
+    const entryId=find<HTMLSelectElement>('#wt-entry').value as WeaponEntryId;
+    const element=find<HTMLSelectElement>('#wt-element').value;
+    if(element!=='water'&&element!=='fire'&&element!=='lightning')return;
+    const slot=Number(find<HTMLSelectElement>('#wt-slot').value)-1;
+    // One-per-kind still applies in the test panel; surface it here
+    // because the sim's equip-rejected warning has no UI display.
+    const kind=weaponEntry(entryId).kind;
+    const duplicate=lastState?.weaponSlots.findIndex((w,i)=>
+      i!==slot&&w.instance!==null&&weaponEntry(w.instance.entryId).kind===kind)??-1;
+    if(duplicate>=0){
+      wtStatus.textContent=`同種の超兵器がスロット${duplicate+1}にあるため装備できません（1種1個まで）。装備先をそのスロットにするか、別のエントリを選んでください。`;
+      return;
+    }
+    actions.command({type:'test-equip-weapon',slot,entryId,element,
+      tier:Number(find<HTMLSelectElement>('#wt-tier').value),
+      wave:Number(waveInput.value),
+      preset:find<HTMLSelectElement>('#wt-preset').value as WeaponSharePreset,
+      linkedSlot:Number(find<HTMLSelectElement>('#wt-linked-slot').value)});
+    wtStatus.textContent=`${weaponEntry(entryId).name}をスロット${slot+1}へ生成して装備します（一時停止中は再開後の最初のtickで反映）。`;
+  });
+  find('#wt-reset-cd').addEventListener('click',()=>{
+    actions.command({type:'test-reset-cooldowns'});
+    wtStatus.textContent='全スロットのCDをリセットします（一時停止中は再開後の最初のtickで反映）。';
+  });
+  find<HTMLInputElement>('#wt-link-always').addEventListener('change',event=>{
+    const enabled=(event.target as HTMLInputElement).checked;
+    pendingLinkAlways=enabled;
+    actions.command({type:'test-link-always',enabled});
+  });
+  find<HTMLInputElement>('#wt-base-shot-off').addEventListener('change',event=>{
+    const enabled=(event.target as HTMLInputElement).checked;
+    pendingBaseShotOff=enabled;
+    actions.command({type:'test-base-shot-off',enabled});
+  });
   find('#withdraw').addEventListener('click',()=>actions.command({type:'withdraw'}));find('#restart').addEventListener('click',actions.restart);
   find('#prepare').addEventListener('click',actions.prepare);find('#replay').addEventListener('click',actions.exportReplay);
   find('#save-retry').addEventListener('click',actions.retrySave);
@@ -161,6 +225,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
   const elementButtons=[...root.querySelectorAll<HTMLButtonElement>('[data-element]')];
   const weaponButtons=Array.from({length:SLOT_COUNT},(_,i)=>find<HTMLButtonElement>(`#weapon-slot-${i}`));
   const activeOnlyButtons=[...root.querySelectorAll<HTMLButtonElement>('[data-fixture],[data-element],#withdraw,#spawn-methyl,#spawn-heme,#spawn-polyethylene,#spawn-rna,#spawn-fullerene,#spawn-dna,#spawn-unknown')];
+  const weaponTestControls=[...root.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLButtonElement>('#weapon-test-panel select,#weapon-test-panel input,#weapon-test-panel button')];
   const set=(id:string,text:string)=>{const el=cached(id);if(el.textContent!==text)el.textContent=text;};
   const setWidth=(id:string,ratio:number)=>{cached(id).style.width=`${Math.max(0,Math.min(1,ratio))*100}%`;};
   const magnitudeRatio=(value:Magnitude,max:Magnitude):number=>max.m===0?0:Math.max(0,Math.min(1,(value.m/max.m)*10**(value.e-max.e)));
@@ -244,7 +309,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
     }));
   };
   return {canvas,reportError,update(state:BattleState|null,meta:SessionMetaView){
-    lastMeta=meta;
+    lastMeta=meta;lastState=state;
     const active=state?.status==='battle';form.hidden=!!state;
     set('#status',!state?'準備':state.status==='battle'?'戦闘中':state.status==='failed'?'失敗':'撤退完了');
     const maxHp=state?health(state.config.healthLevel):null;
@@ -339,6 +404,19 @@ export function mountShell(root:HTMLElement,actions:Actions){
     (cached('#save-import') as HTMLInputElement).disabled=active;
     (cached('#save-reset') as HTMLButtonElement).disabled=active;
     activeOnlyButtons.forEach(b=>{b.disabled=!active;});
+    // Superweapon test panel: only during a test-mode battle. Toggle
+    // checkboxes mirror sim state (pending value while paused), and a
+    // fresh battle always starts with both toggles OFF, so nothing
+    // carries into normal mode.
+    const weaponTestEnabled=active&&state?.config.mode==='test';
+    weaponTestControls.forEach(control=>{control.disabled=!weaponTestEnabled;});
+    if(!state||state.tick===0){pendingLinkAlways=null;pendingBaseShotOff=null;}
+    if(state&&pendingLinkAlways===state.testLinkAlways)pendingLinkAlways=null;
+    if(state&&pendingBaseShotOff===state.testBaseShotOff)pendingBaseShotOff=null;
+    (cached('#wt-link-always') as HTMLInputElement).checked=
+      pendingLinkAlways??state?.testLinkAlways??false;
+    (cached('#wt-base-shot-off') as HTMLInputElement).checked=
+      pendingBaseShotOff??state?.testBaseShotOff??false;
     (cached('#restart') as HTMLButtonElement).disabled=!state;(cached('#replay') as HTMLButtonElement).disabled=!state;
   },dispose:()=>root.replaceChildren()};
 }

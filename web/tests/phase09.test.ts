@@ -151,14 +151,14 @@ describe('time control (K17 / S02 / U08)', () => {
     expect(effectiveTimeScale('fast', 1.1, 1)).toBeCloseTo(1.1);
   });
 
-  it('time levels do not change the tick sequence; replay v17 reproduces it', () => {
+  it('time levels do not change the tick sequence; replay v19 reproduces it', () => {
     const cfg: BattleConfig = {
       ...ZERO_LEVELS, mode: 'normal', seed: 11, tier: 1, element: 'fire',
       timeA: 1000, timeB: 1000,
     };
     const direct = stepMany(createBattle(cfg), 240);
     const replayed = replayBattle({
-      version: 17, config: cfg,
+      version: 19, config: cfg,
       frames: [{ tick: 10, commands: [{ type: 'element', element: 'water' }] }],
       finalTick: 240,
     });
@@ -221,7 +221,7 @@ describe('formal UI data checks (K18)', () => {
       currency: magnitude(1.23456789012345, 40),
       levels: { ...richProfile().levels, interferenceHpA: 7, timeB: 9 },
     };
-    expect(formatMagnitude(profile.currency)).toBe('012.346×10^39');
+    expect(formatMagnitude(profile.currency)).toBe('012.346QG');
     const restored = parseProfile(serializeProfile(profile));
     expect(encodeMagnitude(restored.currency)).toEqual(encodeMagnitude(profile.currency));
     expect(restored.levels.interferenceHpA).toBe(7);

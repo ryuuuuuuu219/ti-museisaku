@@ -78,9 +78,25 @@ export function minimum(a: Magnitude, b: Magnitude): Magnitude { return compare(
 export function purchase(balance: Magnitude, price: Magnitude): { readonly purchased: boolean; readonly balance: Magnitude } {
   return compare(balance, price) < 0 ? { purchased: false, balance } : { purchased: true, balance: subtract(balance, price) };
 }
+const POSITIVE_PREFIXES = ['', 'k', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y', 'R', 'Q'] as const;
+const NEGATIVE_PREFIXES = ['', 'm', 'μ', 'n', 'p', 'f', 'a', 'z', 'y', 'r', 'q'] as const;
+/**
+ * SI prefix for a display exponent (a multiple of 3), per the owner's
+ * 2026-12-28 request. Beyond quetta (10^30) / quecto (10^-30) the Q/q
+ * repeats and the remainder takes its own prefix: 10^39 -> QG,
+ * 10^84 -> QQY, 10^-39 -> qn. Reading awaiting confirmation.
+ */
+function exponentPrefix(exponent: bigint): string {
+  if (exponent === 0n) return '';
+  const table = exponent > 0n ? POSITIVE_PREFIXES : NEGATIVE_PREFIXES;
+  const absolute = exponent > 0n ? exponent : -exponent;
+  const repeats = absolute / 30n;
+  const remainder = Number(absolute % 30n);
+  return table[10]!.repeat(Number(repeats)) + table[remainder / 3]!;
+}
 /** Round decimal digits only for display; exponent increments in threes. */
 export function formatMagnitude(a: Magnitude): string {
-  if (!a.m) return '000.000×10^0';
+  if (!a.m) return '000.000';
   const remainder = ((a.e % 3) + 3) % 3;
   let exponent = BigInt(a.e) - BigInt(remainder);
   const retained = remainder + 4;
@@ -88,7 +104,7 @@ export function formatMagnitude(a: Magnitude): string {
   let thousandths = BigInt(digits.slice(0, retained));
   if (digits[retained]! >= '5') thousandths++;
   if (thousandths >= 1_000_000n) { thousandths = 1000n; exponent += 3n; }
-  return `${(thousandths / 1000n).toString().padStart(3, '0')}.${(thousandths % 1000n).toString().padStart(3, '0')}×10^${exponent}`;
+  return `${(thousandths / 1000n).toString().padStart(3, '0')}.${(thousandths % 1000n).toString().padStart(3, '0')}${exponentPrefix(exponent)}`;
 }
 export function encodeMagnitude(a: Magnitude): { mantissa: string; exponent: number } {
   const c = a.coefficient;

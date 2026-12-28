@@ -1,17 +1,16 @@
 import type { Point } from '../sim/battle';
+import {
+  displayRatio, radialScaleRatio, tangentialScaleRatio, worldRadiusFromRatio,
+} from '../sim/projection';
+
+export { displayRatio, worldRadiusFromRatio };
 
 /**
- * Logarithmic radial display mapping (2026-12-28 owner-approved reading).
- *
- * Simulation coordinates and hit判定 are unchanged; only the display is
- * mapped. With R = tower shot range, a world radius r is shown at the
- * display-radius ratio
- *
- *   rho = ln(1 + r / (R / 2)) / ln(7)
- *
- * so r = R sits at ~56% of the display radius, 1.2R at ~63%, 1.8R at
- * ~78%, 2.8R at ~97% and 3R exactly at 100%. Beyond 3R the same formula
- * extends without clamping. The angle around the tower is preserved.
+ * Screen-space side of the square-root radial mapping
+ * (2026-12-28 owner proposal, approved). The pure mapping and the
+ * AoE判定 in mapped coordinates live in ../sim/projection; this module
+ * only converts between world points and screen pixels. The world
+ * radius 3R (R = shot range) fits the canvas short side.
  */
 export interface Viewport {
   readonly centerX: number;
@@ -20,18 +19,6 @@ export interface Viewport {
   readonly displayRadius: number;
   /** Tower shot range R in world units. */
   readonly shotRange: number;
-}
-
-const LN7 = Math.log(7);
-
-/** Display-radius ratio for a world radius (3R -> 1). */
-export function displayRatio(radius: number, shotRange: number): number {
-  return Math.log1p(Math.abs(radius) / (shotRange / 2)) / LN7;
-}
-
-/** Inverse of displayRatio: world radius for a display-radius ratio. */
-export function worldRadiusFromRatio(ratio: number, shotRange: number): number {
-  return (shotRange / 2) * (7 ** ratio - 1);
 }
 
 /** World point -> screen point (y flipped, angle preserved). */
@@ -57,24 +44,35 @@ export function screenToWorld(point: Point, view: Viewport): Point {
 
 /**
  * Local display scale in screen pixels per world unit at a world point:
- * `radial` along the tower direction, `tangential` across it. Their
- * difference is the ellipse distortion of off-center circles.
+ * `radial` along the tower direction, `tangential` across it. They are
+ * equal inside shot range; outside, radial is exactly half of
+ * tangential, and radial halves across the shot-range circle.
  */
 export function localScales(point: Point, view: Viewport): { radial: number; tangential: number } {
   const radius = Math.hypot(point.x, point.y);
-  const radial = view.displayRadius / ((view.shotRange / 2 + radius) * LN7);
-  const tangential = radius === 0
-    ? radial
-    : (displayRatio(radius, view.shotRange) * view.displayRadius) / radius;
-  return { radial, tangential };
+  return {
+    radial: radialScaleRatio(radius, view.shotRange) * view.displayRadius,
+    tangential: tangentialScaleRatio(point, view.shotRange) * view.displayRadius,
+  };
+}
+
+/**
+ * Screen radius in pixels of a circular AoE判定 of world radius
+ * `radius` around `center`: the判定 is a circle in mapped coordinates
+ * (see ../sim/projection), so on screen it is also a circle, with
+ * radius scaled by the tangential scale at the center.
+ */
+export function aoeScreenRadius(center: Point, radius: number, view: Viewport): number {
+  return radius * tangentialScaleRatio(center, view.shotRange) * view.displayRadius;
 }
 
 /**
  * Screen font size for a glyph whose nominal size is `basePx` screen
- * pixels at shot-range distance. The size follows the square root of the
- * local tangential scale relative to that reference (softened so far
- * glyphs stay readable), clamped to [minPx, maxPx] so near glyphs do
- * not balloon either (reading, 2026-12-28).
+ * pixels at shot-range distance. The size follows the square root of
+ * the local tangential scale relative to that reference (softened so
+ * far glyphs stay readable), clamped to [minPx, maxPx] (reading,
+ * 2026-12-28). Inside shot range the tangential scale is constant, so
+ * glyphs keep their nominal size there.
  */
 export function glyphFontPx(
   basePx: number,

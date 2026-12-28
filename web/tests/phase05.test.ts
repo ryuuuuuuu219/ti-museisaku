@@ -74,6 +74,35 @@ describe('branch (K11)', () => {
     expect(damaged(s, 2)).toBe(false);
     expect(s.weaponSlots[0]!.cooldownRemaining).toBeGreaterThan(0);
   });
+  it('segment判定 is unchanged by the AoE out-of-range bonus (2026-12-28)', () => {
+    // Branch is outside the circular-AoE bonus scope: damage must match
+    // the plain world segment distance (half width 10 + enemy radius 20)
+    // even for probes outside shot range.
+    const weapons = [instance('branch-cd', { shares: [0.1, 0.1, 0.7, 0.1] }), null, null, null, null];
+    let s = createBattle({ ...config, weapons });
+    const probes = [
+      tough(1, 1000, 0), tough(2, 600, 0), tough(3, 600, 40),
+      tough(4, 800, 0), tough(5, 800, -40), tough(6, 550, 90),
+    ];
+    s = advanceBattle(s, probes.map(spawn));
+    s = advanceBattle(s, [{ type: 'select', point: { x: 1000, y: 0 } }]);
+    s = advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
+    const branch = s.events.find(e => e.type === 'branch');
+    expect(branch?.type).toBe('branch');
+    if (branch?.type !== 'branch') return;
+    const segmentDistance = (px: number, py: number, seg: { from: { x: number; y: number }; to: { x: number; y: number } }): number => {
+      const dx = seg.to.x - seg.from.x, dy = seg.to.y - seg.from.y;
+      const length2 = dx * dx + dy * dy;
+      const t = length2 === 0 ? 0
+        : Math.max(0, Math.min(1, ((px - seg.from.x) * dx + (py - seg.from.y) * dy) / length2));
+      return Math.hypot(px - (seg.from.x + dx * t), py - (seg.from.y + dy * t));
+    };
+    for (const probe of probes) {
+      const nearest = Math.min(...branch.segments.map(
+        seg => segmentDistance(probe.position.x, probe.position.y, seg)));
+      expect(damaged(s, probe.id)).toBe(nearest <= 30);
+    }
+  });
   it('linked branch chains from railgun', () => {
     const weapons = [
       instance('railgun', { id: 1 }),
@@ -86,6 +115,22 @@ describe('branch (K11)', () => {
 });
 
 describe('vortex and blackhole (K11)', () => {
+  it('vortex判定 gets the out-of-range AoE bonus radially (2026-12-28)', () => {
+    // Center at 2R: an enemy 1.8 radius away in the radial direction is
+    // inside the mapped-coordinate判定, the same offset tangentially is not.
+    const vortex = instance('vortex');
+    const radius = weaponPerformance(vortex).radius!;
+    let s = createBattle({ ...config, weapons: [vortex, null, null, null, null] });
+    s = advanceBattle(s, [
+      spawn(tough(1, 1000 + radius * 1.8, 0)),
+      spawn(tough(2, 1000, radius * 1.8)),
+    ]);
+    s = advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
+    s = advanceBattle(s, [{ type: 'select', point: { x: 1000, y: 0 } }]);
+    expect(s.vortexes).toHaveLength(1);
+    expect(damaged(s, 1)).toBe(true);
+    expect(damaged(s, 2)).toBe(false);
+  });
   it('vortex ticks damage inside its radius for its duration', () => {
     const weapons = [instance('vortex'), null, null, null, null];
     let s = createBattle({ ...config, weapons });

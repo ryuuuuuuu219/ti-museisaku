@@ -43,8 +43,8 @@ describe('K01 source formulas and definition validation',()=>{
 describe('N61 numeric infrastructure (finite mantissa precision, not unlimited economy acceptance)',()=>{
  it('round-trips the internal mantissa without display rounding',()=>{
   const n=magnitude(1.234567890123456,10000);expect(decodeMagnitude(JSON.parse(JSON.stringify(encodeMagnitude(n))))).toEqual(n);
-  expect(formatMagnitude(n)).toBe('012.346×10^9999');expect(n.m).toBe(1.234567890123456);
-  expect(formatMagnitude(magnitude(9.9999,3))).toBe('010.000×10^3');expect(()=>decodeMagnitude({mantissa:'Infinity',exponent:0})).toThrow();
+  expect(formatMagnitude(n)).toBe(`012.346${'Q'.repeat(333)}G`);expect(n.m).toBe(1.234567890123456);
+  expect(formatMagnitude(magnitude(9.9999,3))).toBe('010.000k');expect(()=>decodeMagnitude({mantissa:'Infinity',exponent:0})).toThrow();
  });
  it('compares without a purchase epsilon and refuses unsupported exponents',()=>{
   const cost=upgradeCost(100);expect(compare(magnitude(999.999999),cost)).toBe(-1);expect(compare(magnitude(1000),cost)).toBe(0);
@@ -105,9 +105,9 @@ describe('K02 deterministic battle',()=>{
 it('round-trips an active and a terminal developer replay',()=>{
  const frames=[{tick:0,commands:[{type:'spawn-test' as const,enemy:enemy(1)}]}];
  const active=advance(advanceBattle(createBattle(config),frames[0]!.commands),59);
- expect(replayBattle({version:17,config,frames,finalTick:60})).toEqual(active);
- expect(replayBattle({version:17,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:61}).status).toBe('withdrawn');
- expect(()=>replayBattle({version:17,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
+ expect(replayBattle({version:19,config,frames,finalTick:60})).toEqual(active);
+ expect(replayBattle({version:19,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:61}).status).toBe('withdrawn');
+ expect(()=>replayBattle({version:19,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
  expect(magnitude(Number.MIN_VALUE).m).toBe(5);
 });
 
@@ -116,12 +116,27 @@ it('reports required performance holes rather than inserting zero',()=>{
 });
 
 it.each([
- [0,0,'000.000×10^0'], [1,0,'001.000×10^0'],
- [1.2345,4,'012.345×10^3'], [1.23456,8,'123.456×10^6'],
- [1.2,-1,'120.000×10^-3'], [1,-3,'001.000×10^-3'],
- [9.999994,2,'999.999×10^0'], [9.999996,2,'001.000×10^3'],
- [9.999996,-1,'001.000×10^0'], [1,10000,'010.000×10^9999'],
+ [0,0,'000.000'], [1,0,'001.000'],
+ [1.2345,4,'012.345k'], [1.23456,8,'123.456M'],
+ [1.2,-1,'120.000m'], [1,-3,'001.000m'],
+ [9.999994,2,'999.999'], [9.999996,2,'001.000k'],
+ [9.999996,-1,'001.000'], [1,10000,`010.000${'Q'.repeat(333)}G`],
 ])('formats %s × 10^%s as %s without mutating stored data',(m,e,expected)=>{
  const value=magnitude(m,e);const saved=encodeMagnitude(value);
  expect(formatMagnitude(value)).toBe(expected);expect(encodeMagnitude(value)).toEqual(saved);
+});
+
+// SI prefixes (2026-12-28 owner request): exponent part only, mantissa
+// rounding unchanged. Beyond Q/q the letter repeats with a remainder
+// prefix. Reading awaiting confirmation.
+it.each([
+ [1,3,'001.000k'], [1,27,'001.000R'], [1,30,'001.000Q'],
+ [1,39,'001.000QG'], [1,60,'001.000QQ'], [1,84,'001.000QQY'],
+ [1,90,'001.000QQQ'],
+ [1,-3,'001.000m'], [1,-6,'001.000μ'], [1,-27,'001.000r'],
+ [1,-30,'001.000q'], [1,-39,'001.000qn'], [1,-60,'001.000qq'],
+ // Display carry crossing a prefix boundary: R -> Q and μ -> m.
+ [9.999996,29,'001.000Q'], [9.999996,-4,'001.000m'],
+])('formats %s × 10^%s with SI prefix as %s',(m,e,expected)=>{
+ expect(formatMagnitude(magnitude(m,e))).toBe(expected);
 });

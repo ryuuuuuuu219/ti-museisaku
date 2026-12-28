@@ -28,7 +28,7 @@ button.active{border-color:#FFD84D;color:#FFD84D;background:#2a2a1a}
    central field (2026-12-28): HUD and setup in the left column, weapon
    slots / element / withdraw / time controls at the top of the right
    column with management panels scrolling below them, and the canvas
-   alone in the center so the 3R log-display circle fits its short side.
+   alone in the center so the 3R square-root-display circle fits its short side.
    The earlier top/bottom overlay is abolished. */
 html,body{height:100%}
 body{overflow:hidden}
@@ -81,3 +81,13 @@ body{overflow:hidden}
   .weapon-slots button{padding:7px 8px}
   .battle-actions button{padding:7px 8px}
 }
+
+/* Superweapon test panel (2026-12-29): inside the development test
+   conditions details in the right management column. */
+#weapon-test-panel{border-top:1px solid #2c3c47;margin-top:12px;padding-top:4px}
+#weapon-test-panel .controls{margin:8px 0;gap:8px}
+#weapon-test-panel label{min-width:0;flex:1 1 120px}
+#weapon-test-panel select,#weapon-test-panel input[type=number]{width:100%;min-width:0}
+#weapon-test-panel label.check{flex:1 1 140px;display:flex;align-items:center;gap:6px;padding-bottom:10px}
+#weapon-test-panel input[type=checkbox]{width:auto}
+#weapon-test-panel button{flex:1 1 120px}

@@ -6,8 +6,8 @@ import { ENEMY_RADIUS } from '../sim/definitions';
 import { formatMagnitude, type Magnitude } from '../sim/numeric';
 import type { NodeRole } from '../sim/graph';
 import {
-  displayRatio, glyphFontPx, localScales, projectToScreen, screenToWorld,
-  type Viewport,
+  aoeScreenRadius, displayRatio, glyphFontPx, localScales, projectToScreen,
+  screenToWorld, type Viewport,
 } from './projection';
 
 /** Adopted element colors (N51). */
@@ -17,7 +17,7 @@ const FONT_FAMILY = 'system-ui,"Yu Gothic",sans-serif';
 const BARRIER_COLOR = '#7FD4FF'; // tesseract barrier: light blue (2026-12-26)
 export const ROLE_ABBR: Record<NodeRole, string> = { core: 'Core', turret: 'Tret', canister: 'Cnst', actuator: 'Actr' };
 /** Node main-symbol size (provisional 16, N52) and abbreviation scale.
- *  Since the log display (2026-12-28) this is the nominal screen size at
+ *  Since the square-root display (2026-12-28) this is the nominal screen size at
  *  shot-range distance, softened/clamped by glyphFontPx. */
 export const NODE_MAIN_FONT_PX = 16;
 export const ROLE_ABBR_SCALE = 0.6;
@@ -44,9 +44,8 @@ const EFFECT_LIMIT = 120;
 const POPUP_LIMIT = 60;
 /** Margin between the 3R guide circle and the canvas short edge. */
 const DISPLAY_MARGIN_PX = 10;
-/** Tower drawing cap: the log mapping expands the center, so the tower
- *  disc is capped in screen pixels instead of following its world
- *  radius all the way (reading, 2026-12-28). */
+/** Tower drawing cap in screen pixels, kept as a guard so the tower
+ *  disc never grows past this size (reading, 2026-12-28). */
 const TOWER_MAX_RADIUS_PX = 32;
 
 interface Effect {
@@ -67,11 +66,14 @@ interface Popup {
  * simulation's per-tick events, and never affect sim results or its RNG.
  * Simultaneous events are shown simultaneously (no time-shifted staging).
  *
- * Display uses the logarithmic radial mapping of ./projection
+ * Display uses the square-root radial mapping of ./projection
  * (2026-12-28): the world radius 3R (R = shot range) fits the canvas
- * short side. Everything is drawn in screen coordinates; world circles
- * are drawn as their mapped outline so the shown area matches the
- *判定 area, and world straight lines are subdivided before mapping.
+ * short side. Everything is drawn in screen coordinates. Hit circles
+ * (enemy / node / Au20) are drawn as undistorted screen circles; the
+ * tesseract barrier follows its mapped outline because it is the
+ * shield boundary itself; circular AoE areas are drawn as the mapped
+ * -coordinate判定 circle (also a screen circle, see aoeScreenRadius),
+ * and world straight lines are subdivided before mapping.
  */
 export function createBattleRenderer(canvas: HTMLCanvasElement) {
   const context = canvas.getContext('2d');
@@ -98,8 +100,8 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
 
   /** Path of a world circle under the mapping (ellipse-like off-center).
    *  Small circles use the local radial/tangential scales as an ellipse;
-   *  larger areas (barrier, AoE) use the mapped polygon outline so the
-   *  shown area matches the判定 area. */
+   *  larger areas (tesseract barrier, blackhole attraction) use the
+   *  mapped polygon outline so the shown area matches the判定 area. */
   function pathWorldCircle(center: Point, radius: number): void {
     if (radius <= 60) {
       const p = P(center);
@@ -141,6 +143,33 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     c.strokeStyle = color;
     c.lineWidth = lineWidthPx;
     pathWorldCircle(at, Math.max(0.1, radius));
+    c.stroke();
+    c.restore();
+  }
+
+  /** Enemy / node / Au20 hit circle: an undistorted screen circle
+   *  (2026-12-28 owner instruction), sized by the tangential scale. */
+  function pathHitCircle(center: Point): void {
+    const p = P(center);
+    const radiusPx = Math.max(0.5, localScales(center, view).tangential * ENEMY_RADIUS);
+    c.beginPath();
+    c.arc(p.x, p.y, radiusPx, 0, Math.PI * 2);
+  }
+
+  /** Circular AoE判定 area: a circle in mapped coordinates, hence
+   *  also a screen circle (see aoeScreenRadius). Matches the判定. */
+  function pathAoeCircle(center: Point, radius: number): void {
+    const p = P(center);
+    c.beginPath();
+    c.arc(p.x, p.y, Math.max(0.1, aoeScreenRadius(center, radius, view)), 0, Math.PI * 2);
+  }
+
+  function ringAoe(at: Point, radius: number, color: string, alpha: number, lineWidthPx: number): void {
+    c.save();
+    c.globalAlpha = Math.max(0, alpha);
+    c.strokeStyle = color;
+    c.lineWidth = lineWidthPx;
+    pathAoeCircle(at, Math.max(0.1, radius));
     c.stroke();
     c.restore();
   }
@@ -212,7 +241,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
             const primary = kind.split('>')[0] as Element;
             pushEffect({
               startedAt: now, durationMs: 300,
-              draw: (progress) => ring(origin, 100 * progress, COLORS[primary], 1 - progress, 2.5),
+              draw: (progress) => ringAoe(origin, 100 * progress, COLORS[primary], 1 - progress, 2.5),
             });
           }
           break;
@@ -249,7 +278,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { position, element, radius } = event;
           pushEffect({
             startedAt: now, durationMs: 350,
-            draw: (progress) => ring(position, radius * progress, COLORS[element], 1 - progress, 3),
+            draw: (progress) => ringAoe(position, radius * progress, COLORS[element], 1 - progress, 3),
           });
           break;
         }
@@ -373,7 +402,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           const { position, radius, element } = event;
           pushEffect({
             startedAt: now, durationMs: 300,
-            draw: (progress) => ring(position, radius * progress, COLORS[element], 1 - progress, 2.5),
+            draw: (progress) => ringAoe(position, radius * progress, COLORS[element], 1 - progress, 2.5),
           });
           break;
         }
@@ -447,7 +476,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.fillStyle = '#101a23';
     c.fillRect(0, 0, width, height);
-    // Guide circles at 1R / 2R / 3R (log display, 2026-12-28): the 3R
+    // Guide circles at 1R / 2R / 3R (square-root display, 2026-12-28): the 3R
     // circle fits the canvas short side; labels sit at each top point.
     const guides = [
       { multiple: 1, label: '射程', color: '#33505e' },
@@ -544,7 +573,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
             c.globalAlpha = node.z < 0 ? 0.4 : 1;
             c.strokeStyle = flashing ? '#FFFFFF' : '#FFD84D';
             c.lineWidth = flashing ? 2.5 : 1.5;
-            pathWorldCircle(node, ENEMY_RADIUS);
+            pathHitCircle(node);
             c.stroke();
             const p = P(node);
             c.fillStyle = flashing ? '#FFFFFF' : '#FFD84D';
@@ -569,7 +598,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           if (boss?.kind.startsWith('fullerene') && enemy.depthZ !== undefined && enemy.depthZ < 0) c.globalAlpha = 0.4;
           c.strokeStyle = flashing ? '#FFFFFF' : '#4b6973';
           c.lineWidth = flashing ? 2.5 : 1;
-          pathWorldCircle(enemy.position, ENEMY_RADIUS);
+          pathHitCircle(enemy.position);
           c.stroke();
           const p = P(enemy.position);
           const fontPx = glyphFontPx(14, enemy.position, view, 11, 17);
@@ -610,7 +639,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         c.save();
         c.strokeStyle = flashing ? '#FFFFFF' : '#4b6973';
         c.lineWidth = flashing ? 2.5 : 1;
-        pathWorldCircle(enemy.position, ENEMY_RADIUS);
+        pathHitCircle(enemy.position);
         c.stroke();
         const p = P(enemy.position);
         c.fillStyle = flashing ? '#FFFFFF' : TEXT_COLOR;
@@ -625,12 +654,12 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         c.save();
         c.globalAlpha = 0.12;
         c.fillStyle = COLORS[vortex.element];
-        pathWorldCircle(vortex.position, vortex.radius);
+        pathAoeCircle(vortex.position, vortex.radius);
         c.fill();
         c.globalAlpha = 0.7;
         c.strokeStyle = COLORS[vortex.element];
         c.lineWidth = 2;
-        pathWorldCircle(vortex.position, vortex.radius);
+        pathAoeCircle(vortex.position, vortex.radius);
         c.stroke();
         c.restore();
       }
@@ -667,7 +696,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         c.beginPath(); c.arc(p.x, p.y, 5, 0, Math.PI * 2); c.fill();
         c.strokeStyle = COLORS[missile.element];
         c.lineWidth = 1.5;
-        pathWorldCircle(missile.lastKnown, missile.blastRadius);
+        pathAoeCircle(missile.lastKnown, missile.blastRadius);
         c.stroke();
       }
       for (const b of state.bullets) {
@@ -791,7 +820,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     canvas.dataset.bosses = String(state?.bosses.length ?? 0);
     canvas.dataset.bossNodes = String(state?.enemies.filter(e => e.graphId !== undefined).length ?? 0);
     canvas.dataset.groupWraps = String(state?.bosses.reduce((sum, b) => sum + b.groupWrapCount, 0) ?? 0);
-    // Log-display geometry for E2E click math (2026-12-28).
+    // Square-root-display geometry for E2E click math (2026-12-28).
     canvas.dataset.displayRadius = String(view.displayRadius);
     canvas.dataset.shotRange = String(view.shotRange);
   }

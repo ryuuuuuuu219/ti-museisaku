@@ -7,8 +7,9 @@ import { additionalBurst, additionalChance, additionalCount, barrierResistancePe
 import { add, compare, magnitude, minimum, multiply, power10, subtract, ZERO, type Magnitude } from './numeric';
 import { categories } from './formulas';
 import {
-  drawWeaponInstance, PROVISIONAL_WEAPON_READINGS, SLOT_COUNT, validateEquipment, weaponDropEligible,
-  weaponEntry, weaponPerformance, type WeaponEntryId, type WeaponInstance,
+  createTestWeaponInstance, drawWeaponInstance, PROVISIONAL_WEAPON_READINGS, SLOT_COUNT,
+  validateEquipment, weaponDropEligible, weaponEntry, weaponPerformance,
+  type WeaponEntryId, type WeaponInstance, type WeaponSharePreset,
 } from './weapons';
 import { canSpawn, planWave, SPAWN_PRESETS, WAVE_TICKS, type NormalEnemyKind, type PlannedSpawn, type SpawnClass } from './spawn';
 import {
@@ -19,6 +20,7 @@ import {
 } from './graph';
 import { speedMultiplier } from './formulas';
 import { categoryValues } from './formulas';
+import { aoeContains } from './projection';
 
 export interface Point { readonly x:number; readonly y:number }
 export type ReactionKind = 'water'|'fire'|'lightning'|'water>fire'|'fire>water'|'fire>lightning'|'lightning>fire'|'lightning>water'|'water>lightning';
@@ -138,8 +140,18 @@ export type Command = {readonly type:'element';readonly element:Element}
   | {readonly type:'equip';readonly slot:number;readonly instance:WeaponInstance|null}
   | {readonly type:'view-aspect';readonly aspect:number}
   /** Debug only (2026-12-28): advance the wave counter by 10 at once.
-   *  Ignored outside normal mode; recorded in the replay (v17). */
+   *  Ignored outside normal mode; recorded in the replay (v18). */
   | {readonly type:'debug-wave-skip'}
+  /** Superweapon test panel (2026-12-29, owner-approved minimal panel).
+   *  Test mode only: ignored in normal mode. Recorded in the replay
+   *  (v19). The generated instance lives only in this battle and is
+   *  never added to the profile inventory or save data. */
+  | {readonly type:'test-equip-weapon';readonly slot:number;readonly entryId:WeaponEntryId;
+     readonly element:Element;readonly tier:number;readonly wave:number;
+     readonly preset:WeaponSharePreset;readonly linkedSlot:number}
+  | {readonly type:'test-reset-cooldowns'}
+  | {readonly type:'test-link-always';readonly enabled:boolean}
+  | {readonly type:'test-base-shot-off';readonly enabled:boolean}
   | {readonly type:'spawn-graph';readonly kind:GraphKind;readonly angle?:number;readonly distance?:number;readonly spawnWave?:number};
 
 /** One determined attack inside a reaction generation. */
@@ -292,6 +304,18 @@ export interface BattleState {
    *  length at spawn and the group loop threshold. Updated by
    *  'view-aspect' commands. */
   readonly viewAspect:number;
+  /** Superweapon test panel toggles (2026-12-29). Both start OFF in
+   *  every battle, so nothing carries into a normal-mode run; the
+   *  commands that set them are ignored outside test mode.
+   *  testLinkAlways makes every link judgment succeed (the duplicator
+   *  copy judgment shares the same triggerLinked path, so it is
+   *  included). testBaseShotOff stops only the tower base shot;
+   *  aegis bits are a superweapon and keep firing. */
+  readonly testLinkAlways:boolean;
+  readonly testBaseShotOff:boolean;
+  /** Next id for a test-panel instance: negative, decreasing, so test
+   *  instances never collide with profile instance ids. */
+  readonly nextTestWeaponId:number;
 }
 /** Active spawn count: shared core group counts 1, non-core nodes 0,
  *  projectiles 0 (スポーン区分). Normal enemies and Au20 count 1. */
@@ -344,7 +368,8 @@ export function createBattle(config:BattleConfig):BattleState {
     weaponSlots:equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:COMBAT_RULES.initialShotDelay})),
     missiles:[],vortexes:[],blackholes:[],unify:null,timeScale:1,
     orbitBits:orbitBitsAt(equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:0})),range(config.rangeLevel),0),
-    aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null,bosses:[],bossSchedule:[],nextGraphId:1,viewAspect};
+    aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null,bosses:[],bossSchedule:[],nextGraphId:1,viewAspect,
+    testLinkAlways:false,testBaseShotOff:false,nextTestWeaponId:-1};
   if(config.mode!=='normal')return freeze(base);
   let rng=config.seed;
   const draw=()=>{const value=createSeededRandom(rng)();rng=value*0x1_0000_0000;return value;};
@@ -433,6 +458,18 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
 
   const warn=(slot:number,reason:string)=>events.push({type:'weapon-warning',slot,reason});
   const aliveEnemies=()=>state.enemies.filter(e=>e.hp.m>0&&!e.colliderDisabled);
+  // Circular AoE判定 in square-root mapped coordinates (2026-12-28
+  // owner-approved out-of-range bonus; see ./projection). Reading for
+  // the scope: capacity-reaction AoE, canister explosion, caloric /
+  // water death explosion, missile blast and vortex use this判定.
+  // Branch / zanpa segment判定, blackhole attraction, conduction
+  // chain, single-target判定 and the tesseract barrier do not.
+  // Au20 is judged per node position (nearest node in mapped space).
+  const enemyInAoe=(enemy:Enemy,center:Point,radius:number):boolean=>
+    enemy.au20Nodes
+      ? au20NodePositions(enemy.position,time)
+        .some(node=>aoeContains(center,node,radius,shotRange))
+      : aoeContains(center,enemy.position,radius,shotRange);
   const priorityOrNearest=():MutableEnemy|undefined=>{
     const alive=aliveEnemies();
     return alive.find(e=>e.id===state.priority)
@@ -708,7 +745,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     return Math.hypot(point.x-(from.x+dx*t),point.y-(from.y+dy*t));
   };
   const vortexAttacks=(vortex:VortexState):Attack[]=>aliveEnemies()
-    .filter(e=>enemyDistance(e,vortex.position,time)<=vortex.radius)
+    .filter(e=>enemyInAoe(e,vortex.position,vortex.radius))
     .map((e,i)=>({sourceId:1_000_000_000+vortex.slot*1000,effect:200+i,targetId:e.id,
       element:vortex.element,kind:'aoe' as const,amount:vortex.damage,position:{...vortex.position},weaponSlot:vortex.slot}));
   // Existing vortexes tick before commands; the activation tick itself is
@@ -732,7 +769,11 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       if(!other.instance||other.instance.linkedSlot!==sourceSlot+1||visited.has(otherSlot))return;
       const otherEntry=weaponEntry(other.instance.entryId);
       if(otherEntry.activation!=='linked')return;
-      const probability=Math.min(PROVISIONAL_WEAPON_READINGS.linkProbabilityCap,
+      // Test panel (2026-12-29): link-always forces probability 1 on
+      // this single judgment path, which the duplicator copy judgment
+      // also uses. The draw is still consumed, keeping the RNG stream
+      // aligned with the toggle off.
+      const probability=state.testLinkAlways?1:Math.min(PROVISIONAL_WEAPON_READINGS.linkProbabilityCap,
         weaponPerformance(other.instance).linkProbability??0);
       if(draw()>=probability)return;
       if(otherEntry.kind==='duplicator')duplicateActivate(otherSlot,sourceSlot,context,visited);
@@ -1002,6 +1043,33 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         if(state.aimingSlot===cmd.slot)state.aimingSlot=null;
       }
     }
+    // Superweapon test panel commands (2026-12-29): test mode only.
+    // In normal mode they are ignored entirely, before any validation,
+    // so normal-mode behavior cannot change through them.
+    if(cmd.type==='test-equip-weapon'&&cfg.mode==='test'){
+      if(!Number.isInteger(cmd.slot)||cmd.slot<0||cmd.slot>=SLOT_COUNT)throw new Error('Invalid weapon slot');
+      const instance=createTestWeaponInstance({id:state.nextTestWeaponId,entryId:cmd.entryId,
+        element:cmd.element,tier:cmd.tier,wave:cmd.wave,preset:cmd.preset,linkedSlot:cmd.linkedSlot});
+      const next=state.weaponSlots.map((w,i)=>i===cmd.slot?instance:w.instance);
+      const errors=validateEquipment(next);
+      if(errors.length)warn(cmd.slot,`equip-rejected: ${errors.join('; ')}`);
+      else{
+        state.nextTestWeaponId--;
+        state.weaponSlots[cmd.slot]={instance,cooldownRemaining:0,aegisNextShot:time+COMBAT_RULES.initialShotDelay};
+        if(state.aimingSlot===cmd.slot)state.aimingSlot=null;
+      }
+    }
+    if(cmd.type==='test-reset-cooldowns'&&cfg.mode==='test'){
+      for(const slotState of state.weaponSlots)slotState.cooldownRemaining=0;
+    }
+    if(cmd.type==='test-link-always'&&cfg.mode==='test'){
+      if(typeof cmd.enabled!=='boolean')throw new Error('Invalid test toggle');
+      state.testLinkAlways=cmd.enabled;
+    }
+    if(cmd.type==='test-base-shot-off'&&cfg.mode==='test'){
+      if(typeof cmd.enabled!=='boolean')throw new Error('Invalid test toggle');
+      state.testBaseShotOff=cmd.enabled;
+    }
     if(cmd.type==='spawn-graph'){
       const angle=cmd.angle??draw()*Math.PI*2;
       const spawnDistance=cmd.distance??shotRange*2.8;
@@ -1017,8 +1085,11 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     }
   }
   const target=selectTarget(state.enemies,state.priority,shotRange,time);
-  if(!target)state.nextShot=Math.max(state.nextShot,time);
-  while(target&&time>=state.nextShot){
+  // Test panel base-shot OFF (2026-12-29): hold nextShot at the current
+  // time while off, so re-enabling does not burst catch-up shots. The
+  // aegis loop below is a superweapon and is not stopped.
+  if(!target||state.testBaseShotOff)state.nextShot=Math.max(state.nextShot,time);
+  while(target&&!state.testBaseShotOff&&time>=state.nextShot){
     const direction=Math.atan2(target.position.y,target.position.x);
     const emit=(branchId:number,angle:number)=>{
       const critical=draw()<criticalChance(cfg.criticalLevel);
@@ -1291,7 +1362,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   }
   // Au20 escape completes only when every node's hit circle is outside the
   // display area (N16). The display radius is shotRange * 3 since the
-  // logarithmic display (2026-12-28), so Au20 no longer vanishes inside
+  // square-root display (2026-12-28), so Au20 no longer vanishes inside
   // the visible 3R circle. This is not shared with the chain wrap
   // boundary (2026-12-27), which still follows the canvas aspect.
   {
@@ -1322,7 +1393,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       };
       if(elapsed>=MISSILE_FLIGHT_TICKS){
         events.push({type:'explosion',position:{...end},element:missile.element,radius:missile.blastRadius});
-        state.enemies.filter(e=>e.hp.m>0&&enemyDistance(e,end,time)<=missile.blastRadius)
+        state.enemies.filter(e=>e.hp.m>0&&enemyInAoe(e,end,missile.blastRadius))
           .forEach((e,i)=>attacks.push({sourceId:1_000_000_000+missile.slot*1000,effect:100+i,targetId:e.id,
             element:missile.element,kind:'aoe',amount:missile.damage,position:{...end},weaponSlot:missile.slot}));
       }else{
@@ -1376,7 +1447,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     const pair=cfg.reactionLevels?.[kind]??[0,0];return reactionMultiplier(pair[0],pair[1]);
   };
   const aoe=(source:Enemy,effect:number,origin:Point,radius:number,element:Element,amount:Magnitude):Attack[]=>
-    state.enemies.filter(e=>enemyDistance(e,origin,time)<=radius)
+    state.enemies.filter(e=>enemyInAoe(e,origin,radius))
       .map(e=>({sourceId:source.id,effect,targetId:e.id,element,kind:'aoe' as const,amount,position:{...origin}}));
   // Conduction frames: a shared core group is one candidate (N03); the
   // landing node is the surviving core nearest the previous origin.
@@ -1521,7 +1592,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         attacks.push(...state.enemies
           .filter(e=>e.hp.m>0&&!deadIds.has(e.id)
             &&(e.role==='canister'||e.role==='turret')
-            &&enemyDistance(e,enemy.position,time)<=100)
+            &&enemyInAoe(e,enemy.position,100))
           .map(e=>({sourceId:enemy.id,effect:0,targetId:e.id,element:enemy.canisterElement!,
             kind:'aoe' as const,amount,position:{...enemy.position}})));
       };
@@ -1551,7 +1622,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
           const amount=multiply(reactionDamageReference(cfg.tier,state.wave),
             magnitude(multiplierFor(element)/5));
           attacks.push(...aliveAfter
-            .filter(e=>enemyDistance(e,enemy.position,time)<=120)
+            .filter(e=>enemyInAoe(e,enemy.position,120))
             .map(e=>({sourceId:enemy.id,effect:0,targetId:e.id,element,kind:'aoe' as const,amount,position:{...enemy.position}})));
         }else if(enemy.kind==='lightning'){
           const amount=multiply(reactionDamageReference(cfg.tier,state.wave),

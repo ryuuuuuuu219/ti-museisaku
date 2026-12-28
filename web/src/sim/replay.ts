@@ -1,8 +1,8 @@
 import {advanceBattle,createBattle,type BattleConfig,type BattleState,type Command} from './battle';
-export interface Replay {readonly version:17;readonly config:BattleConfig;readonly frames:readonly {readonly tick:number;readonly commands:readonly Command[]}[];readonly finalTick:number}
+export interface Replay {readonly version:19;readonly config:BattleConfig;readonly frames:readonly {readonly tick:number;readonly commands:readonly Command[]}[];readonly finalTick:number}
 /** Developer replay of a trusted locally exported record, not a save-data importer. */
 export function replayBattle(record:Replay):BattleState {
- if(record.version!==17||!Number.isSafeInteger(record.finalTick)||record.finalTick<0)throw new Error('Unsupported replay');
+ if(record.version!==19||!Number.isSafeInteger(record.finalTick)||record.finalTick<0)throw new Error('Unsupported replay');
  let last=-1;
  for(const frame of record.frames){if(!Number.isSafeInteger(frame.tick)||frame.tick<=last||frame.tick>record.finalTick)throw new Error('Invalid replay order');last=frame.tick;}
  let state=createBattle(record.config),index=0;
