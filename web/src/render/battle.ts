@@ -647,6 +647,45 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         c.stroke();
         c.restore();
       }
+      // Zanpa arcs (2026-12-29): thick band between radius +/- thickness/2,
+      // subdivided along the arc before the square-root mapping so the
+      // shown band tracks the判定 band. A brighter center line marks the
+      // arc itself.
+      for (const arc of state.zanpaArcs) {
+        const steps = Math.max(4, Math.min(48,
+          Math.ceil(((arc.endAngle - arc.startAngle) * arc.radius) / 25)));
+        const pointAt = (angle: number, radius: number): Point => P({
+          x: arc.center.x + Math.cos(angle) * radius,
+          y: arc.center.y + Math.sin(angle) * radius,
+        });
+        c.save();
+        c.globalAlpha = 0.35;
+        c.fillStyle = COLORS[arc.element];
+        c.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const angle = arc.startAngle + ((arc.endAngle - arc.startAngle) * i) / steps;
+          const q = pointAt(angle, arc.radius + arc.thickness / 2);
+          if (i === 0) c.moveTo(q.x, q.y); else c.lineTo(q.x, q.y);
+        }
+        for (let i = steps; i >= 0; i--) {
+          const angle = arc.startAngle + ((arc.endAngle - arc.startAngle) * i) / steps;
+          const q = pointAt(angle, Math.max(0, arc.radius - arc.thickness / 2));
+          c.lineTo(q.x, q.y);
+        }
+        c.closePath();
+        c.fill();
+        c.globalAlpha = 0.9;
+        c.strokeStyle = COLORS[arc.element];
+        c.lineWidth = 2.5;
+        c.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const angle = arc.startAngle + ((arc.endAngle - arc.startAngle) * i) / steps;
+          const q = pointAt(angle, arc.radius);
+          if (i === 0) c.moveTo(q.x, q.y); else c.lineTo(q.x, q.y);
+        }
+        c.stroke();
+        c.restore();
+      }
       for (const bit of state.orbitBits) {
         c.save();
         c.fillStyle = COLORS[bit.element];
@@ -781,6 +820,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     canvas.dataset.gold = String(state?.enemies.filter(e => e.kind === 'gold').length ?? 0);
     canvas.dataset.aiming = state?.aimingSlot === null || state?.aimingSlot === undefined ? '' : String(state.aimingSlot);
     canvas.dataset.vortexes = String(state?.vortexes.length ?? 0);
+    canvas.dataset.zanpaArcs = String(state?.zanpaArcs.length ?? 0);
     canvas.dataset.orbitBits = String(state?.orbitBits.length ?? 0);
     canvas.dataset.bosses = String(state?.bosses.length ?? 0);
     canvas.dataset.bossNodes = String(state?.enemies.filter(e => e.graphId !== undefined).length ?? 0);

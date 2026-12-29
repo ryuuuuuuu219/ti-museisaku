@@ -63,7 +63,7 @@ describe('all 8 kinds implemented (K11, redesign 2026-12-29)', () => {
 
 describe('branch (K11)', () => {
   it('fractal segments damage enemies on the branches once', () => {
-    const weapons = [instance('branch-cd', { stats: { cooldown: 20, reachRadius: 180, splitAngleDegrees: 30, generations: 4, branches: 5 } }), null, null, null, null];
+    const weapons = [instance('branch-cd', { stats: { cooldown: 20, splitAngleDegrees: 30, generations: 4, branches: 5 } }), null, null, null, null];
     let s = createBattle({ ...config, weapons });
     s = advanceBattle(s, [spawn(tough(1, 195, 0)), spawn(tough(2, 0, 450))]);
     s = advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
@@ -81,7 +81,7 @@ describe('branch (K11)', () => {
     // Branch is outside the circular-AoE bonus scope: damage must match
     // the plain world segment distance (half width 10 + enemy radius 20)
     // even for probes outside shot range.
-    const weapons = [instance('branch-cd', { stats: { cooldown: 20, reachRadius: 180, splitAngleDegrees: 90, generations: 4, branches: 5 } }), null, null, null, null];
+    const weapons = [instance('branch-cd', { stats: { cooldown: 20, splitAngleDegrees: 75, generations: 4, branches: 5 } }), null, null, null, null];
     let s = createBattle({ ...config, weapons });
     const probes = [
       tough(1, 1000, 0), tough(2, 600, 0), tough(3, 600, 40),

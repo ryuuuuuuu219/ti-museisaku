@@ -139,9 +139,11 @@ export const WEAPON_STAT_FIELDS: Readonly<Record<WeaponEntryId, readonly WeaponS
   'railgun': [CD_FIELD, field('scale', '半幅', 'U', 20, 80), field('pierce', '貫通', '', 0, 8, true)],
   'missile': [CD_FIELD, field('blastRadius', '爆発半径', 'U', 40, 120), field('count', '発数', '', 4, 24, true)],
   'missile-linked': [LINK_FIELD, field('blastRadius', '爆発半径', 'U', 40, 120), field('count', '発数', '', 4, 24, true)],
-  'branch-cd': [CD_FIELD, field('reachRadius', '到達半径', 'U', 60, 180), field('splitAngleDegrees', '分岐角', '度', 30, 150),
+  // Branch (2026-12-29 owner revision): reach radius abolished (segment
+  // length is fixed at 100U), split angle range narrowed to 10..75 degrees.
+  'branch-cd': [CD_FIELD, field('splitAngleDegrees', '分岐角', '度', 10, 75),
     field('generations', '世代', '', 2, 5, true), field('branches', '分岐数', '', 2, 8, true)],
-  'branch-linked': [LINK_FIELD, field('reachRadius', '到達半径', 'U', 60, 180), field('splitAngleDegrees', '分岐角', '度', 30, 150),
+  'branch-linked': [LINK_FIELD, field('splitAngleDegrees', '分岐角', '度', 10, 75),
     field('generations', '世代', '', 2, 5, true), field('branches', '分岐数', '', 2, 8, true)],
   // Reading: ticksPerSecond is a real uniform 1..4 (not integer).
   'vortex': [CD_FIELD, field('radius', '半径', 'U', 80, 200), field('duration', '持続', '秒', 4, 10),
@@ -150,9 +152,11 @@ export const WEAPON_STAT_FIELDS: Readonly<Record<WeaponEntryId, readonly WeaponS
     field('angularSpeedDegrees', '角速度', '度/秒', 45, 225)],
   'aegis': [field('rangeRatio', '射程比', '', 1.0, 1.6), field('orbitRadiusRatio', '軌道半径比', '', 0.02, 0.15),
     field('angularSpeedDegrees', '角速度', '度/秒', 45, 225)],
-  'zanpa-cd': [CD_FIELD, field('slashLength', '斬撃長', 'U', 80, 300), field('rangeRatio', '射程比', '', 0.2, 0.8),
+  // Zanpa (2026-12-29 owner revision): slashLength is the arc's initial
+  // radius; the old range ratio is replaced by lifetime 0.4..1.5 seconds.
+  'zanpa-cd': [CD_FIELD, field('slashLength', '初期半径', 'U', 80, 300), field('duration', '存続時間', '秒', 0.4, 1.5),
     field('count', '本数', '', 1, 8, true)],
-  'zanpa-linked': [LINK_FIELD, field('slashLength', '斬撃長', 'U', 80, 300), field('rangeRatio', '射程比', '', 0.2, 0.8),
+  'zanpa-linked': [LINK_FIELD, field('slashLength', '初期半径', 'U', 80, 300), field('duration', '存続時間', '秒', 0.4, 1.5),
     field('count', '本数', '', 1, 8, true)],
 });
 
@@ -306,14 +310,18 @@ export const PROVISIONAL_WEAPON_READINGS = Object.freeze({
    *  Fixed sign/magnitude: decoration has no fluctuation (N13), so the
    *  offset is not drawn from the RNG. */
   missileBezierOffsetRatio: 0.35,
-  /** Zanpa slash fan angle between adjacent slashes, degrees. */
-  zanpaFanDegrees: 15,
-  /** Zanpa hit half-width around each slash segment, U. */
-  zanpaHalfWidth: 10,
-  /** Zanpa effective length = min(slashLength, rangeRatio * current range). */
-  zanpaLengthReading: 'min-of-slash-length-and-range-ratio-times-range',
-  /** One enemy is hit at most once per zanpa activation. */
-  zanpaOncePerEnemy: true,
+  /** Zanpa arc判定 (2026-12-29 owner revision): distance from the arc
+   *  center line <= thickness/2 + enemy radius, thickness fixed at
+   *  0.08 x tower range. Reading: the enemy radius is included the same
+   *  way as the old segment判定. */
+  zanpaThicknessRangeRatio: 0.08,
+  zanpaHitIncludesEnemyRadius: true,
+  /** Knockback teleport lands this far (U) beyond the判定 edge along
+   *  the arc velocity direction (reading). */
+  zanpaKnockbackMargin: 1,
+  /** Au20 and enemy projectiles are teleported as whole enemies;
+   *  graph boss nodes take damage only (owner-approved). Reading. */
+  zanpaKnockbackAu20AndProjectiles: true,
   /** Weapon hits do not roll criticals (not stated in memo). */
   weaponCritical: false,
   /** Link probability above 100% is capped at 100%. */
@@ -323,14 +331,14 @@ export const PROVISIONAL_WEAPON_READINGS = Object.freeze({
   /** No target: manual activation does not fire and does not consume CD. */
   noTargetConsumesCooldown: false,
   // --- phase05 readings (all provisional, reported for confirmation) ---
-  /** Branch segment length = reachRadius / generations, so the fractal's
-   *  maximum reach is about the reach radius. */
-  branchSegmentLength: 'reach-radius-divided-by-generations',
-  /** Branch hit half-width around each segment, U (same reading as zanpa). */
+  /** Branch segment length is fixed at 100U (2026-12-29 owner
+   *  revision); reach is generations x 100U. */
+  branchSegmentLength: 100,
+  /** Branch hit half-width around each segment, U (existing reading). */
   branchHalfWidth: 10,
-  /** One enemy is hit at most once per branch activation (overlap of
-   *  branch IDs 3+ at the same +/- split angle does not stack damage). */
-  branchOncePerEnemy: true,
+  /** Branch hits are per generation (2026-12-29 owner revision);
+   *  within one generation an enemy is hit at most once (reading). */
+  branchOncePerEnemyPerGeneration: true,
   /** Safety cap on fractal segments per activation (8 branches ^ 5 levels
    *  would otherwise exceed 30k segments). */
   branchSegmentCap: 512,

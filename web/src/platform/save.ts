@@ -12,9 +12,10 @@ import { SLOT_COUNT, validateEquipment, WEAPON_ENTRIES, WEAPON_STAT_FIELDS, type
  *   integer exponent. Display rounding never feeds back into stored values.
  * - A checksum detects tampering/corruption beyond JSON syntax.
  * Export/import use the same serialized form as the main slot.
- * Format v2 (2026-12-29 superweapon redesign): weapon instances store
- * drop-time random stats instead of allocation shares. Old v1 saves are
- * not migrated; load() initializes a fresh profile (owner decision).
+ * Format v3 (2026-12-29 branch/zanpa revision): branch reach radius was
+ * abolished, split angle range narrowed, zanpa range ratio replaced by
+ * lifetime. Old saves (v2 and earlier) are not migrated; load()
+ * initializes a fresh profile (owner decision).
  */
 
 export interface StorageLike {
@@ -26,7 +27,7 @@ export interface StorageLike {
 export const SAVE_MAIN_KEY = 'reaction-td.save.v1';
 export const SAVE_BACKUP_KEY = 'reaction-td.save.v1.backup';
 export const SAVE_FORMAT = 'reaction-td-save';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 function checksum(text: string): string {
   let hash = 0x811c9dc5;
@@ -172,7 +173,7 @@ export class SaveStore {
     if (main === null && backup === null) {
       return { profile: createProfile(), status: 'new', message: '新しい保存データを作成しました' };
     }
-    // Pre-v2 saves (allocation-share format) are initialized, not migrated
+    // Pre-v3 saves are initialized, not migrated
     // (2026-12-29 owner decision). Only a recognizable old-format save
     // takes this path; corruption still reports 'corrupt' below.
     const isOldFormat = (text: string | null): boolean => {

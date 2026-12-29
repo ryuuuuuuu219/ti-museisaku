@@ -57,6 +57,22 @@ export interface VortexState {
   readonly position:Point; readonly radius:number; readonly damage:Magnitude;
   readonly remainingTicks:number; readonly intervalTicks:number; readonly ticksUntilNext:number;
 }
+/**
+ * Zanpa arc (2026-12-29 owner revision): one of `count` small arcs that
+ * initially tile the -45..+45 degree span around the target direction at
+ * radius = slashLength. Each arc draws its own radial speed (100..500
+ * U/s) and tangential ratio (-1..1) at spawn from the sim RNG, then
+ * translates with that fixed velocity (no normalization) until its
+ * lifetime runs out. Thickness is fixed at spawn (0.08 x tower range).
+ */
+export interface ZanpaArcState {
+  readonly id:number; readonly slot:number; readonly element:Element;
+  readonly center:Point; readonly radius:number;
+  readonly startAngle:number; readonly endAngle:number;
+  readonly velocity:Point; readonly thickness:number;
+  readonly damage:Magnitude;
+  readonly remainingTicks:number; readonly ageTicks:number;
+}
 export interface OrbitBit {
   readonly slot:number; readonly entryId:WeaponEntryId; readonly element:Element;
   readonly position:Point;
@@ -126,7 +142,7 @@ export type Command = {readonly type:'element';readonly element:Element}
   | {readonly type:'equip';readonly slot:number;readonly instance:WeaponInstance|null}
   | {readonly type:'view-aspect';readonly aspect:number}
   /** Debug only (2026-12-28): advance the wave counter by 10 at once.
-   *  Ignored outside normal mode; recorded in the replay (v18). */
+   *  Ignored outside normal mode; recorded in the replay. */
   | {readonly type:'debug-wave-skip'}
   /** Superweapon test panel (2026-12-29, owner-approved minimal panel).
    *  Test mode only: ignored in normal mode. Recorded in the replay
@@ -150,6 +166,10 @@ export interface Attack {
   /** Set for superweapon attacks: direct-hit popup applies, base-shot
    *  multipliers do not (AoE multipliers still apply to kind 'aoe'). */
   readonly weaponSlot?:number;
+  /** Shared-core AoE dedup scope override: branch hits dedup per
+   *  generation and zanpa hits per arc, instead of once per activation
+   *  (2026-12-29 owner revision). */
+  readonly groupHitKey?:string;
 }
 interface PendingEffect { readonly tick:number; readonly attacks:readonly Attack[] }
 
@@ -266,6 +286,7 @@ export interface BattleState {
   readonly weaponSlots:readonly WeaponSlotState[];
   readonly missiles:readonly MissileState[];
   readonly vortexes:readonly VortexState[];
+  readonly zanpaArcs:readonly ZanpaArcState[];
   /** Duplicator / aegis orbit bits at the current tick (presentation and
    *  duplicate-copy origins read these). */
   readonly orbitBits:readonly OrbitBit[];
@@ -344,7 +365,7 @@ export function createBattle(config:BattleConfig):BattleState {
     priority:null,enemies:[],bullets:[],nextShot:COMBAT_RULES.initialShotDelay,shots:0,additionalShots:0,projectiles:0,hits:0,contacts:0,kills:0,rng:config.seed,
     wave:1,waveTick:0,presetId:null,pendingSpawns:[],nextEnemyId:1,reactions:0,pendingEffects:[],pendingAttacks:[],events:[],waveSpawnCount:0,
     weaponSlots:equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:COMBAT_RULES.initialShotDelay})),
-    missiles:[],vortexes:[],
+    missiles:[],vortexes:[],zanpaArcs:[],
     orbitBits:orbitBitsAt(equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:0})),range(config.rangeLevel),0),
     aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null,bosses:[],bossSchedule:[],nextGraphId:1,viewAspect,
     testLinkAlways:false,testBaseShotOff:false,nextTestWeaponId:-1};
@@ -389,6 +410,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     weaponSlots:previous.weaponSlots.map(w=>({...w})),
     missiles:previous.missiles.map(m=>({...m,position:{...m.position},start:{...m.start},control1:{...m.control1},control2:{...m.control2},lastKnown:{...m.lastKnown}})),
     vortexes:previous.vortexes.map(v=>({...v,position:{...v.position}})),
+    zanpaArcs:previous.zanpaArcs.map(a=>({...a,center:{...a.center},velocity:{...a.velocity}})),
     orbitBits:previous.orbitBits.map(b=>({...b,position:{...b.position}})),
     pendingSpawns:[...previous.pendingSpawns] as PlannedSpawn[],pendingEffects:[...previous.pendingEffects],pendingAttacks:[...previous.pendingAttacks],
     bosses:previous.bosses.map(b=>({...b,center:{...b.center},turretNextTicks:{...b.turretNextTicks},
@@ -424,6 +446,8 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   let debugWaveSkips=0;
   let nextMissileId=state.missiles.reduce((max,m)=>Math.max(max,m.id+1),0);
   let nextVortexId=state.vortexes.reduce((max,v)=>Math.max(max,v.id+1),0);
+  let nextZanpaArcId=state.zanpaArcs.reduce((max,a)=>Math.max(max,a.id+1),0);
+  let nextWeaponActivationSerial=0;
 
   const warn=(slot:number,reason:string)=>events.push({type:'weapon-warning',slot,reason});
   const aliveEnemies=()=>state.enemies.filter(e=>e.hp.m>0&&!e.colliderDisabled);
@@ -431,7 +455,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   // owner-approved out-of-range bonus; see ./projection). Reading for
   // the scope: capacity-reaction AoE, canister explosion, caloric /
   // water death explosion, missile blast and vortex use this判定.
-  // Branch / zanpa segment判定, conduction
+  // Branch segment判定, zanpa arc判定, conduction
   // chain, single-target判定 and the tesseract barrier do not.
   // Au20 is judged per node position (nearest node in mapped space).
   const enemyInAoe=(enemy:Enemy,center:Point,radius:number):boolean=>
@@ -852,38 +876,59 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       context={targetId:ordered[0]!.id,point:null};
       fired=true;
     }else if(entry.kind==='zanpa'){
+      // Zanpa arcs (2026-12-29 owner revision): the -45..+45 degree span
+      // around the target direction at radius = slashLength is split
+      // into count small arcs. Each arc draws radial speed 100..500 U/s
+      // then tangential ratio -1..1 (draw order reading) from the sim
+      // RNG, so replays reproduce it; velocity is radial x speed +
+      // tangent x (speed x ratio), never normalized. Hit判定, movement
+      // and knockback teleport run in the zanpa arc step below, after
+      // enemy movement; the spawn tick already hits.
       const target=forcedTarget??priorityOrNearest();
       if(!target){warn(slot,'no-target');return false;}
       const baseAngle=Math.atan2(target.position.y-from.y,target.position.x-from.x);
-      const length=Math.min(perf.slashLength!,perf.rangeRatio!*shotRange);
       const count=perf.count!;
-      const hitIds=new Set<number>();
+      const span=Math.PI/2,arcSpan=span/count;
+      const radial={x:Math.cos(baseAngle),y:Math.sin(baseAngle)};
+      const tangent={x:-radial.y,y:radial.x};
+      const thickness=PROVISIONAL_WEAPON_READINGS.zanpaThicknessRangeRatio*shotRange;
+      const remainingTicks=Math.max(1,Math.floor(perf.duration!*60+0.5));
       for(let i=0;i<count;i++){
-        const angle=baseAngle+(i-(count-1)/2)*PROVISIONAL_WEAPON_READINGS.zanpaFanDegrees*Math.PI/180;
-        const end={x:from.x+Math.cos(angle)*length,y:from.y+Math.sin(angle)*length};
-        for(const enemy of aliveEnemies()){
-          if(hitIds.has(enemy.id))continue;
-          if(segmentDistance(enemy.position,from,end)<=PROVISIONAL_WEAPON_READINGS.zanpaHalfWidth+ENEMY_RADIUS){
-            hitIds.add(enemy.id);
-            weaponAttacks.push({sourceId:1_000_000_000+slot*1000,effect:hitIds.size,targetId:enemy.id,
-              element:instance.element,kind:'aoe',amount,position:{...enemy.position},weaponSlot:slot});
-          }
-        }
-        events.push({type:'weapon-fire',slot,entryId:entry.id,element:instance.element,from:{...from},to:end});
+        const radialSpeed=100+400*draw();
+        const tangentialRatio=-1+2*draw();
+        const startAngle=baseAngle-span/2+i*arcSpan;
+        state.zanpaArcs.push({id:nextZanpaArcId++,slot,element:instance.element,
+          center:{...from},radius:perf.slashLength!,
+          startAngle,endAngle:startAngle+arcSpan,
+          velocity:{x:radial.x*radialSpeed+tangent.x*radialSpeed*tangentialRatio,
+            y:radial.y*radialSpeed+tangent.y*radialSpeed*tangentialRatio},
+          thickness,damage:amount,remainingTicks,ageTicks:0});
       }
+      events.push({type:'weapon-fire',slot,entryId:entry.id,element:instance.element,from:{...from},
+        to:{x:from.x+radial.x*perf.slashLength!,y:from.y+radial.y*perf.slashLength!}});
       context={targetId:target.id,point:null};
       fired=true;
     }else if(entry.kind==='branch'){
       const target=forcedTarget??priorityOrNearest();
       if(!target){warn(slot,'no-target');return false;}
       const generations=perf.generations!,branches=perf.branches!;
-      const segmentLength=perf.reachRadius!/generations;
+      // Branch (2026-12-29 owner revision): segment length fixed at
+      // 100U (reach = generations x 100U); child opening angle =
+      // ceil(id/2) x splitAngle / branches x 2, odd IDs positive, even
+      // IDs negative, so the widest opening equals the split angle.
+      // Damage is multiplied by the generation number itself (not
+      // cumulative) and each generation hits separately; within one
+      // generation an enemy is hit at most once (reading).
+      const segmentLength=PROVISIONAL_WEAPON_READINGS.branchSegmentLength;
       const split=perf.splitAngleDegrees!*Math.PI/180;
       const segments:{from:Point;to:Point}[]=[];
-      const hitIds=new Set<number>();
+      const activationSerial=nextWeaponActivationSerial++;
+      let effectCounter=0;
       let frontier=[{start:{...from},angle:Math.atan2(target.position.y-from.y,target.position.x-from.x)}];
       for(let generation=1;generation<=generations&&segments.length<PROVISIONAL_WEAPON_READINGS.branchSegmentCap;generation++){
         const next:typeof frontier=[];
+        const hitIds=new Set<number>();
+        const generationAmount=multiply(amount,magnitude(generation));
         for(const node of frontier){
           if(segments.length>=PROVISIONAL_WEAPON_READINGS.branchSegmentCap)break;
           const end={x:node.start.x+Math.cos(node.angle)*segmentLength,
@@ -893,14 +938,16 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
             if(hitIds.has(enemy.id))continue;
             if(segmentDistance(enemy.position,node.start,end)<=PROVISIONAL_WEAPON_READINGS.branchHalfWidth+ENEMY_RADIUS){
               hitIds.add(enemy.id);
-              weaponAttacks.push({sourceId:1_000_000_000+slot*1000,effect:hitIds.size,targetId:enemy.id,
-                element:instance.element,kind:'aoe',amount,position:{...enemy.position},weaponSlot:slot});
+              weaponAttacks.push({sourceId:1_000_000_000+slot*1000,effect:effectCounter++,targetId:enemy.id,
+                element:instance.element,kind:'aoe',amount:generationAmount,position:{...enemy.position},weaponSlot:slot,
+                groupHitKey:`branch:${activationSerial}:${generation}`});
             }
           }
           if(generation<generations){
-            // Odd branch IDs rotate +split, even IDs -split (memo generation
-            // rule); IDs 3+ overlap at the same angles (still undecided).
-            for(let id=1;id<=branches;id++)next.push({start:end,angle:node.angle+(id%2===1?split:-split)});
+            for(let id=1;id<=branches;id++){
+              const opening=Math.floor((id+1)/2)*split/branches*2; // ceil(id/2)
+              next.push({start:end,angle:node.angle+(id%2===1?opening:-opening)});
+            }
           }
         }
         frontier=next;
@@ -1348,6 +1395,71 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   }
   state.bullets=survivors;
 
+  // Zanpa arcs (2026-12-29 owner revision): translate with the fixed
+  // velocity (the spawn tick hits in place), then hit every enemy whose
+  // body touches the arc band (center-line distance <= thickness/2 +
+  // enemy radius, reading). A hit teleports the enemy just beyond the
+  //判定 edge along the velocity direction, so the same arc cannot hit
+  // it again this tick; when the arc catches up on a later tick it hits
+  // and pushes again (no once-per-enemy limit). Graph boss nodes take
+  // damage only (owner-approved); Au20 and enemy projectiles teleport
+  // as whole enemies (reading). Attacks go through the common weapon
+  // path, so element/capacity and the tesseract barrier mitigation +
+  // per-hit shrink apply per hit.
+  {
+    const arcDistance=(arc:ZanpaArcState,ends:readonly [Point,Point],point:Point):number=>{
+      const rel={x:point.x-arc.center.x,y:point.y-arc.center.y};
+      const span=arc.endAngle-arc.startAngle;
+      let diff=(Math.atan2(rel.y,rel.x)-arc.startAngle)%(Math.PI*2);
+      if(diff<0)diff+=Math.PI*2;
+      if(diff<=span){const radialGap=Math.hypot(rel.x,rel.y)-arc.radius;
+        return radialGap<0?-radialGap:radialGap;}
+      return Math.min(Math.hypot(point.x-ends[0].x,point.y-ends[0].y),
+        Math.hypot(point.x-ends[1].x,point.y-ends[1].y));
+    };
+    const keptArcs:ZanpaArcState[]=[];
+    for(const spawned of state.zanpaArcs){
+      const arc=spawned.ageTicks===0?spawned:{...spawned,
+        center:{x:spawned.center.x+spawned.velocity.x*DT,
+          y:spawned.center.y+spawned.velocity.y*DT}};
+      const ends:[Point,Point]=[arc.startAngle,arc.endAngle].map(angle=>({
+        x:arc.center.x+Math.cos(angle)*arc.radius,
+        y:arc.center.y+Math.sin(angle)*arc.radius})) as [Point,Point];
+      const limit=arc.thickness/2+ENEMY_RADIUS;
+      const speed=Math.hypot(arc.velocity.x,arc.velocity.y);
+      const direction={x:arc.velocity.x/speed,y:arc.velocity.y/speed};
+      for(const enemy of state.enemies){
+        if(enemy.hp.m<=0||enemy.colliderDisabled)continue;
+        if(arcDistance(arc,ends,enemy.position)>limit)continue;
+        attacks.push({sourceId:1_000_000_000+arc.slot*1000,effect:arc.id,targetId:enemy.id,
+          element:arc.element,kind:'aoe',amount:arc.damage,position:{...enemy.position},
+          weaponSlot:arc.slot,groupHitKey:`zanpa:${arc.id}`});
+        if(enemy.graphId!==undefined)continue;
+        // First exit from the band along the velocity direction: scan
+        // outward, then bisect the last inside/outside pair. The
+        // destination sits zanpaKnockbackMargin beyond the判定 edge.
+        const target=limit+PROVISIONAL_WEAPON_READINGS.zanpaKnockbackMargin;
+        const at=(t:number):Point=>({x:enemy.position.x+direction.x*t,
+          y:enemy.position.y+direction.y*t});
+        let inside=0,outside=-1;
+        for(let t=8;t<=8192;t+=8){
+          if(arcDistance(arc,ends,at(t))>target){outside=t;break;}
+          inside=t;
+        }
+        if(outside<0)outside=8192;
+        for(let i=0;i<24;i++){
+          const mid=(inside+outside)/2;
+          if(arcDistance(arc,ends,at(mid))>target)outside=mid;else inside=mid;
+        }
+        enemy.position=at(outside);
+      }
+      if(arc.remainingTicks>1){
+        keptArcs.push({...arc,remainingTicks:arc.remainingTicks-1,ageTicks:arc.ageTicks+1});
+      }
+    }
+    state.zanpaArcs=keptArcs;
+  }
+
   const multiplierFor=(kind:ReactionKind):number=>{
     const pair=cfg.reactionLevels?.[kind]??[0,0];return reactionMultiplier(pair[0],pair[1]);
   };
@@ -1422,7 +1534,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         if(front)enemy=front;
       }
       if(enemy.sharedGroupId&&(attack.kind==='aoe'||attack.weaponSlot!==undefined)){
-        const key=`${attack.sourceId}:${attack.element??'none'}:${enemy.sharedGroupId}`;
+        const key=`${attack.groupHitKey??attack.sourceId}:${attack.element??'none'}:${enemy.sharedGroupId}`;
         if(aoeApplied.has(key))continue;
         aoeApplied.add(key);
       }

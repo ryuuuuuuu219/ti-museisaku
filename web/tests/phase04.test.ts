@@ -172,11 +172,12 @@ describe('save, backup recovery and double-grant prevention (K09/N15/N61)', () =
     expect(fresh.profile!.currency.m).toBe(0);
   });
 
-  it('initializes a pre-v2 (allocation-share) save instead of migrating it', () => {
+  it('initializes a pre-v3 save instead of migrating it (branch/zanpa revision)', () => {
     const storage = new FakeStorage();
     const oldSave = JSON.stringify({
-      format: 'reaction-td-save', version: 1, checksum: 'whatever',
-      profile: { version: 1, inventory: [{ id: 1, entryId: 'unify-accelerate', shares: [0.25, 0.25, 0.25, 0.25] }] },
+      format: 'reaction-td-save', version: 2, checksum: 'whatever',
+      profile: { version: 1, inventory: [{ id: 1, entryId: 'branch-cd',
+        stats: { cooldown: 20, reachRadius: 120, splitAngleDegrees: 90, generations: 3, branches: 4 } }] },
     });
     storage.map.set('reaction-td.save.v1', oldSave);
     storage.map.set('reaction-td.save.v1.backup', oldSave);
@@ -184,7 +185,7 @@ describe('save, backup recovery and double-grant prevention (K09/N15/N61)', () =
     expect(loaded.status).toBe('new');
     expect(loaded.profile!.inventory).toEqual([]);
     expect(loaded.message).toContain('初期化');
-    // A v2 save still round-trips, and importing a v1 export is rejected.
+    // A v3 save still round-trips, and importing a v2 export is rejected.
     expect(() => parseProfile(oldSave)).toThrow(/unsupported save version/);
   });
 
