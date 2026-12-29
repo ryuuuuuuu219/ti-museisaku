@@ -2,7 +2,7 @@ import { ZERO_LEVELS } from '../src/sim/catalog';
 import { describe,it,expect } from 'vitest';
 import { advanceBattle,createBattle,intersect,selectTarget,type BattleConfig,type BattleState,type Command,type Enemy } from '../src/sim/battle';
 import { add,compare,decodeMagnitude,encodeMagnitude,formatMagnitude,magnitude,multiply,power10,subtract } from '../src/sim/numeric';
-import { additionalCount,bulletSpeed,categoryValues,criticalChance,criticalMultiplier,distribute,enemyBase,health,performanceValue,points,range,roundAdditionalCount,shotsPerSecond,upgradeCost } from '../src/sim/formulas';
+import { additionalCount,bulletSpeed,categoryValues,criticalChance,criticalMultiplier,enemyBase,health,points,range,roundAdditionalCount,shotsPerSecond,upgradeCost } from '../src/sim/formulas';
 import { replayBattle } from '../src/sim/replay';
 import { ENEMY_RADIUS,glyphs,phase01Definitions,validateDefinitions,validateRequiredFields } from '../src/sim/definitions';
 const config:BattleConfig={...ZERO_LEVELS,mode:'test',seed:42,tier:1,element:'water',healthLevel:0,recoveryLevel:0,damageLevel:0,rangeLevel:0,speedLevel:0,criticalLevel:0,criticalPowerLevel:0,shotA:0,shotB:0};
@@ -30,8 +30,6 @@ describe('K01 source formulas and definition validation',()=>{
  });
  it('preserves allocation minimum without renormalizing',()=>{
   expect(points(1,50)).toBe(30);expect(points(6,50)).toBe(80);
-  const s=distribute([.02,.28,.30,.40]);expect(s[0]).toBeCloseTo(.05);expect(s.reduce((a,b)=>a+b,0)).toBeGreaterThan(1);
-  expect(performanceValue(1,.01)).toEqual({x:1,d:1,r:.1});expect(()=>distribute([0,0,0,0])).toThrow(/redrawn/);
  });
  it('detects duplicates, missing data and unresolved definitions',()=>{
   expect(ENEMY_RADIUS).toBe(20);expect(glyphs.caloric).toBe('F');
@@ -105,9 +103,9 @@ describe('K02 deterministic battle',()=>{
 it('round-trips an active and a terminal developer replay',()=>{
  const frames=[{tick:0,commands:[{type:'spawn-test' as const,enemy:enemy(1)}]}];
  const active=advance(advanceBattle(createBattle(config),frames[0]!.commands),59);
- expect(replayBattle({version:19,config,frames,finalTick:60})).toEqual(active);
- expect(replayBattle({version:19,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:61}).status).toBe('withdrawn');
- expect(()=>replayBattle({version:19,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
+ expect(replayBattle({version:20,config,frames,finalTick:60})).toEqual(active);
+ expect(replayBattle({version:20,config,frames:[...frames,{tick:60,commands:[{type:'withdraw'}]}],finalTick:61}).status).toBe('withdrawn');
+ expect(()=>replayBattle({version:20,config,frames:[frames[0]!,frames[0]!],finalTick:60})).toThrow();
  expect(magnitude(Number.MIN_VALUE).m).toBe(5);
 });
 

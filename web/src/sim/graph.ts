@@ -97,8 +97,6 @@ export const PROVISIONAL_GRAPH_READINGS = Object.freeze({
   /** Methyl body attribute state = vulnerability x3 to the current state
    *  element (attribute-enemy rule); the memo does not state the effect. */
   methylStateVulnerability: true,
-  /** Graph nodes are not pulled individually by blackholes (N42 table 残件). */
-  blackholePullsGraphNodes: false,
   /** Heme teleport targets exclude graph nodes, Au20 and projectiles. */
   teleportExcludesGraphAndProjectiles: true,
   /** Unimplemented elite kinds are drawn honestly and do not spawn. */

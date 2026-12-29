@@ -6,7 +6,7 @@ import { additionalChance, additionalCount, au20ReplacementChance, baseDamage, e
 import { effectiveTimeScale, type TimeMode } from '../sim/time-control';
 import { WAVE_TICKS } from '../sim/spawn';
 import type { Magnitude } from '../sim/numeric';
-import { linkWarnings, SLOT_COUNT, WEAPON_ENTRIES, weaponEntry, type WeaponEntryId, type WeaponInstance, type WeaponSharePreset } from '../sim/weapons';
+import { linkWarnings, SLOT_COUNT, WEAPON_ENTRIES, WEAPON_STAT_FIELDS, weaponEntry, weaponPerformance, type WeaponEntryId, type WeaponInstance, type WeaponStatPreset } from '../sim/weapons';
 import { profileEquipment, sellPrice, type Profile } from '../sim/profile';
 import { reactionLevelsFrom, UPGRADE_FIELDS } from '../sim/upgrades';
 import { compare } from '../sim/numeric';
@@ -35,12 +35,27 @@ export interface Actions {
   retrySave():void; exportSave():void; importSave(text:string):void; resetSave():void;
 }
 const ELEMENT_NAME={water:'水',fire:'火',lightning:'雷'} as const;
-const SHARE_NAMES=['威力','回転','規模','弾数'] as const;
+// Individual performance display (2026-12-29 redesign; format is a
+// reading): power from P (damage multiplier or bit count), then the
+// individual's fixed rotation/scale/count values with units. Link
+// probability shows as percent, ratios with 2 decimals, other reals with
+// 1 decimal, integers as-is.
+function weaponStatsLabel(instance:WeaponInstance):string{
+  const perf=weaponPerformance(instance);
+  const power=perf.bits!==undefined?`ビット${perf.bits}個`
+    :`威力×${perf.damageMultiplier!>=100?perf.damageMultiplier!.toExponential(2):perf.damageMultiplier!.toFixed(2)}`;
+  const stats=WEAPON_STAT_FIELDS[instance.entryId].map(f=>{
+    const v=instance.stats[f.key]!;
+    const text=f.key==='linkProbability'?`${Math.round(v*100)}`
+      :f.integer?`${v}`:f.unit===''?v.toFixed(2):v.toFixed(1);
+    return `${f.label}${text}${f.unit}`;
+  }).join('・');
+  return `${power} ${stats}`;
+}
 function weaponLabel(instance:WeaponInstance):string{
   const entry=weaponEntry(instance.entryId);
   const link=instance.linkedSlot!==null?` 連接先→${instance.linkedSlot}`:'';
-  const shares=instance.shares.map((share,i)=>`${SHARE_NAMES[i]}${Math.round(share*100)}%`).join('・');
-  return `${entry.name}（${ELEMENT_NAME[instance.element]}）P${instance.points.toFixed(1)} 分配 ${shares}${link}`;
+  return `${entry.name}（${ELEMENT_NAME[instance.element]}）P${instance.points.toFixed(1)} ${weaponStatsLabel(instance)}${link}`;
 }
 export function mountShell(root:HTMLElement,actions:Actions){
   root.innerHTML=`<main class="shell">
@@ -96,7 +111,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
   <label>属性<select id="wt-element"><option value="water">水</option><option value="fire">火</option><option value="lightning">雷</option></select></label>
   <label>参照T<select id="wt-tier">${[1,2,3,4,5,6].map(x=>`<option value="${x}">T${x}</option>`).join('')}</select></label>
   <label>参照ウェーブ<input id="wt-wave" type="number" min="0" max="100000" step="1" value="10" required></label>
-  <label>性能分配<select id="wt-preset"><option value="equal">等分</option><option value="power">威力特化</option><option value="rotation">回転特化</option><option value="scale">規模特化</option><option value="count">数特化</option></select></label>
+  <label>乱数プリセット<select id="wt-preset"><option value="weak">弱い個体</option><option value="central" selected>中央</option><option value="strong">強い個体</option><option value="random">ランダム</option></select></label>
   <label>連接先スロット<select id="wt-linked-slot">${[1,2,3,4,5].map(x=>`<option value="${x}">スロット${x}</option>`).join('')}</select></label>
   <label>装備先スロット<select id="wt-slot">${[1,2,3,4,5].map(x=>`<option value="${x}">スロット${x}</option>`).join('')}</select></label>
   <button type="button" id="wt-equip">生成して装備</button>
@@ -183,7 +198,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
     actions.command({type:'test-equip-weapon',slot,entryId,element,
       tier:Number(find<HTMLSelectElement>('#wt-tier').value),
       wave:Number(waveInput.value),
-      preset:find<HTMLSelectElement>('#wt-preset').value as WeaponSharePreset,
+      preset:find<HTMLSelectElement>('#wt-preset').value as WeaponStatPreset,
       linkedSlot:Number(find<HTMLSelectElement>('#wt-linked-slot').value)});
     wtStatus.textContent=`${weaponEntry(entryId).name}をスロット${slot+1}へ生成して装備します（一時停止中は再開後の最初のtickで反映）。`;
   });
@@ -346,10 +361,10 @@ export function mountShell(root:HTMLElement,actions:Actions){
     set('#shot-stats',cfg?`${shotsPerSecond(cfg.shotA,cfg.shotB).toFixed(3)}発/秒 · 追加弾 ${additionalCount(cfg.countA,cfg.countB).toFixed(3)}発 · 発生率 ${(additionalChance(cfg.chanceA,cfg.chanceB)*100).toFixed(3)}% · 散布角 ${spreadDegrees(cfg.spreadA,cfg.spreadB).toFixed(3)}°`:'');
     set('#reward',state?`報酬倍率 ${formatMagnitude(state.rewardMultiplier)} · 獲得通貨 ${formatMagnitude(state.currency)} · 所持通貨 ${formatMagnitude(meta.profile.currency)}`:`所持通貨 ${formatMagnitude(meta.profile.currency)}`);
     set('#aiming',state?.aimingSlot!==null&&state?.aimingSlot!==undefined?`座標指定中（スロット${state.aimingSlot+1}）`:'');
-    const effective=state?effectiveTimeScale(meta.timeMode,meta.qolMultiplier,state.timeScale):1;
+    const effective=state?effectiveTimeScale(meta.timeMode,meta.qolMultiplier):1;
     const modeName=meta.timeMode==='pause'?'一時停止':meta.timeMode==='fast'?`強化倍速 ×${meta.qolMultiplier.toFixed(2)}`:'等速';
     set('#timescale',state
-      ?`時間倍率 ×${effective.toFixed(2)}（${modeName}${state.unify?` · 統一 ${ELEMENT_NAME[state.unify.element]} ×${state.timeScale.toFixed(2)} 残り${(state.unify.remainingTicks/60).toFixed(1)}s`:''}）`
+      ?`時間倍率 ×${effective.toFixed(2)}（${modeName}）`
       :'');
     canvas.dataset.timeMode=meta.timeMode;
     canvas.dataset.effectiveTimeScale=String(effective);
@@ -373,7 +388,7 @@ export function mountShell(root:HTMLElement,actions:Actions){
       let text=`${i+1} 空き`;
       if(instance){
         const entry=weaponEntry(instance.entryId);
-        text=`${i+1} ${entry.name} ${ELEMENT_NAME[instance.element]}`;
+        text=`${i+1} ${entry.name} ${ELEMENT_NAME[instance.element]} ${weaponStatsLabel(instance)}`;
         if(instance.linkedSlot!==null)text+=` 連接先→${instance.linkedSlot}`;
         if(slotState&&entry.activation!=='linked'&&entry.activation!=='passive'){
           text+=slotState.cooldownRemaining>0?` CD ${slotState.cooldownRemaining.toFixed(1)}s`:' 発射可';

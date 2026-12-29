@@ -22,7 +22,7 @@ export interface ElementDefinition { readonly symbol:string; readonly color:stri
 export interface EnemyDefinition { readonly glyph:string; readonly radius:20; readonly category:string; readonly speed:number; readonly hpMultiplier:number; readonly damageMultiplier:number }
 export interface ReactionDefinition { readonly primary:string; readonly secondary:string|null; readonly formulaId:string|null }
 export interface WeaponTypeDefinition { readonly activation:'button'|'cooldown'|'linked'|'passive'; readonly parameters:Readonly<Record<string,number|null>> }
-export interface WeaponInstanceDefinition { readonly typeId:string; readonly elementId:string; readonly shares:readonly number[]; readonly linkedSlot:number|null }
+export interface WeaponInstanceDefinition { readonly typeId:string; readonly elementId:string; readonly stats:Readonly<Record<string,number>>; readonly linkedSlot:number|null }
 export interface SpawnDefinition { readonly enemyId:string; readonly tier:number; readonly unlockWave:number|null; readonly origin:'preset'|'summon'|'clone' }
 export interface BossGraphDefinition { readonly nodes:readonly GraphNodeDefinition[]; readonly edges:readonly (readonly [string,string])[] }
 export interface UpgradeDefinition { readonly formulaId:string; readonly maximumLevel:number|null; readonly valueStatus:Decision }

@@ -141,24 +141,24 @@ describe('enemy interference and QoL upgrades (K17)', () => {
 });
 
 describe('time control (K17 / S02 / U08)', () => {
-  it('pause is 0, normal is unify alone, fast multiplies QoL by unify', () => {
+  it('pause is 0, normal is 1, fast is the QoL multiplier', () => {
     expect(qolTimeMultiplier(0, 0)).toBe(1);
     expect(qolTimeMultiplier(100, 100)).toBeCloseTo(1.1);
     expect(qolTimeMultiplier(1000, 1000)).toBe(10); // cap
-    expect(effectiveTimeScale('pause', 10, 2)).toBe(0);
-    expect(effectiveTimeScale('normal', 10, 2)).toBe(2);
-    expect(effectiveTimeScale('fast', 10, 2)).toBe(20);
-    expect(effectiveTimeScale('fast', 1.1, 1)).toBeCloseTo(1.1);
+    expect(effectiveTimeScale('pause', 10)).toBe(0);
+    expect(effectiveTimeScale('normal', 10)).toBe(1);
+    expect(effectiveTimeScale('fast', 10)).toBe(10);
+    expect(effectiveTimeScale('fast', 1.1)).toBeCloseTo(1.1);
   });
 
-  it('time levels do not change the tick sequence; replay v19 reproduces it', () => {
+  it('time levels do not change the tick sequence; replay v20 reproduces it', () => {
     const cfg: BattleConfig = {
       ...ZERO_LEVELS, mode: 'normal', seed: 11, tier: 1, element: 'fire',
       timeA: 1000, timeB: 1000,
     };
     const direct = stepMany(createBattle(cfg), 240);
     const replayed = replayBattle({
-      version: 19, config: cfg,
+      version: 20, config: cfg,
       frames: [{ tick: 10, commands: [{ type: 'element', element: 'water' }] }],
       finalTick: 240,
     });

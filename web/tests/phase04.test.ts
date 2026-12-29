@@ -9,7 +9,7 @@ import {
 import { barrierResistancePercent } from '../src/sim/formulas';
 import { NORMAL_ENEMY_KINDS, SPAWN_PRESETS } from '../src/sim/spawn';
 import { UPGRADE_FIELDS } from '../src/sim/upgrades';
-import type { WeaponInstance } from '../src/sim/weapons';
+import { weaponStatPresetStats, type WeaponInstance } from '../src/sim/weapons';
 import { parseProfile, SaveStore, serializeProfile, type StorageLike } from '../src/platform/save';
 
 const config: BattleConfig = { ...ZERO_LEVELS, mode: 'test', seed: 42, tier: 1, element: 'water' };
@@ -21,7 +21,8 @@ function stepMany(state: BattleState, ticks: number): BattleState {
 }
 const weapon = (overrides: Partial<WeaponInstance> = {}): WeaponInstance => ({
   id: 1, entryId: 'railgun', element: 'fire', points: 100,
-  shares: [0.25, 0.25, 0.25, 0.25], linkedSlot: null, decoration: null, ...overrides,
+  stats: weaponStatPresetStats(overrides.entryId ?? 'railgun', 'central', () => 0),
+  linkedSlot: null, decoration: null, ...overrides,
 });
 const richProfile = (): Profile => ({
   ...createProfile(),
@@ -169,6 +170,22 @@ describe('save, backup recovery and double-grant prevention (K09/N15/N61)', () =
     const fresh = new SaveStore(new FakeStorage()).load();
     expect(fresh.status).toBe('new');
     expect(fresh.profile!.currency.m).toBe(0);
+  });
+
+  it('initializes a pre-v2 (allocation-share) save instead of migrating it', () => {
+    const storage = new FakeStorage();
+    const oldSave = JSON.stringify({
+      format: 'reaction-td-save', version: 1, checksum: 'whatever',
+      profile: { version: 1, inventory: [{ id: 1, entryId: 'unify-accelerate', shares: [0.25, 0.25, 0.25, 0.25] }] },
+    });
+    storage.map.set('reaction-td.save.v1', oldSave);
+    storage.map.set('reaction-td.save.v1.backup', oldSave);
+    const loaded = new SaveStore(storage).load();
+    expect(loaded.status).toBe('new');
+    expect(loaded.profile!.inventory).toEqual([]);
+    expect(loaded.message).toContain('初期化');
+    // A v2 save still round-trips, and importing a v1 export is rejected.
+    expect(() => parseProfile(oldSave)).toThrow(/unsupported save version/);
   });
 
   it('keeps a failed save retryable without losing the profile', () => {

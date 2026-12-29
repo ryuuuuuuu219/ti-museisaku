@@ -282,11 +282,11 @@ describe('debug wave +10 (2026-12-28)', () => {
     expect(s.bosses[0]!.phase).toBe('charge');
     expect(s.events.some(e => e.type === 'boss-charge')).toBe(true);
   });
-  it('is ignored in test mode and reproduces through replay v19', () => {
+  it('is ignored in test mode and reproduces through replay v20', () => {
     const test = advanceBattle(createBattle(config), [skip]);
     expect(test.wave).toBe(1); expect(test.presetId).toBeNull();
     const normal = { ...config, mode: 'normal' as const, healthLevel: 100 };
-    const replayed = replayBattle({ version: 19, config: normal,
+    const replayed = replayBattle({ version: 20, config: normal,
       frames: [{ tick: 0, commands: [skip] }], finalTick: 1 });
     expect(replayed.wave).toBe(11); expect(replayed.waveTick).toBe(0);
   });

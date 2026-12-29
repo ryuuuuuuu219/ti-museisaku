@@ -119,8 +119,9 @@ test('phase04 import, buy upgrade, sell weapon, reload restores profile',async({
  const {createProfile}=await import('../src/sim/profile');
  const {serializeProfile}=await import('../src/platform/save');
  const {magnitude}=await import('../src/sim/numeric');
+ const {weaponStatPresetStats}=await import('../src/sim/weapons');
  const profile={...createProfile(),currency:magnitude(100000),
-  inventory:[{id:1,entryId:'railgun' as const,element:'fire' as const,points:100,shares:[0.25,0.25,0.25,0.25] as const,linkedSlot:null,decoration:null}],
+  inventory:[{id:1,entryId:'railgun' as const,element:'fire' as const,points:100,stats:weaponStatPresetStats('railgun','central',()=>0),linkedSlot:null,decoration:null}],
   nextInstanceId:2};
  await page.getByText('保存データ（エクスポート／インポート）',{exact:true}).click();
  await page.locator('#save-import').setInputFiles({name:'save.json',mimeType:'application/json',buffer:Buffer.from(serializeProfile(profile))});
@@ -149,14 +150,15 @@ test('phase04 import, buy upgrade, sell weapon, reload restores profile',async({
  expect(errors).toEqual([]);
 });
 
-test('phase05 all-weapon equipment, coordinate weapons, aegis bits and unify timescale',async({page},testInfo)=>{
+test('phase05 all-weapon equipment, coordinate weapon and aegis bits',async({page},testInfo)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
  const {createProfile}=await import('../src/sim/profile');
  const {serializeProfile}=await import('../src/platform/save');
- const entries=['vortex','blackhole','aegis','branch-cd','unify-accelerate'] as const;
+ const {weaponStatPresetStats}=await import('../src/sim/weapons');
+ const entries=['vortex','missile','aegis','branch-cd','railgun'] as const;
  const profile={...createProfile(),
   inventory:entries.map((entryId,i)=>({id:i+1,entryId,element:'fire' as const,points:400,
-   shares:[0.25,0.25,0.25,0.25] as const,linkedSlot:null,decoration:null})),
+   stats:weaponStatPresetStats(entryId,'central',()=>0),linkedSlot:null,decoration:null})),
   equipment:[1,2,3,4,5],nextInstanceId:6};
  await page.getByText('保存データ（エクスポート／インポート）',{exact:true}).click();
  await page.locator('#save-import').setInputFiles({name:'save.json',mimeType:'application/json',buffer:Buffer.from(serializeProfile(profile))});
@@ -172,12 +174,9 @@ test('phase05 all-weapon equipment, coordinate weapons, aegis bits and unify tim
  await expect(page.locator('#aiming')).toContainText('座標指定中');
  await canvas.click({position:{x:rect.width/2+80,y:rect.height/2-40}});
  await expect.poll(async()=>Number(await canvas.getAttribute('data-vortexes'))).toBe(1);
- await page.locator('#weapon-slot-1').click();
- await canvas.click({position:{x:rect.width/2-80,y:rect.height/2+40}});
- await expect.poll(async()=>Number(await canvas.getAttribute('data-blackholes'))).toBe(1);
- await page.locator('#weapon-slot-4').click();
- await expect(page.locator('#timescale')).toContainText('時間倍率');
- await expect.poll(async()=>Number(await canvas.getAttribute('data-time-scale'))).toBeGreaterThan(1);
+ await expect(page.locator('#weapon-slot-4')).toContainText('レールガン');
+ await expect(page.locator('#weapon-slot-4')).toContainText('CD32.5秒');
+ await expect(page.locator('#timescale')).toContainText('時間倍率 ×1.00（等速）');
  await mkdir('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/phase05-weapons.png',fullPage:true});
  await testInfo.attach('phase05-weapons',{path:'artifacts/phase05-weapons.png',contentType:'image/png'});
@@ -307,14 +306,15 @@ test('phase09 interference/QoL purchase, time control, weapon compare and hover 
  const {createProfile}=await import('../src/sim/profile');
  const {serializeProfile}=await import('../src/platform/save');
  const {magnitude}=await import('../src/sim/numeric');
+ const {weaponStatPresetStats}=await import('../src/sim/weapons');
  const base=createProfile();
  const profile={...base,currency:magnitude(100000),
   levels:{...base.levels,timeA:1000,timeB:1000},
   inventory:[
-   {id:1,entryId:'unify-accelerate' as const,element:'fire' as const,points:400,
-    shares:[0.4,0.3,0.2,0.1] as const,linkedSlot:null,decoration:null},
-   {id:2,entryId:'railgun' as const,element:'water' as const,points:100,
-    shares:[0.25,0.25,0.25,0.25] as const,linkedSlot:null,decoration:null}],
+   {id:1,entryId:'railgun' as const,element:'fire' as const,points:400,
+    stats:weaponStatPresetStats('railgun','strong',()=>0),linkedSlot:null,decoration:null},
+   {id:2,entryId:'missile' as const,element:'water' as const,points:100,
+    stats:weaponStatPresetStats('missile','central',()=>0),linkedSlot:null,decoration:null}],
   equipment:[1,null,null,null,null],nextInstanceId:3};
  await page.getByText('保存データ（エクスポート／インポート）',{exact:true}).click();
  await page.locator('#save-import').setInputFiles({name:'save.json',mimeType:'application/json',buffer:Buffer.from(serializeProfile(profile))});
@@ -330,7 +330,7 @@ test('phase09 interference/QoL purchase, time control, weapon compare and hover 
  await expect(quenchRow.getByRole('button',{name:'購入'})).toBeDisabled();
  await page.getByText('所持超兵器・装備・売却',{exact:true}).click();
  await expect(page.locator('#equipped-summary')).toContainText('スロット1');
- await expect(page.locator('#inventory')).toContainText('分配 威力40%・回転30%・規模20%・弾数10%');
+ await expect(page.locator('#inventory')).toContainText('CD20.0秒・半幅80.0U・貫通8');
  await page.getByLabel('開始属性').selectOption('fire');
  await page.getByRole('button',{name:'開始',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('戦闘中');
@@ -347,8 +347,8 @@ test('phase09 interference/QoL purchase, time control, weapon compare and hover 
  await expect(page.locator('#timescale')).toContainText('強化倍速 ×10.00');
  await expect.poll(async()=>Number(await canvas.getAttribute('data-tick'))).toBeGreaterThan(pausedTick+30);
  await page.locator('#weapon-slot-0').click();
- await expect(page.locator('#timescale')).toContainText('統一');
- await expect.poll(async()=>Number(await canvas.getAttribute('data-effective-time-scale'))).toBeGreaterThan(10);
+ await expect(page.locator('#timescale')).toContainText('強化倍速 ×10.00');
+ await expect.poll(async()=>Number(await canvas.getAttribute('data-effective-time-scale'))).toBe(10);
  await page.getByRole('button',{name:'一時停止',exact:true}).click();
  await page.getByRole('button',{name:'撤退',exact:true}).click();
  await expect(page.locator('#status')).toHaveText('撤退完了');
@@ -469,7 +469,7 @@ test('superweapon test panel equips, fires and resets CD in test mode only',asyn
  await page.locator('#wt-element').selectOption('fire');
  await page.locator('#wt-tier').selectOption('6');
  await page.locator('#wt-wave').fill('50');
- await page.locator('#wt-preset').selectOption('power');
+ await page.locator('#wt-preset').selectOption('strong');
  await page.locator('#wt-slot').selectOption('1');
  await page.locator('#wt-equip').click();
  await expect(page.locator('#weapon-slot-0')).toContainText('レールガン');

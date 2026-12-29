@@ -9,7 +9,7 @@ import { categories } from './formulas';
 import {
   createTestWeaponInstance, drawWeaponInstance, PROVISIONAL_WEAPON_READINGS, SLOT_COUNT,
   validateEquipment, weaponDropEligible, weaponEntry, weaponPerformance,
-  type WeaponEntryId, type WeaponInstance, type WeaponSharePreset,
+  type WeaponEntryId, type WeaponInstance, type WeaponStatPreset,
 } from './weapons';
 import { canSpawn, planWave, SPAWN_PRESETS, WAVE_TICKS, type NormalEnemyKind, type PlannedSpawn, type SpawnClass } from './spawn';
 import {
@@ -56,20 +56,6 @@ export interface VortexState {
   readonly id:number; readonly slot:number; readonly element:Element;
   readonly position:Point; readonly radius:number; readonly damage:Magnitude;
   readonly remainingTicks:number; readonly intervalTicks:number; readonly ticksUntilNext:number;
-}
-export interface BlackholeState {
-  readonly id:number; readonly slot:number; readonly element:Element;
-  readonly center:Point; readonly radius:number; readonly attraction:number;
-  /** Bit positions: equal angles around the center, phase redrawn per
-   *  activation, no rotation (2026-12-24 user note). */
-  readonly bits:Point[]; readonly phaseDegrees:number;
-  readonly remainingTicks:number;
-}
-/** Shared acceleration frame (N09): one per weapon kind, re-activation
- *  replaces remaining time and multiplier instead of stacking. */
-export interface UnifyState {
-  readonly slot:number; readonly element:Element; readonly acceleration:number;
-  readonly overwriteChancePercent:number; readonly remainingTicks:number;
 }
 export interface OrbitBit {
   readonly slot:number; readonly entryId:WeaponEntryId; readonly element:Element;
@@ -148,7 +134,7 @@ export type Command = {readonly type:'element';readonly element:Element}
    *  never added to the profile inventory or save data. */
   | {readonly type:'test-equip-weapon';readonly slot:number;readonly entryId:WeaponEntryId;
      readonly element:Element;readonly tier:number;readonly wave:number;
-     readonly preset:WeaponSharePreset;readonly linkedSlot:number}
+     readonly preset:WeaponStatPreset;readonly linkedSlot:number}
   | {readonly type:'test-reset-cooldowns'}
   | {readonly type:'test-link-always';readonly enabled:boolean}
   | {readonly type:'test-base-shot-off';readonly enabled:boolean}
@@ -189,8 +175,6 @@ export type BattleEvent =
   | { readonly type:'enemy-escape'; readonly position:Point }
   | { readonly type:'branch'; readonly segments:readonly {readonly from:Point;readonly to:Point}[]; readonly element:Element }
   | { readonly type:'vortex'; readonly position:Point; readonly radius:number; readonly element:Element }
-  | { readonly type:'blackhole'; readonly center:Point; readonly bits:readonly Point[]; readonly radius:number; readonly element:Element }
-  | { readonly type:'unify'; readonly element:Element; readonly acceleration:number }
   | { readonly type:'boss-spawn'; readonly graphId:number; readonly kind:GraphKind; readonly name:string; readonly position:Point }
   | { readonly type:'boss-collapse'; readonly graphId:number; readonly kind:GraphKind; readonly position:Point }
   | { readonly type:'boss-charge'; readonly graphId:number; readonly kind:GraphKind; readonly position:Point }
@@ -282,12 +266,6 @@ export interface BattleState {
   readonly weaponSlots:readonly WeaponSlotState[];
   readonly missiles:readonly MissileState[];
   readonly vortexes:readonly VortexState[];
-  readonly blackholes:readonly BlackholeState[];
-  /** Active unify-accelerate frame, or null. timeScale is its acceleration
-   *  (1 when inactive). The platform multiplies real time by
-   *  effectiveTimeScale(mode, QoL multiplier, timeScale) (K17 / S02). */
-  readonly unify:UnifyState|null;
-  readonly timeScale:number;
   /** Duplicator / aegis orbit bits at the current tick (presentation and
    *  duplicate-copy origins read these). */
   readonly orbitBits:readonly OrbitBit[];
@@ -366,7 +344,7 @@ export function createBattle(config:BattleConfig):BattleState {
     priority:null,enemies:[],bullets:[],nextShot:COMBAT_RULES.initialShotDelay,shots:0,additionalShots:0,projectiles:0,hits:0,contacts:0,kills:0,rng:config.seed,
     wave:1,waveTick:0,presetId:null,pendingSpawns:[],nextEnemyId:1,reactions:0,pendingEffects:[],pendingAttacks:[],events:[],waveSpawnCount:0,
     weaponSlots:equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:COMBAT_RULES.initialShotDelay})),
-    missiles:[],vortexes:[],blackholes:[],unify:null,timeScale:1,
+    missiles:[],vortexes:[],
     orbitBits:orbitBitsAt(equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:0})),range(config.rangeLevel),0),
     aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null,bosses:[],bossSchedule:[],nextGraphId:1,viewAspect,
     testLinkAlways:false,testBaseShotOff:false,nextTestWeaponId:-1};
@@ -411,8 +389,6 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     weaponSlots:previous.weaponSlots.map(w=>({...w})),
     missiles:previous.missiles.map(m=>({...m,position:{...m.position},start:{...m.start},control1:{...m.control1},control2:{...m.control2},lastKnown:{...m.lastKnown}})),
     vortexes:previous.vortexes.map(v=>({...v,position:{...v.position}})),
-    blackholes:previous.blackholes.map(b=>({...b,center:{...b.center},bits:b.bits.map(bit=>({...bit}))})),
-    unify:previous.unify?{...previous.unify}:null,
     orbitBits:previous.orbitBits.map(b=>({...b,position:{...b.position}})),
     pendingSpawns:[...previous.pendingSpawns] as PlannedSpawn[],pendingEffects:[...previous.pendingEffects],pendingAttacks:[...previous.pendingAttacks],
     bosses:previous.bosses.map(b=>({...b,center:{...b.center},turretNextTicks:{...b.turretNextTicks},
@@ -442,19 +418,12 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       capacityLimit:multiply(maxHp,magnitude(capacityInterference))};
   };
   for(const slotState of state.weaponSlots)slotState.cooldownRemaining=Math.max(0,slotState.cooldownRemaining-DT);
-  // Unify frame expiry: duration is in game seconds (formula / acceleration).
-  if(state.unify){
-    state.unify={...state.unify,remainingTicks:state.unify.remainingTicks-1};
-    if(state.unify.remainingTicks<=0)state.unify=null;
-  }
-  state.timeScale=state.unify?.acceleration??1;
   // Attacks determined before the generation loop (weapon fire, missile impacts).
   const weaponAttacks:Attack[]=[];
   let pendingEnd:'withdrawn'|null=null;
   let debugWaveSkips=0;
   let nextMissileId=state.missiles.reduce((max,m)=>Math.max(max,m.id+1),0);
   let nextVortexId=state.vortexes.reduce((max,v)=>Math.max(max,v.id+1),0);
-  let nextBlackholeId=state.blackholes.reduce((max,b)=>Math.max(max,b.id+1),0);
 
   const warn=(slot:number,reason:string)=>events.push({type:'weapon-warning',slot,reason});
   const aliveEnemies=()=>state.enemies.filter(e=>e.hp.m>0&&!e.colliderDisabled);
@@ -462,7 +431,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   // owner-approved out-of-range bonus; see ./projection). Reading for
   // the scope: capacity-reaction AoE, canister explosion, caloric /
   // water death explosion, missile blast and vortex use this判定.
-  // Branch / zanpa segment判定, blackhole attraction, conduction
+  // Branch / zanpa segment判定, conduction
   // chain, single-target判定 and the tesseract barrier do not.
   // Au20 is judged per node position (nearest node in mapped space).
   const enemyInAoe=(enemy:Enemy,center:Point,radius:number):boolean=>
@@ -732,12 +701,8 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   interface ActivationContext { readonly targetId:number|null; readonly point:Point|null }
   interface ActivateOptions {
     readonly from?:Point; readonly targetId?:number|null; readonly point?:Point|null;
-    /** Duplicator power ratio scaling the copied effect. */
-    readonly powerRatio?:number;
     /** Duplicate execution does not re-trigger weapons linked to the origin. */
     readonly suppressLinked?:boolean;
-    /** Slot recorded on the shared acceleration frame (duplicator slot). */
-    readonly frameSlot?:number;
   }
   const segmentDistance=(point:Point,from:Point,to:Point):number=>{
     const dx=to.x-from.x,dy=to.y-from.y,length2=dx*dx+dy*dy;
@@ -759,9 +724,6 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       if(remainingTicks>0)kept.push({...vortex,remainingTicks,ticksUntilNext});
     }
     state.vortexes=kept;
-    state.blackholes=state.blackholes
-      .map(b=>({...b,remainingTicks:b.remainingTicks-1}))
-      .filter(b=>b.remainingTicks>0);
   }
 
   const triggerLinked=(sourceSlot:number,context:ActivationContext,visited:ReadonlySet<number>):void=>{
@@ -789,13 +751,12 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     if(originEntry.kind==='aegis'||originEntry.kind==='duplicator'){
       warn(dupSlot,'cannot-duplicate');return false;
     }
-    const perf=weaponPerformance(dupInstance);
     const bits=orbitBitsAt(state.weaponSlots,shotRange,time).filter(b=>b.slot===dupSlot);
     let fired=false;
     for(const bit of bits){
       fired=activate(originSlot,'duplicate',null,visited,{
         from:bit.position,targetId:context.targetId,point:context.point,
-        powerRatio:perf.powerRatio!,suppressLinked:true,frameSlot:dupSlot})||fired;
+        suppressLinked:true})||fired;
     }
     if(fired){
       const nextVisited=new Set(visited);nextVisited.add(dupSlot);
@@ -817,10 +778,9 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     if(!entry.implemented){warn(slot,'not-implemented');return false;}
     const perf=weaponPerformance(instance);
     const from=options.from??{x:0,y:0};
-    const powerRatio=options.powerRatio??1;
     // Damage via log10 so huge P cannot overflow float64 before Magnitude.
     const amount=perf.damageLog10===undefined?ZERO
-      :multiply(multiply(baseDamage(cfg.damageLevel),power10(perf.damageLog10)),magnitude(powerRatio));
+      :multiply(baseDamage(cfg.damageLevel),power10(perf.damageLog10));
     const forcedTarget=options.targetId!==null&&options.targetId!==undefined
       ?aliveEnemies().find(e=>e.id===options.targetId):undefined;
     let fired=false;
@@ -961,36 +921,6 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       events.push({type:'vortex',position:{...point},radius:perf.radius!,element:instance.element});
       context={targetId:null,point:{...point}};
       fired=true;
-    }else if(entry.kind==='blackhole'){
-      const point=options.point??pointArg;
-      if(!point){warn(slot,'no-coordinate');return false;}
-      const phaseDegrees=draw()*360;
-      const orbitRadius=shotRange*PROVISIONAL_WEAPON_READINGS.blackholeOrbitRadiusRatio;
-      const bits=Array.from({length:perf.bits!},(_,i)=>{
-        const angle=(phaseDegrees+i*360/perf.bits!)*Math.PI/180;
-        return {x:point.x+Math.cos(angle)*orbitRadius,y:point.y+Math.sin(angle)*orbitRadius};
-      });
-      const blackhole:BlackholeState={id:nextBlackholeId++,slot,element:instance.element,
-        center:{...point},radius:perf.radius!,attraction:perf.attraction!*powerRatio,
-        bits,phaseDegrees,remainingTicks:Math.max(1,Math.floor(perf.duration!*60+0.5))};
-      state.blackholes.push(blackhole);
-      events.push({type:'blackhole',center:{...point},bits,radius:perf.radius!,element:instance.element});
-      context={targetId:null,point:{...point}};
-      fired=true;
-    }else if(entry.kind==='unify-accelerate'){
-      const acceleration=perf.acceleration!*powerRatio;
-      const overwriteChancePercent=Math.min(
-        PROVISIONAL_WEAPON_READINGS.overwriteChanceCapPercent,perf.overwriteChancePercent!);
-      // Shared frame per kind: replacement, never stacking (N09). Duration
-      // in game seconds is the formula duration divided by acceleration.
-      state.unify={slot:options.frameSlot??slot,element:state.element,acceleration,overwriteChancePercent,
-        remainingTicks:Math.max(1,Math.floor(perf.duration!/acceleration*60+0.5))};
-      state.timeScale=acceleration;
-      for(const bullet of state.bullets){
-        if(draw()*100<overwriteChancePercent)bullet.element=state.element;
-      }
-      events.push({type:'unify',element:state.element,acceleration});
-      fired=true;
     }
     if(!fired)return false;
     if((origin==='manual'||origin==='coordinate')&&perf.cooldown!==undefined)slotState.cooldownRemaining=perf.cooldown;
@@ -1049,7 +979,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     if(cmd.type==='test-equip-weapon'&&cfg.mode==='test'){
       if(!Number.isInteger(cmd.slot)||cmd.slot<0||cmd.slot>=SLOT_COUNT)throw new Error('Invalid weapon slot');
       const instance=createTestWeaponInstance({id:state.nextTestWeaponId,entryId:cmd.entryId,
-        element:cmd.element,tier:cmd.tier,wave:cmd.wave,preset:cmd.preset,linkedSlot:cmd.linkedSlot});
+        element:cmd.element,tier:cmd.tier,wave:cmd.wave,preset:cmd.preset,linkedSlot:cmd.linkedSlot},draw);
       const next=state.weaponSlots.map((w,i)=>i===cmd.slot?instance:w.instance);
       const errors=validateEquipment(next);
       if(errors.length)warn(cmd.slot,`equip-rejected: ${errors.join('; ')}`);
@@ -1094,9 +1024,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     const emit=(branchId:number,angle:number)=>{
       const critical=draw()<criticalChance(cfg.criticalLevel);
       const damage=multiply(baseDamage(cfg.damageLevel),magnitude(critical?criticalMultiplier(cfg.criticalPowerLevel):1));
-      // Unify overwrite also applies to projectiles fired while active.
-      const element=state.unify&&draw()*100<state.unify.overwriteChancePercent
-        ?state.unify.element:state.element;
+      const element=state.element;
       state.bullets.push({id:state.projectiles++,shotId:state.shots,branchId,critical,position:{x:0,y:0},
         velocity:{x:Math.cos(angle)*speed,y:Math.sin(angle)*speed},remaining:shotRange,damage,element});
     };
@@ -1128,10 +1056,9 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
         const direction=Math.atan2(bitEnemy.position.y-bit.position.y,bitEnemy.position.x-bit.position.x);
         const emitAegis=(branchId:number,angle:number)=>{
           const critical=draw()<criticalChance(cfg.criticalLevel);
-          const damage=multiply(multiply(baseDamage(cfg.damageLevel),
-            magnitude(critical?criticalMultiplier(cfg.criticalPowerLevel):1)),magnitude(perf.powerRatio!));
-          const element=state.unify&&draw()*100<state.unify.overwriteChancePercent
-            ?state.unify.element:state.element;
+          const damage=multiply(baseDamage(cfg.damageLevel),
+            magnitude(critical?criticalMultiplier(cfg.criticalPowerLevel):1));
+          const element=state.element;
           state.bullets.push({id:state.projectiles++,shotId:state.shots,branchId,critical,
             position:{...bit.position},
             velocity:{x:Math.cos(angle)*speed,y:Math.sin(angle)*speed},
@@ -1338,28 +1265,6 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     const travel=e.speed<0?e.speed*DT:Math.min(n,e.speed*DT);
     return {...e,position:n===0?e.position:{x:e.position.x*(1-travel/n),y:e.position.y*(1-travel/n)}};
   });
-  // Blackhole pull: no direct damage; enemies inside a bit's attraction
-  // radius move toward the nearest bit. Reactions and death explosions then
-  // resolve at the pulled positions through the normal generation loop.
-  if(state.blackholes.length>0){
-    state.enemies=state.enemies.map(e=>{
-      if((e.au20Nodes&&!PROVISIONAL_WEAPON_READINGS.blackholePullsAu20)||(e.graphId!==undefined&&!PROVISIONAL_GRAPH_READINGS.blackholePullsGraphNodes))return e;
-      let position=e.position;
-      for(const blackhole of state.blackholes){
-        let nearest:Point|null=null,nearestDistance=Infinity;
-        for(const bit of blackhole.bits){
-          const d=Math.hypot(bit.x-position.x,bit.y-position.y);
-          if(d<nearestDistance){nearestDistance=d;nearest=bit;}
-        }
-        if(!nearest||nearestDistance===0||nearestDistance>blackhole.radius)continue;
-        const pull=Math.min(nearestDistance,
-          blackhole.attraction*PROVISIONAL_WEAPON_READINGS.blackholePullSpeedPerAttraction*DT);
-        position={x:position.x+(nearest.x-position.x)/nearestDistance*pull,
-          y:position.y+(nearest.y-position.y)/nearestDistance*pull};
-      }
-      return {...e,position};
-    });
-  }
   // Au20 escape completes only when every node's hit circle is outside the
   // display area (N16). The display radius is shotRange * 3 since the
   // square-root display (2026-12-28), so Au20 no longer vanishes inside

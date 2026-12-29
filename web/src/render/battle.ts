@@ -100,7 +100,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
 
   /** Path of a world circle under the mapping (ellipse-like off-center).
    *  Small circles use the local radial/tangential scales as an ellipse;
-   *  larger areas (tesseract barrier, blackhole attraction) use the
+   *  larger areas (tesseract barrier) use the
    *  mapped polygon outline so the shown area matches the判定 area. */
   function pathWorldCircle(center: Point, radius: number): void {
     if (radius <= 60) {
@@ -406,22 +406,6 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
           });
           break;
         }
-        case 'blackhole': {
-          const { center, element } = event;
-          pushEffect({
-            startedAt: now, durationMs: 300,
-            draw: (progress) => ring(center, 60 * progress, COLORS[element], 1 - progress, 2.5),
-          });
-          break;
-        }
-        case 'unify': {
-          const color = COLORS[event.element];
-          pushEffect({
-            startedAt: now, durationMs: 400,
-            draw: (progress) => ring({ x: 0, y: 0 }, COMBAT_RULES.towerRadius * (1 + progress * 2), color, 1 - progress, 3),
-          });
-          break;
-        }
         case 'element-change': {
           const color = COLORS[event.element];
           pushEffect({
@@ -663,23 +647,6 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
         c.stroke();
         c.restore();
       }
-      for (const blackhole of state.blackholes) {
-        c.save();
-        c.strokeStyle = COLORS[blackhole.element];
-        c.lineWidth = 1.5;
-        const center = P(blackhole.center);
-        c.beginPath(); c.arc(center.x, center.y, 10, 0, Math.PI * 2); c.stroke();
-        for (const bit of blackhole.bits) {
-          c.globalAlpha = 0.05;
-          c.fillStyle = COLORS[blackhole.element];
-          pathWorldCircle(bit, blackhole.radius);
-          c.fill();
-          c.globalAlpha = 0.9;
-          const p = P(bit);
-          c.beginPath(); c.arc(p.x, p.y, 7, 0, Math.PI * 2); c.fill();
-        }
-        c.restore();
-      }
       for (const bit of state.orbitBits) {
         c.save();
         c.fillStyle = COLORS[bit.element];
@@ -814,9 +781,7 @@ export function createBattleRenderer(canvas: HTMLCanvasElement) {
     canvas.dataset.gold = String(state?.enemies.filter(e => e.kind === 'gold').length ?? 0);
     canvas.dataset.aiming = state?.aimingSlot === null || state?.aimingSlot === undefined ? '' : String(state.aimingSlot);
     canvas.dataset.vortexes = String(state?.vortexes.length ?? 0);
-    canvas.dataset.blackholes = String(state?.blackholes.length ?? 0);
     canvas.dataset.orbitBits = String(state?.orbitBits.length ?? 0);
-    canvas.dataset.timeScale = String(state?.timeScale ?? 1);
     canvas.dataset.bosses = String(state?.bosses.length ?? 0);
     canvas.dataset.bossNodes = String(state?.enemies.filter(e => e.graphId !== undefined).length ?? 0);
     canvas.dataset.groupWraps = String(state?.bosses.reduce((sum, b) => sum + b.groupWrapCount, 0) ?? 0);

@@ -55,7 +55,7 @@ body{overflow:hidden}
 .field canvas{width:100%;height:100%}
 .battle-bar{display:flex;flex-direction:column;gap:8px;flex:none;border:1px solid #2c3c47;border-radius:8px;padding:10px;background:#101a23}
 .weapon-slots{flex-direction:column;flex-wrap:nowrap;gap:6px}
-.weapon-slots button{width:100%;min-width:0;padding:9px 10px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.weapon-slots button{width:100%;min-width:0;padding:9px 10px;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 .battle-actions{display:flex;flex-direction:column;gap:6px}
 .battle-actions .controls{gap:6px;margin:0}
 .battle-actions button{padding:8px 10px;flex:1 1 auto}

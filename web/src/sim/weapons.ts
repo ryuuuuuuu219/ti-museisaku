@@ -1,23 +1,24 @@
 import type { Element } from './input';
-import { distribute, performanceValue, points, tier } from './formulas';
+import { points, tier } from './formulas';
 import { compare, magnitude, type Magnitude } from './numeric';
 
 /**
- * Superweapon foundation (phase03 / K06-K08).
- * Sources: めも/01_基本構想/05_超兵器とドロップ重み.txt (10 kinds / 12 entries,
- * activation, link rules, drop weights), 07_性能項目と性能コスト.txt and
- * 07a_超兵器の性能翻訳表と重み.txt (P, shares, x/d/r, per-entry formulas).
- * Undecided performance values are not filled with invented constants here;
- * the few provisional readings needed to run T1 weapons live in
- * PROVISIONAL_WEAPON_READINGS below and are reported for confirmation.
+ * Superweapon foundation (phase03 / K06-K08; performance redesign
+ * 2026-12-29 owner decisions). 8 kinds / 10 entries: unify-accelerate and
+ * blackhole were deleted. Only power is determined by performance points P
+ * (damage formulas keep their shape with exponent P/40, preserving the old
+ * equal-allocation values; duplicator/aegis power is bit count
+ * max(1, floor(P/15))). Rotation/scale/count are drawn at drop time,
+ * independent of P and tier, and fixed to the individual (see
+ * WEAPON_STAT_FIELDS). The four-share allocation was abolished.
  */
 
 export type WeaponKind =
-  | 'unify-accelerate' | 'railgun' | 'missile' | 'missile-linked' | 'branch' | 'vortex'
-  | 'blackhole' | 'duplicator' | 'aegis' | 'zanpa';
+  | 'railgun' | 'missile' | 'missile-linked' | 'branch' | 'vortex'
+  | 'duplicator' | 'aegis' | 'zanpa';
 export type WeaponEntryId =
-  | 'unify-accelerate' | 'railgun' | 'missile' | 'missile-linked'
-  | 'branch-cd' | 'branch-linked' | 'vortex' | 'blackhole'
+  | 'railgun' | 'missile' | 'missile-linked'
+  | 'branch-cd' | 'branch-linked' | 'vortex'
   | 'duplicator' | 'aegis' | 'zanpa-cd' | 'zanpa-linked';
 /** button: manual fire with CD. coordinate: button arms coordinate aiming.
  *  linked: fires only by linking to its origin slot. passive: always on. */
@@ -32,20 +33,18 @@ export interface WeaponEntry {
   readonly linkEvent: 'fire' | 'effect' | 'duplicate' | null;
   /** Drop weights T1..T5 for this entry; T6 is uniform per kind (see below). */
   readonly weights: readonly [number, number, number, number, number];
-  /** Whether the effect itself is implemented (all 12 entries since phase05). */
+  /** Whether the effect itself is implemented (all 10 entries). */
   readonly implemented: boolean;
 }
 
-/** 10 kinds / 12 entries. Branch and zanpa split their kind weight half/half. */
+/** 8 kinds / 10 entries. Branch and zanpa split their kind weight half/half. */
 export const WEAPON_ENTRIES: readonly WeaponEntry[] = Object.freeze([
-  { id: 'unify-accelerate', kind: 'unify-accelerate', name: '属性置換・統一⇔加速', activation: 'button', linkEvent: 'effect', weights: [0, 0, 0, 0.2, 0.4], implemented: true },
   { id: 'railgun', kind: 'railgun', name: 'レールガン', activation: 'button', linkEvent: 'fire', weights: [1, 0.6, 0.6, 0.6, 0.6], implemented: true },
   { id: 'missile', kind: 'missile', name: 'ミサイル', activation: 'button', linkEvent: 'fire', weights: [1, 0.6, 0.6, 0.6, 0.6], implemented: true },
   { id: 'missile-linked', kind: 'missile-linked', name: 'ミサイル（連接型）', activation: 'linked', linkEvent: 'fire', weights: [0, 0.05, 0.05, 0.1, 0.3], implemented: true },
   { id: 'branch-cd', kind: 'branch', name: 'ブランチ（CD型）', activation: 'button', linkEvent: 'fire', weights: [0, 0, 0.15, 0.15, 0.15], implemented: true },
   { id: 'branch-linked', kind: 'branch', name: 'ブランチ（連接型）', activation: 'linked', linkEvent: 'fire', weights: [0, 0, 0.15, 0.15, 0.15], implemented: true },
   { id: 'vortex', kind: 'vortex', name: 'ヴォルテックス', activation: 'coordinate', linkEvent: 'effect', weights: [0, 0, 0.3, 0.3, 0.3], implemented: true },
-  { id: 'blackhole', kind: 'blackhole', name: 'ブラックホール', activation: 'coordinate', linkEvent: 'effect', weights: [0, 0, 0.3, 0.3, 0.3], implemented: true },
   { id: 'duplicator', kind: 'duplicator', name: 'デュプリケーター', activation: 'linked', linkEvent: 'duplicate', weights: [0, 0.05, 0.05, 0.1, 0.3], implemented: true },
   { id: 'aegis', kind: 'aegis', name: 'イージスビット', activation: 'passive', linkEvent: null, weights: [0, 0, 0.1, 0.1, 0.3], implemented: true },
   { id: 'zanpa-cd', kind: 'zanpa', name: '斬波（CD型）', activation: 'button', linkEvent: 'fire', weights: [0.25, 0.1, 0.25, 0.25, 0.25], implemented: true },
@@ -61,7 +60,8 @@ export function weaponEntry(id: WeaponEntryId): WeaponEntry {
 /**
  * Drop weight of one entry at a tier. T1-T5 use the memo table (branch/zanpa
  * kind weights are already halved per entry above).
- * T6: each of the 10 kinds is 10%, split entries get 5% each. Weights are
+ * T6: each of the 8 kinds is 12.5%, split entries get 6.25% each (deleted
+ * kinds' weights were simply removed and the rest renormalized). Weights are
  * relative; drawing normalizes by the total and never re-draws from rounded
  * displayed probabilities.
  */
@@ -69,7 +69,7 @@ export function entryWeight(entry: WeaponEntry, t: number): number {
   tier(t);
   if (t === 6) {
     const siblings = WEAPON_ENTRIES.filter(e => e.kind === entry.kind).length;
-    return 0.1 / siblings;
+    return 0.125 / siblings;
   }
   return entry.weights[t - 1]!;
 }
@@ -86,10 +86,11 @@ export interface WeaponInstance {
   readonly id: number;
   readonly entryId: WeaponEntryId;
   readonly element: Element;
-  /** Allocation points P at draw time (not the post-guarantee share sum). */
+  /** Performance points P at draw time; determines power only. */
   readonly points: number;
-  /** Shares s for [power, rotation, scale, count], minimum guarantee applied. */
-  readonly shares: readonly [number, number, number, number];
+  /** Rotation/scale/count values drawn at drop time and fixed to the
+   *  individual, keyed by WEAPON_STAT_FIELDS[entryId] field keys. */
+  readonly stats: Readonly<Record<string, number>>;
   /** Origin slot 1..5 for linked entries; null for non-linked entries. Kept
    *  as drawn even if it points at an empty slot or at its own slot. */
   readonly linkedSlot: number | null;
@@ -114,9 +115,62 @@ export function weaponDropEligible(reachedWave: number, rewardMultiplier: Magnit
 }
 
 /**
+ * One drop-time random field (rotation/scale/count). Ranges are the
+ * 2026-12-29 owner-approved table; paired fields are drawn independently.
+ * Integer fields use integer-uniform, real fields uniform. `strong` says
+ * which end is the stronger individual (only CD is stronger when smaller);
+ * it is used by the test panel's weak/central/strong presets (reading).
+ */
+export interface WeaponStatField {
+  readonly key: string;
+  readonly label: string;
+  readonly unit: string;
+  readonly min: number;
+  readonly max: number;
+  readonly integer: boolean;
+  readonly strong: 'high' | 'low';
+}
+const CD_FIELD: WeaponStatField = { key: 'cooldown', label: 'CD', unit: '秒', min: 20, max: 45, integer: false, strong: 'low' };
+const LINK_FIELD: WeaponStatField = { key: 'linkProbability', label: '連接確率', unit: '%', min: 0.3, max: 1, integer: false, strong: 'high' };
+const field = (key: string, label: string, unit: string, min: number, max: number, integer = false): WeaponStatField =>
+  ({ key, label, unit, min, max, integer, strong: 'high' });
+
+export const WEAPON_STAT_FIELDS: Readonly<Record<WeaponEntryId, readonly WeaponStatField[]>> = Object.freeze({
+  'railgun': [CD_FIELD, field('scale', '半幅', 'U', 20, 80), field('pierce', '貫通', '', 0, 8, true)],
+  'missile': [CD_FIELD, field('blastRadius', '爆発半径', 'U', 40, 120), field('count', '発数', '', 4, 24, true)],
+  'missile-linked': [LINK_FIELD, field('blastRadius', '爆発半径', 'U', 40, 120), field('count', '発数', '', 4, 24, true)],
+  'branch-cd': [CD_FIELD, field('reachRadius', '到達半径', 'U', 60, 180), field('splitAngleDegrees', '分岐角', '度', 30, 150),
+    field('generations', '世代', '', 2, 5, true), field('branches', '分岐数', '', 2, 8, true)],
+  'branch-linked': [LINK_FIELD, field('reachRadius', '到達半径', 'U', 60, 180), field('splitAngleDegrees', '分岐角', '度', 30, 150),
+    field('generations', '世代', '', 2, 5, true), field('branches', '分岐数', '', 2, 8, true)],
+  // Reading: ticksPerSecond is a real uniform 1..4 (not integer).
+  'vortex': [CD_FIELD, field('radius', '半径', 'U', 80, 200), field('duration', '持続', '秒', 4, 10),
+    field('ticksPerSecond', 'tick', '回/秒', 1, 4)],
+  'duplicator': [LINK_FIELD, field('orbitRadiusRatio', '軌道半径比', '', 0.1, 0.6),
+    field('angularSpeedDegrees', '角速度', '度/秒', 45, 225)],
+  'aegis': [field('rangeRatio', '射程比', '', 1.0, 1.6), field('orbitRadiusRatio', '軌道半径比', '', 0.02, 0.15),
+    field('angularSpeedDegrees', '角速度', '度/秒', 45, 225)],
+  'zanpa-cd': [CD_FIELD, field('slashLength', '斬撃長', 'U', 80, 300), field('rangeRatio', '射程比', '', 0.2, 0.8),
+    field('count', '本数', '', 1, 8, true)],
+  'zanpa-linked': [LINK_FIELD, field('slashLength', '斬撃長', 'U', 80, 300), field('rangeRatio', '射程比', '', 0.2, 0.8),
+    field('count', '本数', '', 1, 8, true)],
+});
+
+/** Draw every stat field of an entry independently, in field order. */
+export function rollWeaponStats(entryId: WeaponEntryId, draw: () => number): Readonly<Record<string, number>> {
+  const stats: Record<string, number> = {};
+  for (const f of WEAPON_STAT_FIELDS[entryId]) {
+    stats[f.key] = f.integer
+      ? f.min + Math.min(f.max - f.min, Math.floor(draw() * (f.max - f.min + 1)))
+      : f.min + draw() * (f.max - f.min);
+  }
+  return Object.freeze(stats);
+}
+
+/**
  * Draw one weapon at run end. Draw order: entry (tier weights), element
- * (uniform), linked slot 1..5 (linked entries only), four independent uniform
- * allocation draws (all-zero redraws, per Q07 boundary reading).
+ * (uniform), linked slot 1..5 (linked entries only), then the entry's stat
+ * fields in WEAPON_STAT_FIELDS order.
  * P = 10 + 10 * (tier + (reachedWave/50)^(2/3)).
  */
 export function drawWeaponInstance(t: number, reachedWave: number, draw: () => number, id: number): WeaponInstance {
@@ -128,39 +182,35 @@ export function drawWeaponInstance(t: number, reachedWave: number, draw: () => n
   for (const row of table) { roll -= row.weight; if (roll < 0) { entry = row.entry; break; } }
   const element = ELEMENTS[Math.min(2, Math.floor(draw() * 3))]!;
   const linkedSlot = entry.activation === 'linked' ? 1 + Math.min(4, Math.floor(draw() * 5)) : null;
-  let shares: readonly number[];
-  for (;;) {
-    const draws = [draw(), draw(), draw(), draw()];
-    if (draws.some(v => v > 0)) { shares = distribute(draws); break; }
-  }
   return Object.freeze({
     id, entryId: entry.id, element,
     points: points(t, reachedWave),
-    shares: [shares[0]!, shares[1]!, shares[2]!, shares[3]!] as const,
+    stats: rollWeaponStats(entry.id, draw),
     linkedSlot, decoration: null,
   });
 }
 
 /**
- * Allocation presets for the superweapon test panel (2026-12-29, owner
- * approved the minimal in-game test panel; the preset values themselves
- * are a reading awaiting confirmation). Share order is
- * [power, rotation, scale, count]. Every preset sums to 1 and its
- * smallest share (0.15) stays above the 0.05 minimum guarantee that
- * distribute() applies to drawn instances.
+ * Random presets for the superweapon test panel (2026-12-29 redesign;
+ * reading awaiting confirmation): weak/central/strong set every stat field
+ * to its weak end / midpoint / strong end, interpreting strength per field
+ * (CD is stronger at its 20s minimum, everything else at its maximum).
+ * Integer midpoints round to the nearest integer. 'random' rolls exactly
+ * like a drop.
  */
-export type WeaponSharePreset = 'equal' | 'power' | 'rotation' | 'scale' | 'count';
-export function weaponSharePresetShares(
-  preset: WeaponSharePreset,
-): readonly [number, number, number, number] {
-  switch (preset) {
-    case 'equal': return [0.25, 0.25, 0.25, 0.25];
-    case 'power': return [0.55, 0.15, 0.15, 0.15];
-    case 'rotation': return [0.15, 0.55, 0.15, 0.15];
-    case 'scale': return [0.15, 0.15, 0.55, 0.15];
-    case 'count': return [0.15, 0.15, 0.15, 0.55];
-    default: throw new RangeError(`Unknown share preset: ${String(preset)}`);
+export type WeaponStatPreset = 'weak' | 'central' | 'strong' | 'random';
+export function weaponStatPresetStats(
+  entryId: WeaponEntryId, preset: WeaponStatPreset, draw: () => number,
+): Readonly<Record<string, number>> {
+  if (preset === 'random') return rollWeaponStats(entryId, draw);
+  const stats: Record<string, number> = {};
+  for (const f of WEAPON_STAT_FIELDS[entryId]) {
+    const weakEnd = f.strong === 'low' ? f.max : f.min;
+    const strongEnd = f.strong === 'low' ? f.min : f.max;
+    const value = preset === 'weak' ? weakEnd : preset === 'strong' ? strongEnd : (f.min + f.max) / 2;
+    stats[f.key] = f.integer ? Math.floor(value + 0.5) : value;
   }
+  return Object.freeze(stats);
 }
 
 /** Upper bound for the test panel's reference wave input. */
@@ -173,7 +223,7 @@ export interface TestWeaponSpec {
   /** Tier 1..6 and reference wave; P = points(tier, wave). */
   readonly tier: number;
   readonly wave: number;
-  readonly preset: WeaponSharePreset;
+  readonly preset: WeaponStatPreset;
   /** Origin slot 1..5 for linked entries; ignored (stored null) otherwise. */
   readonly linkedSlot: number;
 }
@@ -182,8 +232,9 @@ export interface TestWeaponSpec {
  * Build one test-panel instance. It exists only inside the battle: it is
  * never added to the profile inventory or save data, and its negative id
  * (assigned by the battle) cannot collide with profile instance ids.
+ * `draw` is consumed only by the 'random' preset.
  */
-export function createTestWeaponInstance(spec: TestWeaponSpec): WeaponInstance {
+export function createTestWeaponInstance(spec: TestWeaponSpec, draw: () => number): WeaponInstance {
   const entry = weaponEntry(spec.entryId);
   if (!ELEMENTS.includes(spec.element)) throw new RangeError('Invalid element');
   if (!Number.isSafeInteger(spec.wave) || spec.wave < 0 || spec.wave > TEST_WEAPON_MAX_WAVE) {
@@ -199,78 +250,39 @@ export function createTestWeaponInstance(spec: TestWeaponSpec): WeaponInstance {
   return Object.freeze({
     id: spec.id, entryId: entry.id, element: spec.element,
     points: points(spec.tier, spec.wave),
-    shares: weaponSharePresetShares(spec.preset),
+    stats: weaponStatPresetStats(entry.id, spec.preset, draw),
     linkedSlot, decoration: null,
   });
 }
 
-export interface PerformanceItem { readonly x: number; readonly d: number; readonly r: number; readonly s: number }
-export type PerformanceItems = readonly [PerformanceItem, PerformanceItem, PerformanceItem, PerformanceItem];
-
-export function performanceItems(instance: WeaponInstance): PerformanceItems {
-  return instance.shares.map(s => ({ ...performanceValue(instance.points, s), s })) as unknown as PerformanceItems;
+/** Duplicator/aegis power: bit count from P (2026-12-29 owner decision). */
+export function weaponBitCount(pointsValue: number): number {
+  return Math.max(1, Math.floor(pointsValue / 15));
 }
 
-const log2 = (x: number): number => Math.log10(x) / Math.log10(2);
-const log5 = (x: number): number => Math.log10(x) / Math.log10(5);
-const cooldownSeconds = (rotation: PerformanceItem): number => 200 * 2 ** (-rotation.d / 10);
-const linkProbability = (rotation: PerformanceItem): number => (1 + log2(rotation.x) * 5) / 100;
-
 /**
- * Per-entry translation formulas from 07a (all 12 entries registered).
- * Values whose unit/target is still undecided are returned as raw formula
- * results; battle execution reads them through PROVISIONAL_WEAPON_READINGS.
+ * Effective performance of one individual: power from P (damage formulas
+ * keep their pre-redesign shape with exponent P/40, so the old
+ * equal-allocation representative values are preserved; duplicator/aegis
+ * power is bit count), plus the individual's fixed rotation/scale/count
+ * stats. Copies and aegis shots are equal power (no power ratio).
  */
 export function weaponPerformance(instance: WeaponInstance): Readonly<Record<string, number>> {
-  const [power, rotation, scale, count] = performanceItems(instance);
+  const e = instance.points / 40;
+  const damage = (base: number, growth: number): Record<string, number> => ({
+    damageMultiplier: base * growth ** e,
+    damageLog10: e * Math.log10(growth) + Math.log10(base),
+  });
   switch (instance.entryId) {
-    case 'unify-accelerate': return {
-      acceleration: 1 + Math.log10(power.x) * 4 / 10, cooldown: cooldownSeconds(rotation),
-      duration: 10 + scale.r ** 1.3 * 5, overwriteChancePercent: 10 + log5(count.x) * 8 };
-    case 'railgun': return {
-      damageMultiplier: 1.3 ** (power.x / 10) * 3, damageLog10: (power.x / 10) * Math.log10(1.3) + Math.log10(3), cooldown: cooldownSeconds(rotation),
-      scale: 30 + scale.r * 3, pierce: Math.floor(Math.log10(count.x) * 3) };
-    case 'missile': return {
-      damageMultiplier: 1.5 ** (power.x / 10) * 3.4, damageLog10: (power.x / 10) * Math.log10(1.5) + Math.log10(3.4), cooldown: cooldownSeconds(rotation),
-      blastRadius: 50 + scale.r * 3, count: Math.min(32, 1 + Math.floor(log2(count.x) * 3.7)) };
-    case 'missile-linked': return {
-      damageMultiplier: 1.5 ** (power.x / 10) * 3.4, damageLog10: (power.x / 10) * Math.log10(1.5) + Math.log10(3.4), linkProbability: linkProbability(rotation),
-      blastRadius: 50 + scale.r * 3, count: Math.min(32, 1 + Math.floor(log2(count.x) * 3.7)) };
-    case 'branch-cd': return {
-      damageMultiplier: 2 ** (power.x / 10) * 4.2, damageLog10: (power.x / 10) * Math.log10(2) + Math.log10(4.2), cooldown: cooldownSeconds(rotation),
-      reachRadius: 60 + scale.r * 4, splitAngleDegrees: 360 * scale.s,
-      generations: Math.min(6, 1 + Math.floor(Math.log10(count.x) * 2)),
-      branches: Math.min(8, 2 + Math.floor(Math.log10(count.x) * 2.4)) };
-    case 'branch-linked': return {
-      damageMultiplier: 2 ** (power.x / 10) * 4.2, damageLog10: (power.x / 10) * Math.log10(2) + Math.log10(4.2), linkProbability: linkProbability(rotation),
-      reachRadius: 60 + scale.r * 4, splitAngleDegrees: 360 * scale.s,
-      generations: Math.min(6, 1 + Math.floor(Math.log10(count.x) * 2)),
-      // Provisional: the linked entry has no branch-count field in the memo;
-      // the CD formula is applied until the definition table decides it.
-      branches: Math.min(8, 2 + Math.floor(Math.log10(count.x) * 2.4)) };
-    case 'vortex': return {
-      damageMultiplier: 2.1 ** (power.x / 10) * 5, damageLog10: (power.x / 10) * Math.log10(2.1) + Math.log10(5), cooldown: cooldownSeconds(rotation),
-      radius: 80 + scale.r * 4, duration: 5 + 1.5 ** (scale.d / 10), ticksPerSecond: 8 * count.s };
-    case 'blackhole': return {
-      attraction: 4 * 2 ** (power.d / 10), cooldown: cooldownSeconds(rotation),
-      radius: 80 + scale.r * 5, duration: 5 + 1.5 ** (scale.d / 10),
-      bits: 1 + Math.floor(Math.log10(count.x) * 6) };
-    case 'duplicator': return {
-      powerRatio: 1 + power.s, linkProbability: linkProbability(rotation),
-      orbitRadiusRatio: scale.s * 1.2, angularSpeedDegrees: 45 + 180 * scale.s,
-      bits: 1 + Math.floor(Math.log10(count.x) * 5) };
-    case 'aegis': return {
-      powerRatio: 1 + power.s, rangeRatio: 1 + rotation.s,
-      orbitRadiusRatio: scale.s * 0.2, angularSpeedDegrees: 45 + 180 * scale.s,
-      bits: 1 + Math.floor(Math.log10(count.x) * 3.5) };
-    case 'zanpa-cd': return {
-      damageMultiplier: 2.2 ** ((power.x / 10) ** 1.2), damageLog10: ((power.x / 10) ** 1.2) * Math.log10(2.2), cooldown: cooldownSeconds(rotation),
-      slashLength: 80 + scale.r * 20, rangeRatio: scale.s * 1.2,
-      count: 1 + Math.floor(Math.log10(count.x) * 3) };
-    case 'zanpa-linked': return {
-      damageMultiplier: 2.2 ** ((power.x / 10) ** 1.2), damageLog10: ((power.x / 10) ** 1.2) * Math.log10(2.2), linkProbability: linkProbability(rotation),
-      slashLength: 80 + scale.r * 20, rangeRatio: scale.s * 1.2,
-      count: 1 + Math.floor(Math.log10(count.x) * 3) };
+    case 'railgun': return { ...damage(3, 1.3), ...instance.stats };
+    case 'missile': case 'missile-linked': return { ...damage(3.4, 1.5), ...instance.stats };
+    case 'branch-cd': case 'branch-linked': return { ...damage(4.2, 2), ...instance.stats };
+    case 'vortex': return { ...damage(5, 2.1), ...instance.stats };
+    case 'duplicator': case 'aegis':
+      return { bits: weaponBitCount(instance.points), ...instance.stats };
+    case 'zanpa-cd': case 'zanpa-linked': return {
+      damageMultiplier: 2.2 ** (e ** 1.2), damageLog10: (e ** 1.2) * Math.log10(2.2),
+      ...instance.stats };
   }
 }
 
@@ -306,7 +318,7 @@ export const PROVISIONAL_WEAPON_READINGS = Object.freeze({
   weaponCritical: false,
   /** Link probability above 100% is capped at 100%. */
   linkProbabilityCap: 1,
-  /** One-per-kind equip limit applies at the 10-kind level (CD/linked variants share). */
+  /** One-per-kind equip limit applies at the 8-kind level (CD/linked variants share). */
   equipLimitLevel: 'kind',
   /** No target: manual activation does not fire and does not consume CD. */
   noTargetConsumesCooldown: false,
@@ -322,29 +334,15 @@ export const PROVISIONAL_WEAPON_READINGS = Object.freeze({
   /** Safety cap on fractal segments per activation (8 branches ^ 5 levels
    *  would otherwise exceed 30k segments). */
   branchSegmentCap: 512,
-  /** Branch-linked branch count uses the CD formula (field missing, U05). */
-  branchLinkedBranches: 'cd-formula',
   /** Vortex first damage tick is immediate at activation, then every
    *  1/ticksPerSecond. */
   vortexFirstTickImmediate: true,
-  /** Blackhole bit orbit radius = current tower range x 1.0 (2026-12-24
-   *  user note); phase is redrawn uniform 0..360deg per activation and the
-   *  bits do not rotate. Attraction radius/force formulas are per bit. */
-  blackholeOrbitRadiusRatio: 1.0,
-  /** Blackhole pull speed = attraction value x this, U/s (unit undecided). */
-  blackholePullSpeedPerAttraction: 10,
-  /** Blackhole does not pull Au20 shared-core individuals (special-action
-   *  correspondence table is still open, N42). */
-  blackholePullsAu20: false,
   /** Duplicator: every bit performs one copy attack per duplicate
    *  activation; the copy keeps the origin weapon's element and target /
-   *  coordinate, scaled by the power ratio. Aegis and duplicator itself
+   *  coordinate, at equal power. Aegis and duplicator itself
    *  cannot be copied. */
   duplicatorCopyPerBit: true,
   duplicatorCopyElement: 'origin-weapon',
-  /** Copying unify-accelerate replaces the shared acceleration frame with
-   *  acceleration x power ratio (never stacks, N09). */
-  duplicatorUnifyAcceleration: 'origin-acceleration-times-power-ratio',
   /** Aegis range ratio is measured from each bit; fire interval equals the
    *  base shot interval; with no priority target each bit aims at the
    *  nearest enemy in its range. Orbit initial phase is fixed at 0deg and
@@ -353,12 +351,6 @@ export const PROVISIONAL_WEAPON_READINGS = Object.freeze({
   aegisFireInterval: 'base-shot-interval',
   aegisNoPriorityTarget: 'nearest-in-bit-range',
   orbitInitialPhaseDegrees: 0,
-  /** Unify element is the base-shot element at activation (snapshot);
-   *  overwrite is rolled per projectile, existing and newly fired, capped
-   *  at 100%. Duration in game seconds is duration / acceleration. */
-  unifyElementSnapshot: true,
-  unifyOverwriteUnit: 'per-projectile',
-  overwriteChanceCapPercent: 100,
 });
 
 export const SLOT_COUNT = 5;
@@ -377,8 +369,12 @@ export function validateEquipment(slots: readonly (WeaponInstance | null)[]): re
     kinds.add(entry.kind);
     if (ids.has(instance.id)) errors.push(`duplicate instance id ${instance.id}`);
     ids.add(instance.id);
-    if (instance.shares.length !== 4 || instance.shares.some(s => !Number.isFinite(s) || s < 0)) {
-      errors.push(`invalid shares for instance ${instance.id}`);
+    for (const f of WEAPON_STAT_FIELDS[entry.id]) {
+      const v = instance.stats[f.key];
+      if (v === undefined || !Number.isFinite(v) || v < f.min || v > f.max
+        || (f.integer && !Number.isInteger(v))) {
+        errors.push(`invalid stat ${f.key} for instance ${instance.id}`);
+      }
     }
     if (entry.activation === 'linked') {
       if (instance.linkedSlot === null || instance.linkedSlot < 1 || instance.linkedSlot > SLOT_COUNT) {

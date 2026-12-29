@@ -49,13 +49,6 @@ export function categoryValues(t: number,w: number,id: keyof typeof categories) 
   return {hp:multiply(base,magnitude(hp)),damage:multiply(base,magnitude(damage)),increment:magnitude(increment*10**t),reward:magnitude(reward)};
 }
 export function points(t:number,w:number):number {tier(t);level(w);return 10+10*(t+(w/50)**(2/3));}
-export function distribute(draws: readonly number[]):readonly number[] {
-  if(draws.length!==4||draws.some(x=>!Number.isFinite(x)||x<0||x>=1))throw new RangeError('Four uniform draws required');
-  const total=draws.reduce((a,b)=>a+b,0);if(total===0)throw new Error('All-zero draws must be redrawn');
-  const shares=draws.map(x=>x/total);const low=Math.min(...shares);
-  return shares.map(s=>low<.05?1+.95*(s-1)/(1-low):s);
-}
-export function performanceValue(p:number,s:number) { if(!Number.isFinite(p)||p<0||!Number.isFinite(s)||s<0)throw new RangeError('Invalid allocation');const x=Math.max(1,p*s);const d=x**(2/3);return {x,d,r:d*d/10}; }
 
 /** User chose percent interpretation A; legacy expected-count interpretation is retired. */
 export function additionalChance(a:number,b:number):number {

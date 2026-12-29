@@ -1,7 +1,7 @@
 import { decodeMagnitude, encodeMagnitude, type Magnitude } from '../sim/numeric';
 import { createProfile, profileEquipment, type Profile } from '../sim/profile';
 import { validateLevels } from '../sim/upgrades';
-import { SLOT_COUNT, validateEquipment, WEAPON_ENTRIES, type WeaponInstance } from '../sim/weapons';
+import { SLOT_COUNT, validateEquipment, WEAPON_ENTRIES, WEAPON_STAT_FIELDS, type WeaponInstance } from '../sim/weapons';
 
 /**
  * Save persistence (phase04 / K09, N15, N61).
@@ -12,6 +12,9 @@ import { SLOT_COUNT, validateEquipment, WEAPON_ENTRIES, type WeaponInstance } fr
  *   integer exponent. Display rounding never feeds back into stored values.
  * - A checksum detects tampering/corruption beyond JSON syntax.
  * Export/import use the same serialized form as the main slot.
+ * Format v2 (2026-12-29 superweapon redesign): weapon instances store
+ * drop-time random stats instead of allocation shares. Old v1 saves are
+ * not migrated; load() initializes a fresh profile (owner decision).
  */
 
 export interface StorageLike {
@@ -23,7 +26,7 @@ export interface StorageLike {
 export const SAVE_MAIN_KEY = 'reaction-td.save.v1';
 export const SAVE_BACKUP_KEY = 'reaction-td.save.v1.backup';
 export const SAVE_FORMAT = 'reaction-td-save';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 function checksum(text: string): string {
   let hash = 0x811c9dc5;
@@ -40,7 +43,7 @@ function serializeWeapon(instance: WeaponInstance): unknown {
     entryId: instance.entryId,
     element: instance.element,
     points: instance.points,
-    shares: [...instance.shares],
+    stats: { ...instance.stats },
     linkedSlot: instance.linkedSlot,
     decoration: instance.decoration,
   };
@@ -82,8 +85,15 @@ function parseWeapon(raw: unknown): WeaponInstance {
   if (!Number.isSafeInteger(w.id) || (w.id as number) < 1) throw new Error('invalid weapon id');
   if (w.element !== 'water' && w.element !== 'fire' && w.element !== 'lightning') throw new Error('invalid weapon element');
   if (typeof w.points !== 'number' || !Number.isFinite(w.points) || w.points < 0) throw new Error('invalid weapon points');
-  if (!Array.isArray(w.shares) || w.shares.length !== 4
-    || w.shares.some(s => typeof s !== 'number' || !Number.isFinite(s) || s < 0)) throw new Error('invalid weapon shares');
+  if (!w.stats || typeof w.stats !== 'object' || Array.isArray(w.stats)) throw new Error('invalid weapon stats');
+  const rawStats = w.stats as Record<string, unknown>;
+  const stats: Record<string, number> = {};
+  for (const f of WEAPON_STAT_FIELDS[entry.id]) {
+    const v = rawStats[f.key];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < f.min || v > f.max
+      || (f.integer && !Number.isInteger(v))) throw new Error(`invalid weapon stat ${f.key}`);
+    stats[f.key] = v;
+  }
   if (w.linkedSlot !== null && (!Number.isInteger(w.linkedSlot) || (w.linkedSlot as number) < 1 || (w.linkedSlot as number) > SLOT_COUNT)) {
     throw new Error('invalid linked slot');
   }
@@ -93,7 +103,7 @@ function parseWeapon(raw: unknown): WeaponInstance {
     entryId: entry.id,
     element: w.element,
     points: w.points,
-    shares: [w.shares[0], w.shares[1], w.shares[2], w.shares[3]] as [number, number, number, number],
+    stats: Object.freeze(stats),
     linkedSlot: w.linkedSlot as number | null,
     decoration: w.decoration as string | null,
   });
@@ -161,6 +171,19 @@ export class SaveStore {
     }
     if (main === null && backup === null) {
       return { profile: createProfile(), status: 'new', message: '新しい保存データを作成しました' };
+    }
+    // Pre-v2 saves (allocation-share format) are initialized, not migrated
+    // (2026-12-29 owner decision). Only a recognizable old-format save
+    // takes this path; corruption still reports 'corrupt' below.
+    const isOldFormat = (text: string | null): boolean => {
+      if (text === null) return false;
+      try {
+        const data = JSON.parse(text) as Record<string, unknown>;
+        return data?.format === SAVE_FORMAT && typeof data.version === 'number' && data.version < SAVE_VERSION;
+      } catch { return false; }
+    };
+    if ((main === null || isOldFormat(main)) && (backup === null || isOldFormat(backup))) {
+      return { profile: createProfile(), status: 'new', message: '旧形式の保存データを初期化しました' };
     }
     if (main !== null) {
       try {

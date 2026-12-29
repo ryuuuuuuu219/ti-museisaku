@@ -11,7 +11,7 @@ import {
   methylThirdWeightPercent, roleCounts, symbolCounts,
 } from '../src/sim/graph';
 import { WAVE_TICKS } from '../src/sim/spawn';
-import type { WeaponInstance } from '../src/sim/weapons';
+import { weaponStatPresetStats, type WeaponInstance } from '../src/sim/weapons';
 
 const config: BattleConfig = { ...ZERO_LEVELS, mode: 'test', seed: 42, tier: 1, element: 'water' };
 const scalar = (n: { m: number; e: number }) => n.m * 10 ** n.e;
@@ -21,11 +21,11 @@ function stepMany(state: BattleState, ticks: number): BattleState {
 }
 const vortex = (element: WeaponInstance['element'], points = 10): WeaponInstance => ({
   id: 1, entryId: 'vortex', element, points,
-  shares: [0.85, 0.05, 0.05, 0.05], linkedSlot: null, decoration: null,
+  stats: weaponStatPresetStats('vortex', 'weak', () => 0), linkedSlot: null, decoration: null,
 });
 const railgun: WeaponInstance = {
   id: 1, entryId: 'railgun', element: 'fire', points: 100_000,
-  shares: [0.85, 0.05, 0.05, 0.05], linkedSlot: null, decoration: null,
+  stats: weaponStatPresetStats('railgun', 'strong', () => 0), linkedSlot: null, decoration: null,
 };
 const tough = (id: number, x: number, y: number): Enemy => ({
   ...normalEnemy(id, 'cross', 1, 1, { x, y }),
@@ -328,7 +328,7 @@ describe('shared core AoE single application', () => {
   it('one vortex application damages the methyl pool once, not per core node', () => {
     const wide: WeaponInstance = {
       id: 1, entryId: 'vortex', element: 'water', points: 400,
-      shares: [0.05, 0.05, 0.85, 0.05], linkedSlot: null, decoration: null,
+      stats: weaponStatPresetStats('vortex', 'strong', () => 0), linkedSlot: null, decoration: null,
     };
     let s = createBattle({ ...config, tier: 6, weapons: [wide, null, null, null, null] });
     s = advanceBattle(s, [{ type: 'spawn-graph', kind: 'methyl-orange', angle: 0, distance: 1200 }]);
@@ -340,8 +340,8 @@ describe('shared core AoE single application', () => {
     s = advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
     s = advanceBattle(s, [{ type: 'select', point: { ...boss.center } }]);
     const poolAfter = scalar(s.enemies.find(e => e.graphId === boss.id && e.role === 'core')!.hp);
-    // Damage = base 1 x 2.1^(20/10) x 5 = 22.05, applied once to the pool.
-    expect(poolBefore - poolAfter).toBeCloseTo(22.05, 1);
+    // Damage = base 1 x 5 x 2.1^(400/40) = 5 x 2.1^10, applied once to the pool.
+    expect(poolBefore - poolAfter).toBeCloseTo(5 * 2.1 ** 10, 0);
     expect(compare(s.enemies.find(e => e.graphId === boss.id && e.role === 'core')!.hp, magnitude(0))).toBe(1);
   });
 });

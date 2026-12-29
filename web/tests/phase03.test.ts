@@ -4,7 +4,8 @@ import { normalEnemy, ZERO_LEVELS } from '../src/sim/catalog';
 import { compare, magnitude } from '../src/sim/numeric';
 import { createSeededRandom } from '../src/sim/random';
 import {
-  drawWeaponInstance, dropTable, linkWarnings, validateEquipment, weaponDropEligible, weaponPerformance,
+  drawWeaponInstance, dropTable, linkWarnings, validateEquipment, WEAPON_STAT_FIELDS, weaponBitCount,
+  weaponDropEligible, weaponPerformance, weaponStatPresetStats,
   type WeaponEntryId, type WeaponInstance,
 } from '../src/sim/weapons';
 
@@ -15,11 +16,12 @@ function stepMany(state: BattleState, ticks: number): BattleState {
   for (let i = 0; i < ticks; i++) state = advanceBattle(state, []);
   return state;
 }
-/** High P so link probability caps at 100% and CD is near zero. */
+/** Strong-individual stats: CD 20s, link probability 100%. */
 function instance(entryId: WeaponEntryId, overrides: Partial<WeaponInstance> = {}): WeaponInstance {
   return {
     id: 1, entryId, element: 'fire', points: 10_000_000,
-    shares: [0.25, 0.25, 0.25, 0.25], linkedSlot: null, decoration: null, ...overrides,
+    stats: weaponStatPresetStats(entryId, 'strong', () => 0),
+    linkedSlot: null, decoration: null, ...overrides,
   };
 }
 const tough = (id: number, x: number, y: number): Enemy => ({
@@ -30,7 +32,7 @@ const damaged = (s: BattleState, id: number): boolean => {
   return enemy !== undefined && compare(enemy.hp, enemy.maxHp!) < 0;
 };
 
-describe('drop table and allocation (K08)', () => {
+describe('drop table and individual stats (K08, redesign 2026-12-29)', () => {
   it('registers T1-T5 weights and T6 uniform kinds', () => {
     const t1 = dropTable(1);
     const prob = (id: WeaponEntryId) => t1.find(r => r.entry.id === id)!.probability;
@@ -41,21 +43,23 @@ describe('drop table and allocation (K08)', () => {
     expect(prob('vortex')).toBe(0);
     for (let t = 1; t <= 6; t++) {
       const table = dropTable(t);
-      expect(table).toHaveLength(12);
+      expect(table).toHaveLength(10);
       expect(table.reduce((sum, r) => sum + r.probability, 0)).toBeCloseTo(1);
     }
     const t6 = dropTable(6);
     const p6 = (id: WeaponEntryId) => t6.find(r => r.entry.id === id)!.probability;
-    expect(p6('railgun')).toBeCloseTo(0.1);
-    expect(p6('missile-linked')).toBeCloseTo(0.1);
-    expect(p6('branch-cd')).toBeCloseTo(0.05);
-    expect(p6('zanpa-linked')).toBeCloseTo(0.05);
-    // Memo totals: T2 1.5, T3 2.8, T4 3.1, T5 3.9
+    // T6: 8 kinds uniform 12.5%, split entries 6.25% each.
+    expect(p6('railgun')).toBeCloseTo(0.125);
+    expect(p6('missile-linked')).toBeCloseTo(0.125);
+    expect(p6('branch-cd')).toBeCloseTo(0.0625);
+    expect(p6('zanpa-linked')).toBeCloseTo(0.0625);
+    // Deleted kinds' weights removed, rest renormalized:
+    // totals T2 1.5, T3 2.5, T4 2.6, T5 3.2.
     const total = (t: number) => dropTable(t).reduce((sum, r) => sum + r.weight, 0);
-    expect(total(2)).toBeCloseTo(1.5); expect(total(3)).toBeCloseTo(2.8);
-    expect(total(4)).toBeCloseTo(3.1); expect(total(5)).toBeCloseTo(3.9);
+    expect(total(2)).toBeCloseTo(1.5); expect(total(3)).toBeCloseTo(2.5);
+    expect(total(4)).toBeCloseTo(2.6); expect(total(5)).toBeCloseTo(3.2);
   });
-  it('draws deterministically with P formula and minimum guarantee', () => {
+  it('draws deterministically with P formula and stats inside their ranges', () => {
     const a = drawWeaponInstance(1, 50, createSeededRandom(7), 1);
     const b = drawWeaponInstance(1, 50, createSeededRandom(7), 1);
     expect(a).toEqual(b);
@@ -63,18 +67,45 @@ describe('drop table and allocation (K08)', () => {
     expect(drawWeaponInstance(6, 50, createSeededRandom(7), 1).points).toBe(80); // T6W50
     for (let seed = 0; seed < 200; seed++) {
       const drawn = drawWeaponInstance(6, 100, createSeededRandom(seed), seed);
-      expect(Math.min(...drawn.shares)).toBeGreaterThanOrEqual(0.05 - 1e-12);
-      expect(drawn.shares).toHaveLength(4);
+      for (const f of WEAPON_STAT_FIELDS[drawn.entryId]) {
+        const v = drawn.stats[f.key]!;
+        expect(v).toBeGreaterThanOrEqual(f.min);
+        expect(v).toBeLessThanOrEqual(f.max);
+        if (f.integer) expect(Number.isInteger(v)).toBe(true);
+      }
+      if (drawn.stats.cooldown !== undefined) {
+        expect(drawn.stats.cooldown).toBeGreaterThanOrEqual(20);
+        expect(drawn.stats.cooldown).toBeLessThanOrEqual(45);
+      }
+      if (drawn.stats.linkProbability !== undefined) {
+        expect(drawn.stats.linkProbability).toBeGreaterThanOrEqual(0.3);
+        expect(drawn.stats.linkProbability).toBeLessThanOrEqual(1);
+      }
     }
   });
-  it('translates performance with x/d/r per entry formula', () => {
-    const railgun = instance('railgun', { points: 40 }); // x=10 per item
-    const perf = weaponPerformance(railgun);
-    expect(perf.damageMultiplier).toBeCloseTo(1.3 * 3);
-    expect(perf.pierce).toBe(3);
-    expect(perf.cooldown).toBeCloseTo(200 * 2 ** (-(10 ** (2 / 3)) / 10));
-    const missile = weaponPerformance(instance('missile', { points: 40 }));
-    expect(missile.count).toBe(Math.min(32, 1 + Math.floor(Math.log2(10) * 3.7)));
+  it('power comes from P alone (exponent P/40), stats from the individual', () => {
+    const perf = weaponPerformance(instance('railgun', { points: 40 }));
+    expect(perf.damageMultiplier).toBeCloseTo(1.3 * 3); // 3 x 1.3^(40/40)
+    expect(perf.pierce).toBe(8); // strong-individual stat, independent of P
+    expect(perf.cooldown).toBe(20);
+    const weak = weaponPerformance(instance('railgun', {
+      points: 40, stats: weaponStatPresetStats('railgun', 'weak', () => 0),
+    }));
+    expect(weak.damageMultiplier).toBeCloseTo(perf.damageMultiplier!);
+    expect(weak.cooldown).toBe(45);
+    expect(weak.pierce).toBe(0);
+    // Representative values preserved from the old equal allocation.
+    expect(weaponPerformance(instance('branch-cd', { points: 80 })).damageMultiplier)
+      .toBeCloseTo(16.8);
+    expect(weaponPerformance(instance('zanpa-cd', { points: 80 })).damageMultiplier)
+      .toBeCloseTo(2.2 ** (2 ** 1.2));
+  });
+  it('duplicator/aegis power is bit count max(1, floor(P/15))', () => {
+    expect(weaponBitCount(23.42)).toBe(1);
+    expect(weaponBitCount(80)).toBe(5);
+    expect(weaponBitCount(255.66)).toBe(17);
+    expect(weaponPerformance(instance('aegis', { points: 80 })).bits).toBe(5);
+    expect(weaponPerformance(instance('duplicator', { points: 14 })).bits).toBe(1);
   });
 });
 
@@ -119,8 +150,10 @@ describe('T1 weapons in battle (K07)', () => {
     expect(again.events.some(e => e.type === 'weapon-warning' && e.reason === 'cooldown')).toBe(true);
   });
   it('railgun counts the tesseract barrier as one pierce (2026-12-28)', () => {
-    const run = (points: number) => {
-      const weapons = [instance('railgun', { points }), null, null, null, null];
+    const run = (points: number, preset: 'weak' | 'strong') => {
+      const weapons = [instance('railgun', {
+        points, stats: weaponStatPresetStats('railgun', preset, () => 0),
+      }), null, null, null, null];
       let s = createBattle({ ...config, weapons });
       const tesseract = { ...normalEnemy(1, 'tesseract', 1, 1, { x: 600, y: 0 }),
         hp: magnitude(10000), maxHp: magnitude(10000), speed: 0, barrierRadius: 100 };
@@ -131,15 +164,14 @@ describe('T1 weapons in battle (K07)', () => {
         { type: 'weapon', slot: 0 }]);
       return s;
     };
-    // points 4: pierce 0, so the barrier is the only hit (x0.1 damage).
-    const stopped = run(4);
-    expect(weaponPerformance(instance('railgun', { points: 4 })).pierce).toBe(0);
+    // Weak individual: pierce 0, so the barrier is the only hit (x0.1 damage).
+    const stopped = run(4, 'weak');
     expect(scalar(stopped.enemies.find(e => e.id === 1)!.hp))
       .toBeCloseTo(10000 - 1.3 ** 0.1 * 3 * 0.1, 6);
     expect(scalar(stopped.enemies.find(e => e.id === 2)!.hp)).toBe(10000);
     expect(stopped.enemies.find(e => e.id === 1)!.barrierRadius).toBeCloseTo(80, 9);
-    // points 40: pierce 3, so the shot continues to the enemy behind.
-    const pierced = run(40);
+    // Strong individual: pierce 8, so the shot continues to the enemy behind.
+    const pierced = run(40, 'strong');
     expect(scalar(pierced.enemies.find(e => e.id === 1)!.hp))
       .toBeCloseTo(10000 - 1.3 * 3 * 0.1, 6);
     expect(scalar(pierced.enemies.find(e => e.id === 2)!.hp))

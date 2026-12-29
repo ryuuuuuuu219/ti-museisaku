@@ -8,13 +8,13 @@ import { magnitude } from '../src/sim/numeric';
 import { createProfile, grantSettlement, profileEquipment } from '../src/sim/profile';
 import { replayBattle } from '../src/sim/replay';
 import {
-  weaponSharePresetShares, type WeaponEntryId, type WeaponSharePreset,
+  WEAPON_STAT_FIELDS, weaponStatPresetStats, type WeaponEntryId, type WeaponStatPreset,
 } from '../src/sim/weapons';
 
 /**
  * Superweapon test panel (2026-12-29, owner-approved minimal panel):
  * generate-and-equip, CD reset, link-always and base-shot-OFF toggles,
- * all as test-mode-only sim commands recorded in replay v19.
+ * all as test-mode-only sim commands recorded in replay v20.
  */
 const config: BattleConfig = { ...ZERO_LEVELS, mode: 'test', seed: 42, tier: 1, element: 'water' };
 const tough = (id: number, x: number, y: number): Enemy => ({
@@ -24,45 +24,63 @@ const spawn = (enemy: Enemy): Command => ({ type: 'spawn-test', enemy });
 const testEquip = (
   slot: number, entryId: WeaponEntryId, overrides: Partial<{
     element: 'water' | 'fire' | 'lightning'; tier: number; wave: number;
-    preset: WeaponSharePreset; linkedSlot: number;
+    preset: WeaponStatPreset; linkedSlot: number;
   }> = {},
 ): Command => ({
   type: 'test-equip-weapon', slot, entryId, element: 'fire', tier: 1, wave: 10,
-  preset: 'equal', linkedSlot: 1, ...overrides,
+  preset: 'central', linkedSlot: 1, ...overrides,
 });
 function stepMany(state: BattleState, ticks: number): BattleState {
   for (let i = 0; i < ticks; i++) state = advanceBattle(state, []);
   return state;
 }
 
-describe('share presets', () => {
-  it('sum to 1 and stay above the 0.05 minimum guarantee', () => {
-    const presets: WeaponSharePreset[] = ['equal', 'power', 'rotation', 'scale', 'count'];
-    for (const preset of presets) {
-      const shares = weaponSharePresetShares(preset);
-      expect(shares).toHaveLength(4);
-      expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(1);
-      expect(Math.min(...shares)).toBeGreaterThanOrEqual(0.05);
+describe('random stat presets', () => {
+  it('weak/central/strong set every field to its weak end, midpoint, strong end', () => {
+    // CD is stronger at its 20s minimum; everything else at its maximum.
+    expect(weaponStatPresetStats('railgun', 'weak', () => 0))
+      .toEqual({ cooldown: 45, scale: 20, pierce: 0 });
+    expect(weaponStatPresetStats('railgun', 'central', () => 0))
+      .toEqual({ cooldown: 32.5, scale: 50, pierce: 4 });
+    expect(weaponStatPresetStats('railgun', 'strong', () => 0))
+      .toEqual({ cooldown: 20, scale: 80, pierce: 8 });
+    expect(weaponStatPresetStats('missile-linked', 'weak', () => 0).linkProbability).toBe(0.3);
+    expect(weaponStatPresetStats('missile-linked', 'strong', () => 0).linkProbability).toBe(1);
+    for (const entryId of Object.keys(WEAPON_STAT_FIELDS) as WeaponEntryId[]) {
+      for (const preset of ['weak', 'central', 'strong'] as const) {
+        const stats = weaponStatPresetStats(entryId, preset, () => 0);
+        for (const f of WEAPON_STAT_FIELDS[entryId]) {
+          expect(stats[f.key]).toBeGreaterThanOrEqual(f.min);
+          expect(stats[f.key]).toBeLessThanOrEqual(f.max);
+        }
+      }
     }
-    expect(weaponSharePresetShares('equal')).toEqual([0.25, 0.25, 0.25, 0.25]);
-    expect(weaponSharePresetShares('power')).toEqual([0.55, 0.15, 0.15, 0.15]);
-    expect(weaponSharePresetShares('rotation')).toEqual([0.15, 0.55, 0.15, 0.15]);
-    expect(weaponSharePresetShares('scale')).toEqual([0.15, 0.15, 0.55, 0.15]);
-    expect(weaponSharePresetShares('count')).toEqual([0.15, 0.15, 0.15, 0.55]);
+  });
+  it('random rolls inside the ranges like a drop', () => {
+    let seed = 7;
+    const draw = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 100; i++) {
+      const stats = weaponStatPresetStats('branch-cd', 'random', draw);
+      for (const f of WEAPON_STAT_FIELDS['branch-cd']) {
+        expect(stats[f.key]).toBeGreaterThanOrEqual(f.min);
+        expect(stats[f.key]).toBeLessThanOrEqual(f.max);
+        if (f.integer) expect(Number.isInteger(stats[f.key])).toBe(true);
+      }
+    }
   });
 });
 
 describe('test-equip-weapon', () => {
-  it('equips the specified entry, element, P, shares and linked slot', () => {
+  it('equips the specified entry, element, P, stats and linked slot', () => {
     let s = createBattle(config);
     s = advanceBattle(s, [testEquip(2, 'zanpa-linked', {
-      element: 'lightning', tier: 6, wave: 50, preset: 'rotation', linkedSlot: 1,
+      element: 'lightning', tier: 6, wave: 50, preset: 'strong', linkedSlot: 1,
     })]);
     const instance = s.weaponSlots[2]!.instance!;
     expect(instance.entryId).toBe('zanpa-linked');
     expect(instance.element).toBe('lightning');
     expect(instance.points).toBe(points(6, 50));
-    expect(instance.shares).toEqual([0.15, 0.55, 0.15, 0.15]);
+    expect(instance.stats).toEqual(weaponStatPresetStats('zanpa-linked', 'strong', () => 0));
     expect(instance.linkedSlot).toBe(1);
     expect(instance.id).toBeLessThan(0); // never collides with profile ids
     expect(s.weaponSlots[2]!.cooldownRemaining).toBe(0);
@@ -77,7 +95,7 @@ describe('test-equip-weapon', () => {
     s = advanceBattle(s, [testEquip(0, 'vortex')]);
     s = advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
     expect(s.aimingSlot).toBe(0);
-    s = advanceBattle(s, [testEquip(0, 'aegis', { tier: 6, wave: 100, preset: 'count' })]);
+    s = advanceBattle(s, [testEquip(0, 'aegis', { tier: 6, wave: 100, preset: 'strong' })]);
     expect(s.aimingSlot).toBeNull();
     expect(s.weaponSlots[0]!.instance!.entryId).toBe('aegis');
     expect(s.orbitBits.length).toBeGreaterThan(0);
@@ -161,7 +179,7 @@ describe('test-link-always', () => {
       s = advanceBattle(s, [
         { type: 'test-link-always', enabled: true },
         testEquip(0, 'railgun'),
-        testEquip(1, 'missile-linked', { linkedSlot: 1 }),
+        testEquip(1, 'missile-linked', { linkedSlot: 1, preset: 'random' }),
         spawn(tough(1, 300, 0)),
       ]);
       expect(s.testLinkAlways).toBe(true);
@@ -205,8 +223,8 @@ describe('test-base-shot-off', () => {
     let s = createBattle(config);
     s = advanceBattle(s, [
       { type: 'test-base-shot-off', enabled: true },
-      // Rotation preset: aegis range ratio 1.55, so bit range is 775.
-      testEquip(0, 'aegis', { tier: 6, wave: 100, preset: 'rotation' }),
+      // Strong preset: aegis range ratio 1.6, so bit range is 800.
+      testEquip(0, 'aegis', { tier: 6, wave: 100, preset: 'strong' }),
       // Outside tower range 500, inside the aegis bit range.
       spawn(tough(1, 600, 0)),
     ]);
@@ -216,14 +234,14 @@ describe('test-base-shot-off', () => {
   });
 });
 
-describe('replay v19', () => {
-  it('reproduces test panel commands and rejects v18', () => {
+describe('replay v20', () => {
+  it('reproduces test panel commands (incl. random preset) and rejects v19', () => {
     const frames: { tick: number; commands: Command[] }[] = [
       { tick: 0, commands: [
         { type: 'test-link-always', enabled: true },
         { type: 'test-base-shot-off', enabled: true },
         testEquip(0, 'railgun'),
-        testEquip(1, 'missile-linked', { linkedSlot: 1 }),
+        testEquip(1, 'missile-linked', { linkedSlot: 1, preset: 'random' }),
         spawn(tough(1, 300, 0)),
       ] },
       { tick: 1, commands: [{ type: 'weapon', slot: 0 }] },
@@ -234,10 +252,10 @@ describe('replay v19', () => {
     for (let tick = 0; tick < 30; tick++) {
       active = advanceBattle(active, frames.find(f => f.tick === tick)?.commands ?? []);
     }
-    const replayed = replayBattle({ version: 19, config, frames, finalTick: 30 });
+    const replayed = replayBattle({ version: 20, config, frames, finalTick: 30 });
     expect(replayed).toEqual(active);
     expect(() => replayBattle({
-      version: 18, config, frames, finalTick: 30,
+      version: 19, config, frames, finalTick: 30,
     } as never)).toThrow(/Unsupported replay/);
   });
 });

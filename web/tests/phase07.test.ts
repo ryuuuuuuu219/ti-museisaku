@@ -9,7 +9,7 @@ import {
   symbolCounts, type GraphKind,
 } from '../src/sim/graph';
 import { createSeededRandom } from '../src/sim/random';
-import type { WeaponInstance } from '../src/sim/weapons';
+import { weaponStatPresetStats, type WeaponInstance } from '../src/sim/weapons';
 
 const config: BattleConfig = {
   ...ZERO_LEVELS, healthLevel: 10000, mode: 'test', seed: 42, tier: 1, element: 'water',
@@ -21,7 +21,7 @@ function stepMany(state: BattleState, ticks: number): BattleState {
 }
 const vortex: WeaponInstance = {
   id: 1, entryId: 'vortex', element: 'fire', points: 10,
-  shares: [0.85, 0.05, 0.05, 0.05], linkedSlot: null, decoration: null,
+  stats: weaponStatPresetStats('vortex', 'strong', () => 0), linkedSlot: null, decoration: null,
 };
 
 describe('chain and fullerene definitions (K14/K15 検算)', () => {

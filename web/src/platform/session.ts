@@ -18,7 +18,7 @@ import { effectiveTimeScale, qolTimeMultiplier, type TimeMode } from '../sim/tim
  *
  * Time control (phase09 / K17): pause / normal / fast buttons drive the
  * single game clock through effectiveTimeScale(mode, QoL multiplier from
- * the run config's time levels, unify acceleration). The mode resets to
+ * the run config's time levels). The mode resets to
  * normal on start, restart, preparation and run end, so no multiplier
  * carries over. Commands issued while paused queue for the first tick
  * after resuming; withdraw resumes first (provisional reading).
@@ -153,7 +153,7 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
   if(document.hidden)reset();
   else {if(previous!==null&&state?.status==='battle'&&!fault){
     const rate=effectiveTimeScale(timeMode,
-      qolTimeMultiplier(state.config.timeA??0,state.config.timeB??0),state.timeScale||1);
+      qolTimeMultiplier(state.config.timeA??0,state.config.timeB??0));
     elapsed+=(now-previous)/1000*rate;
    }previous=now;
    while(elapsed>=FIXED_STEP_SECONDS&&state?.status==='battle'&&!fault){
@@ -171,7 +171,7 @@ export function createSession(onFrame:(state:BattleState|null,meta:SessionMeta)=
  return {start,enqueue,setTimeMode,fixture,equip,unequip,buy,sell,retrySave,exportSave,importSave,resetSave,
   restart:()=>{if(lastStart)start(lastStart);},
   prepare:()=>{fault=false;onError('');state=null;queue=[];frames=[];timeMode='normal';reset();onFrame(null,meta());},
-  replay:():Replay|null=>state?{version:19,config:state.config,frames,finalTick:state.tick}:null,
+  replay:():Replay|null=>state?{version:20,config:state.config,frames,finalTick:state.tick}:null,
   meta,
   dispose:()=>{cancelAnimationFrame(frameId);document.removeEventListener('visibilitychange',reset);},
  };
