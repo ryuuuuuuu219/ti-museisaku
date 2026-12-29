@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { advanceBattle, createBattle, type BattleConfig, type BattleState, type Enemy } from '../src/sim/battle';
+import {
+  advanceBattle, createBattle, ZANPA_REHIT_INTERVAL_TICKS,
+  type BattleConfig, type BattleState, type Enemy, type ZanpaArcState,
+} from '../src/sim/battle';
 import { normalEnemy, ZERO_LEVELS } from '../src/sim/catalog';
 import { compare, magnitude, subtract } from '../src/sim/numeric';
 import { replayBattle } from '../src/sim/replay';
@@ -104,17 +107,21 @@ describe('zanpa arcs', () => {
     return advanceBattle(s, [{ type: 'weapon', slot: 0 }]);
   };
 
-  it('splits the -45..+45 degree span into count arcs at the initial radius', () => {
+  it('spawns count copies of the full -45..+45 degree arc, overlapped', () => {
     const s = fireZanpa({ slashLength: 200, duration: 1.5, count: 4 }, [tough(1, 400, 0)]);
     expect(s.zanpaArcs).toHaveLength(4);
     const deg = 180 / Math.PI;
-    s.zanpaArcs.forEach((arc, i) => {
+    for (const arc of s.zanpaArcs) {
       expect(arc.radius).toBe(200);
       expect(arc.thickness).toBeCloseTo(40, 9); // 0.08 x range 500
-      expect(arc.startAngle * deg).toBeCloseTo(-45 + i * 22.5, 9);
-      expect(arc.endAngle * deg).toBeCloseTo(-45 + (i + 1) * 22.5, 9);
+      // Every copy keeps the full 90 degree span and spawns overlapped
+      // at the same place; they separate by velocity differences.
+      expect(arc.startAngle * deg).toBeCloseTo(-45, 9);
+      expect(arc.endAngle * deg).toBeCloseTo(45, 9);
       expect(arc.center).toEqual({ x: 0, y: 0 });
-    });
+    }
+    const velocities = new Set(s.zanpaArcs.map(a => `${a.velocity.x},${a.velocity.y}`));
+    expect(velocities.size).toBeGreaterThan(1);
   });
 
   it('draws radial speed 100..500 and tangential ratio -1..1 per arc, unnormalized', () => {
@@ -176,7 +183,84 @@ describe('zanpa arcs', () => {
     expect(after.position).toEqual({ x: 200, y: 0 });
   });
 
-  it('replay v21 reproduces zanpa draws; v20 is rejected', () => {
+  // A slow arc that stays in contact with an enemy at (200, 0), used
+  // to observe the per-enemy re-hit interval deterministically.
+  const contactArc = (id: number, slot: number): ZanpaArcState => ({
+    id, slot, element: 'fire', center: { x: 0, y: 0 }, radius: 200,
+    startAngle: -Math.PI / 4, endAngle: Math.PI / 4,
+    velocity: { x: 10, y: 0 }, thickness: 40, damage: magnitude(1, 6),
+    remainingTicks: 600, ageTicks: 1,
+  });
+
+  it('per-enemy re-hit interval is 0.5s: no hit inside, re-hit after', () => {
+    expect(ZANPA_REHIT_INTERVAL_TICKS).toBe(30);
+    const node: Enemy = { ...tough(1, 200, 0), graphId: 999, nodeId: 0, role: 'core' };
+    let s = fireZanpa({ slashLength: 200, duration: 1.5, count: 1 }, [node]);
+    const lostAfterFire = hpLost(s, 1);
+    expect(lostAfterFire).toBeGreaterThan(0);
+    // Replace the fired arc with one that stays in contact. The hit
+    // landed on tick 1, so ticks 2..30 are inside the interval.
+    s = { ...s, zanpaArcs: [contactArc(100, 0)] };
+    s = stepMany(s, 29);
+    expect(hpLost(s, 1)).toBeCloseTo(lostAfterFire, 6);
+    // Tick 31 is exactly 0.5s after the hit: contact re-hits.
+    s = stepMany(s, 1);
+    expect(hpLost(s, 1)).toBeGreaterThan(lostAfterFire);
+  });
+
+  it('the interval applies across arcs and activations', () => {
+    const node: Enemy = { ...tough(1, 200, 0), graphId: 999, nodeId: 0, role: 'core' };
+    const weapons = [instance('zanpa-cd', { cooldown: 20 }), null, null, null, null];
+    let s = createBattle({ ...config, weapons });
+    s = advanceBattle(s, [spawn(node), baseShotOff]);
+    // Two arcs from different slots touch the enemy on the same tick:
+    // only the first hits, the second is inside the interval.
+    s = { ...s, zanpaArcs: [contactArc(100, 0), contactArc(101, 1)] };
+    s = advanceBattle(s, []);
+    const lostOnce = hpLost(s, 1);
+    expect(lostOnce).toBeGreaterThan(0);
+    s = stepMany(s, 29);
+    expect(hpLost(s, 1)).toBeCloseTo(lostOnce, 6);
+    s = stepMany(s, 1);
+    // Exactly one more hit lands after the interval, not two.
+    expect(hpLost(s, 1) / lostOnce).toBeCloseTo(2, 6);
+  });
+
+  it('shared-core group is one interval unit', () => {
+    const core = (id: number, y: number): Enemy => ({
+      ...tough(id, 200, y), graphId: 999, nodeId: id, role: 'core',
+      sharedGroupId: '999:core',
+    });
+    const weapons = [instance('zanpa-cd', { cooldown: 20 }), null, null, null, null];
+    let s = createBattle({ ...config, weapons });
+    s = advanceBattle(s, [spawn(core(1, 0)), spawn(core(2, 10)), baseShotOff]);
+    s = { ...s, zanpaArcs: [contactArc(100, 0), contactArc(101, 1)] };
+    s = advanceBattle(s, []);
+    const lostOnce = hpLost(s, 1);
+    expect(lostOnce).toBeGreaterThan(0);
+    expect(hpLost(s, 2)).toBeCloseTo(lostOnce, 6);
+    s = stepMany(s, 30);
+    // One more application to the group after the interval.
+    expect(hpLost(s, 1) / lostOnce).toBeCloseTo(2, 6);
+  });
+
+  it('no teleport during the interval for normal enemies', () => {
+    let s = fireZanpa({ slashLength: 200, duration: 1.5, count: 1 }, [tough(1, 200, 0)]);
+    const lostAfterFire = hpLost(s, 1);
+    // Put the enemy back inside a contact arc during the interval.
+    s = {
+      ...s, zanpaArcs: [contactArc(100, 0)],
+      enemies: s.enemies.map(e => ({ ...e, position: { x: 200, y: 0 } })),
+    };
+    s = stepMany(s, 29);
+    expect(hpLost(s, 1)).toBeCloseTo(lostAfterFire, 6);
+    expect(s.enemies.find(e => e.id === 1)!.position).toEqual({ x: 200, y: 0 });
+    s = stepMany(s, 1);
+    expect(hpLost(s, 1)).toBeGreaterThan(lostAfterFire);
+    expect(s.enemies.find(e => e.id === 1)!.position.x).toBeGreaterThan(200);
+  });
+
+  it('replay v22 reproduces zanpa draws; v21 is rejected', () => {
     const weapons = [instance('zanpa-cd', {
       cooldown: 20, slashLength: 200, duration: 1.5, count: 4,
     }), null, null, null, null];
@@ -189,11 +273,11 @@ describe('zanpa arcs', () => {
     s = advanceBattle(s, frames[0]!.commands);
     s = advanceBattle(s, frames[1]!.commands);
     s = stepMany(s, 28);
-    const replayed = replayBattle({ version: 21, config: cfg, frames, finalTick: 30 });
+    const replayed = replayBattle({ version: 22, config: cfg, frames, finalTick: 30 });
     expect(replayed.zanpaArcs).toEqual(s.zanpaArcs);
     expect(replayed.enemies.map(e => e.position)).toEqual(s.enemies.map(e => e.position));
     expect(() => replayBattle({
-      version: 20 as never, config: cfg, frames, finalTick: 30,
+      version: 21 as never, config: cfg, frames, finalTick: 30,
     })).toThrow(/Unsupported replay/);
   });
 });

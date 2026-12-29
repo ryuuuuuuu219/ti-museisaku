@@ -58,13 +58,20 @@ export interface VortexState {
   readonly remainingTicks:number; readonly intervalTicks:number; readonly ticksUntilNext:number;
 }
 /**
- * Zanpa arc (2026-12-29 owner revision): one of `count` small arcs that
- * initially tile the -45..+45 degree span around the target direction at
- * radius = slashLength. Each arc draws its own radial speed (100..500
+ * Zanpa arc (2026-12-29 owner revision): one of `count` copies of the
+ * full -45..+45 degree (90 degree) arc around the target direction at
+ * radius = slashLength. All copies spawn overlapped at the same place
+ * and separate by their velocity differences. Each arc draws its own
+ * radial speed (100..500
  * U/s) and tangential ratio (-1..1) at spawn from the sim RNG, then
  * translates with that fixed velocity (no normalization) until its
  * lifetime runs out. Thickness is fixed at spawn (0.08 x tower range).
  */
+/** Zanpa per-enemy re-hit interval (2026-12-29 owner decision):
+ *  0.5 seconds = 30 ticks at 60Hz. After any zanpa arc hits an enemy,
+ *  that enemy takes no further zanpa hit (damage or teleport) until
+ *  this many ticks have passed, across arcs and activations. */
+export const ZANPA_REHIT_INTERVAL_TICKS = 30;
 export interface ZanpaArcState {
   readonly id:number; readonly slot:number; readonly element:Element;
   readonly center:Point; readonly radius:number;
@@ -287,6 +294,13 @@ export interface BattleState {
   readonly missiles:readonly MissileState[];
   readonly vortexes:readonly VortexState[];
   readonly zanpaArcs:readonly ZanpaArcState[];
+  /** Next tick at which each enemy may be hit by zanpa again
+   *  (2026-12-29 owner decision: 0.5s per-enemy re-hit interval).
+   *  Keyed by shared-core group ID when present, else `enemy:<id>`,
+   *  matching the shared-core AoE dedup unit (reading). Entries are
+   *  pruned once their tick passes. Sim state, so replays reproduce
+   *  it; replay format is v22. */
+  readonly zanpaRehitReadyTicks:Readonly<Record<string,number>>;
   /** Duplicator / aegis orbit bits at the current tick (presentation and
    *  duplicate-copy origins read these). */
   readonly orbitBits:readonly OrbitBit[];
@@ -365,7 +379,7 @@ export function createBattle(config:BattleConfig):BattleState {
     priority:null,enemies:[],bullets:[],nextShot:COMBAT_RULES.initialShotDelay,shots:0,additionalShots:0,projectiles:0,hits:0,contacts:0,kills:0,rng:config.seed,
     wave:1,waveTick:0,presetId:null,pendingSpawns:[],nextEnemyId:1,reactions:0,pendingEffects:[],pendingAttacks:[],events:[],waveSpawnCount:0,
     weaponSlots:equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:COMBAT_RULES.initialShotDelay})),
-    missiles:[],vortexes:[],zanpaArcs:[],
+    missiles:[],vortexes:[],zanpaArcs:[],zanpaRehitReadyTicks:{},
     orbitBits:orbitBitsAt(equipped.map(instance=>({instance,cooldownRemaining:0,aegisNextShot:0})),range(config.rangeLevel),0),
     aimingSlot:null,rewardMultiplier:ZERO,currency:ZERO,settlement:null,bosses:[],bossSchedule:[],nextGraphId:1,viewAspect,
     testLinkAlways:false,testBaseShotOff:false,nextTestWeaponId:-1};
@@ -411,6 +425,8 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
     missiles:previous.missiles.map(m=>({...m,position:{...m.position},start:{...m.start},control1:{...m.control1},control2:{...m.control2},lastKnown:{...m.lastKnown}})),
     vortexes:previous.vortexes.map(v=>({...v,position:{...v.position}})),
     zanpaArcs:previous.zanpaArcs.map(a=>({...a,center:{...a.center},velocity:{...a.velocity}})),
+    zanpaRehitReadyTicks:Object.fromEntries(Object.entries(previous.zanpaRehitReadyTicks)
+      .filter(([,readyTick])=>readyTick>previous.tick)),
     orbitBits:previous.orbitBits.map(b=>({...b,position:{...b.position}})),
     pendingSpawns:[...previous.pendingSpawns] as PlannedSpawn[],pendingEffects:[...previous.pendingEffects],pendingAttacks:[...previous.pendingAttacks],
     bosses:previous.bosses.map(b=>({...b,center:{...b.center},turretNextTicks:{...b.turretNextTicks},
@@ -876,9 +892,11 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       context={targetId:ordered[0]!.id,point:null};
       fired=true;
     }else if(entry.kind==='zanpa'){
-      // Zanpa arcs (2026-12-29 owner revision): the -45..+45 degree span
-      // around the target direction at radius = slashLength is split
-      // into count small arcs. Each arc draws radial speed 100..500 U/s
+      // Zanpa arcs (2026-12-29 owner revision): count copies of the
+      // full -45..+45 degree (90 degree) arc around the target
+      // direction at radius = slashLength, all spawning overlapped at
+      // the same place and separating by velocity. Each arc draws
+      // radial speed 100..500 U/s
       // then tangential ratio -1..1 (draw order reading) from the sim
       // RNG, so replays reproduce it; velocity is radial x speed +
       // tangent x (speed x ratio), never normalized. Hit判定, movement
@@ -888,7 +906,7 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       if(!target){warn(slot,'no-target');return false;}
       const baseAngle=Math.atan2(target.position.y-from.y,target.position.x-from.x);
       const count=perf.count!;
-      const span=Math.PI/2,arcSpan=span/count;
+      const span=Math.PI/2;
       const radial={x:Math.cos(baseAngle),y:Math.sin(baseAngle)};
       const tangent={x:-radial.y,y:radial.x};
       const thickness=PROVISIONAL_WEAPON_READINGS.zanpaThicknessRangeRatio*shotRange;
@@ -896,10 +914,10 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       for(let i=0;i<count;i++){
         const radialSpeed=100+400*draw();
         const tangentialRatio=-1+2*draw();
-        const startAngle=baseAngle-span/2+i*arcSpan;
+        const startAngle=baseAngle-span/2;
         state.zanpaArcs.push({id:nextZanpaArcId++,slot,element:instance.element,
           center:{...from},radius:perf.slashLength!,
-          startAngle,endAngle:startAngle+arcSpan,
+          startAngle,endAngle:startAngle+span,
           velocity:{x:radial.x*radialSpeed+tangent.x*radialSpeed*tangentialRatio,
             y:radial.y*radialSpeed+tangent.y*radialSpeed*tangentialRatio},
           thickness,damage:amount,remainingTicks,ageTicks:0});
@@ -1399,9 +1417,14 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
   // velocity (the spawn tick hits in place), then hit every enemy whose
   // body touches the arc band (center-line distance <= thickness/2 +
   // enemy radius, reading). A hit teleports the enemy just beyond the
-  //判定 edge along the velocity direction, so the same arc cannot hit
-  // it again this tick; when the arc catches up on a later tick it hits
-  // and pushes again (no once-per-enemy limit). Graph boss nodes take
+  //判定 edge along the velocity direction. A per-enemy re-hit interval
+  // of 0.5s (30 ticks, 2026-12-29 owner decision) applies across arcs
+  // and activations: during the interval the enemy takes neither
+  // damage nor teleport from zanpa; once it passes, a still-touching
+  // or re-contacting arc hits and pushes again. The interval unit is
+  // the shared-core group when present, else the individual enemy
+  // (reading, matching the shared-core AoE dedup unit). Graph boss
+  // nodes take
   // damage only (owner-approved); Au20 and enemy projectiles teleport
   // as whole enemies (reading). Attacks go through the common weapon
   // path, so element/capacity and the tesseract barrier mitigation +
@@ -1430,7 +1453,10 @@ export function advanceBattle(previous:BattleState,commands:readonly Command[]):
       const direction={x:arc.velocity.x/speed,y:arc.velocity.y/speed};
       for(const enemy of state.enemies){
         if(enemy.hp.m<=0||enemy.colliderDisabled)continue;
+        const rehitKey=enemy.sharedGroupId??`enemy:${enemy.id}`;
+        if((state.zanpaRehitReadyTicks[rehitKey]??-Infinity)>state.tick)continue;
         if(arcDistance(arc,ends,enemy.position)>limit)continue;
+        state.zanpaRehitReadyTicks[rehitKey]=state.tick+ZANPA_REHIT_INTERVAL_TICKS;
         attacks.push({sourceId:1_000_000_000+arc.slot*1000,effect:arc.id,targetId:enemy.id,
           element:arc.element,kind:'aoe',amount:arc.damage,position:{...enemy.position},
           weaponSlot:arc.slot,groupHitKey:`zanpa:${arc.id}`});

@@ -14,7 +14,7 @@ import {
 /**
  * Superweapon test panel (2026-12-29, owner-approved minimal panel):
  * generate-and-equip, CD reset, link-always and base-shot-OFF toggles,
- * all as test-mode-only sim commands recorded in replay v21.
+ * all as test-mode-only sim commands recorded in replay v22.
  */
 const config: BattleConfig = { ...ZERO_LEVELS, mode: 'test', seed: 42, tier: 1, element: 'water' };
 const tough = (id: number, x: number, y: number): Enemy => ({
@@ -234,7 +234,7 @@ describe('test-base-shot-off', () => {
   });
 });
 
-describe('replay v21', () => {
+describe('replay v22', () => {
   it('reproduces test panel commands (incl. random preset) and rejects v19', () => {
     const frames: { tick: number; commands: Command[] }[] = [
       { tick: 0, commands: [
@@ -252,7 +252,7 @@ describe('replay v21', () => {
     for (let tick = 0; tick < 30; tick++) {
       active = advanceBattle(active, frames.find(f => f.tick === tick)?.commands ?? []);
     }
-    const replayed = replayBattle({ version: 21, config, frames, finalTick: 30 });
+    const replayed = replayBattle({ version: 22, config, frames, finalTick: 30 });
     expect(replayed).toEqual(active);
     expect(() => replayBattle({
       version: 19, config, frames, finalTick: 30,

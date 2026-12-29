@@ -50,7 +50,7 @@ describe('adopted A01 shooting',()=>{
   const frames=[{tick:0,commands:[spawn(enemy(1))]},{tick:30,commands:[{type:'element' as const,element:'lightning' as const}]}];
   let actual=createBattle(cfg);
   for(let tick=0;tick<240;tick++)actual=advanceBattle(actual,frames.find(f=>f.tick===tick)?.commands??[]);
-  const record=JSON.parse(JSON.stringify({version:21,config:cfg,frames,finalTick:240}));
+  const record=JSON.parse(JSON.stringify({version:22,config:cfg,frames,finalTick:240}));
   expect(replayBattle(record)).toEqual(actual);expect(()=>replayBattle({...record,version:1})).toThrow('Unsupported replay');
  });
 });
